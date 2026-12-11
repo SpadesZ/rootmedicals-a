@@ -5,6 +5,7 @@
 # 輸出契約: 靜態 heading + component JSON 內容；舊 analyze-soap 永久回 410，不提供模擬臨床結果。
 # 安全邊界: 生成端點限 operator/reviewer token；dev review cookie 僅 local/dev、HttpOnly、SameSite 且仍做 token compare。
 #   M4-6：Medpilot 查詢、source-details、搜尋、user-state 更新需 X-API-Key（LLMEBM_API_KEY，app/endpoint_auth.py）。
+#   Round 2 M5-5（2026-12-11）：`python main_ebm.py` 只綁 127.0.0.1 且不開 reload。
 # 維護提醒: scoped revision 查詢失敗才可退回 global fail-safe；本機 job 多 instance 前換 durable queue。
 # ----------------------------------------------------------------------------------------------------
 
@@ -1388,4 +1389,5 @@ async def delete_sidebar_node(node_id: int, request: Request):
 
 
 if __name__ == "__main__":
-    uvicorn.run("main_ebm:app", host="0.0.0.0", port=8000, reload=True)
+    # Round 2 M5-5 / G8：直接執行只綁本機，且不開 reload（reload 是開發用）。
+    uvicorn.run("main_ebm:app", host="127.0.0.1", port=8000)

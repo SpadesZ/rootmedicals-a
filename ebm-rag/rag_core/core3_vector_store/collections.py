@@ -7,14 +7,14 @@
 
 # File Path: ebm-rag/rag_core/core3_vector_store/collections.py
 # Timestamp: 2026-06-09
-# Version: v0.4
+# Version: v0.5 (2026-12-11, M5-5：帶 Qdrant API key)
 # Description: Qdrant Collection 管理。
 #              collection name 規則：rootmedicals_ebm_chunks_{provider}_{model_slug}_{dim}。
 #              Distance=Cosine；建立 10 個 payload index 供過濾查詢；提供 collection signature 給 readiness gate。
 # ----------------------------------------------------------------------------------------------------
 
 import re
-from rag_core.common.config import QDRANT_TIMEOUT_SECONDS, QDRANT_URL
+from rag_core.common.config import QDRANT_TIMEOUT_SECONDS, QDRANT_URL, qdrant_api_key
 from qdrant_client import QdrantClient
 from qdrant_client.http.models import (
     VectorParams, Distance, PayloadSchemaType
@@ -36,7 +36,7 @@ _PAYLOAD_INDEXES = [
 
 
 def get_client() -> QdrantClient:
-    return QdrantClient(url=QDRANT_URL, timeout=QDRANT_TIMEOUT_SECONDS)
+    return QdrantClient(url=QDRANT_URL, timeout=QDRANT_TIMEOUT_SECONDS, api_key=qdrant_api_key())
 
 
 def collection_name(provider: str, model_id: str, dim: int) -> str:

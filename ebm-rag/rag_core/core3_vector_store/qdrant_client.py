@@ -7,15 +7,15 @@
 
 # File Path: ebm-rag/rag_core/core3_vector_store/qdrant_client.py
 # Timestamp: 2026-06-08
-# Version: v0.2
+# Version: v0.3 (2026-12-11, M5-5：帶 Qdrant API key)
 # Description: Qdrant 客戶端工廠與健康檢查。health_check() 供 /api/v1/rag/health 呼叫。
 # ----------------------------------------------------------------------------------------------------
 
-from rag_core.common.config import QDRANT_TIMEOUT_SECONDS, QDRANT_URL
+from rag_core.common.config import QDRANT_TIMEOUT_SECONDS, QDRANT_URL, qdrant_api_key
 from qdrant_client import QdrantClient
 
 def get_qdrant_client() -> QdrantClient:
-    return QdrantClient(url=QDRANT_URL, timeout=QDRANT_TIMEOUT_SECONDS)
+    return QdrantClient(url=QDRANT_URL, timeout=QDRANT_TIMEOUT_SECONDS, api_key=qdrant_api_key())
 
 def health_check() -> dict:
     try:

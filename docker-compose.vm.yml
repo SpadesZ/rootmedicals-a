@@ -1,5 +1,6 @@
 # RootMedicals VM 部署用合併 compose
 # 產生時間: 2026-09-03
+# 版本: v0.2（2026-12-11, Round 2 M5-5 / G8：Qdrant 要求 API key；移除未被讀取、像開發模式的 ENV=development）
 #
 # 為什麼需要這一份，而不是直接用原本的兩份：
 #   1. 原本 docker-compose.yml 與 ebm-rag/docker-compose-rag.yml 是兩個獨立
@@ -39,6 +40,9 @@ services:
     container_name: ebm_rag_qdrant
     # 刻意不發布任何埠。qdrant 只需被同網路的 ebm-rag-engine 存取，
     # 對外暴露向量庫等同讓任何人讀寫全部語料。防火牆也沒開 6333/6334。
+    # Round 2 M5-5 / F4：Qdrant 要求 API key（QDRANT__SERVICE__API_KEY，來自未進版控的 .env.topic）。
+    env_file:
+      - .env.topic
     volumes:
       - ./ebm-rag/data/qdrant/storage:/qdrant/storage
     restart: unless-stopped
@@ -70,7 +74,6 @@ services:
       - .env
       - .env.topic
     environment:
-      - ENV=development
       - PYTHONUNBUFFERED=1
       - YOLO_CONFIG_DIR=/tmp/Ultralytics
       - QDRANT_URL=http://qdrant:6333

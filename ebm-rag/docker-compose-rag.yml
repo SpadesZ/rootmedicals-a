@@ -5,6 +5,9 @@
 # 輸出契約: host 33301 的 RAG API、6333/6334 的 Qdrant，以及可判定的 container health。
 # 安全邊界: secrets 只從未追蹤 env file 注入；健康檢查不得繞過 readiness/quality gate。
 # 維護提醒: corpus/readiness 成本變化時量測 health latency；若持續成長，分離或快取 readiness。
+# 版本: v0.2（2026-12-11, Round 2 M5-5 / G8 / 審查 F4）：33301 只綁 127.0.0.1；Qdrant 需要 API key
+#       （QDRANT__SERVICE__API_KEY，放在未進版控的 ../.env.topic），ebm-rag-engine 用同一把連線；
+#       移除未被程式讀取、但看起來像開發模式的 ENV=development。demo 路徑只在 ROOTMEDICALS_ENV=dev 開。
 # ----------------------------------------------------------------------------------------------------
 services:
   ebm-rag-engine:
@@ -14,7 +17,7 @@ services:
     container_name: ebm_rag_web_ui
     command: uvicorn main_rag:app --host 0.0.0.0 --port 8000
     ports:
-      - "33301:8000"
+      - "127.0.0.1:33301:8000"
     volumes:
       - ./rag_core:/app/rag_core
       - ./lava:/app/lava
@@ -27,7 +30,6 @@ services:
       - ../.env
       - ../.env.topic
     environment:
-      - ENV=development
       - PYTHONUNBUFFERED=1
       - YOLO_CONFIG_DIR=/tmp/Ultralytics
       - QDRANT_URL=http://qdrant:6333
@@ -52,6 +54,9 @@ services:
     ports:
       - "127.0.0.1:6333:6333"
       - "127.0.0.1:6334:6334"
+    # F4：Qdrant 必須要求 API key（QDRANT__SERVICE__API_KEY 由 .env.topic 提供），避免同機其他程式改寫 payload。
+    env_file:
+      - ../.env.topic
     volumes:
       - ./data/qdrant/storage:/qdrant/storage
     restart: unless-stopped

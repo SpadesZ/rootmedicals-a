@@ -2,6 +2,12 @@
 # 檔案路徑: rootmedicals-control.sh
 # 產生時間: 2026-07-06 +08:00
 # 說明: Linux/Debian 系統專用的一鍵啟停與狀態監控腳本。
+# 版本: v0.2（2026-12-11, Round 2 M5-5 / M5-1 / G8 / 審查 F4、F11）
+#   - 所有服務只綁 127.0.0.1（uvicorn --host 127.0.0.1；Qdrant 以 QDRANT__SERVICE__HOST=127.0.0.1）。
+#     需要從其他主機連線時，請在前面放 TLS 反向代理（見 docker-compose.vm.yml 說明），不要改這裡的 host。
+#   - Qdrant 必須設定 QDRANT__SERVICE__API_KEY（.env.topic）；未設定時拒絕啟動（fail closed）。
+#   - DemoFixture / LiveSynthetic 只在 ROOTMEDICALS_ENV=dev 生效；這兩個模式會設定 ROOTMEDICALS_ENV=dev，
+#     若外部已設成其他環境（例如 vm），拒絕啟動 demo 模式。
 # -----------------------------------------------------------------------------
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -137,6 +143,15 @@ start() {
 
     echo "=== 開始啟動 RootMedicals 服務 (模式: $mode) ==="
 
+    # M5-1 / F11：demo 路徑（fixture、synthetic fallback）只在 ROOTMEDICALS_ENV=dev 開。
+    if [ "$mode" != "Live" ]; then
+        if [ -n "$ROOTMEDICALS_ENV" ] && [ "$ROOTMEDICALS_ENV" != "dev" ]; then
+            echo "錯誤：$mode 是 demo 模式，只能在 ROOTMEDICALS_ENV=dev 執行（目前是 '$ROOTMEDICALS_ENV'）。"
+            exit 1
+        fi
+        export ROOTMEDICALS_ENV="dev"
+    fi
+
     # API 驗證（M0-1）：ebm-rag / llmxx-server 預設拒絕沒有 X-API-Key 的請求，
     # 金鑰（EBM_RAG_API_KEY、LLMXX_SERVER_API_KEY 等）從未進版控的 .env.topic 載入。
     if [ -f "$ROOT_DIR/.env.topic" ]; then
@@ -151,6 +166,14 @@ start() {
     # 1. 啟動 Qdrant (檢查是否已啟動)
     if [ -z "$(is_running "$QDRANT_PID")" ]; then
         if [ -f "$ROOT_DIR/qdrant" ]; then
+            # M5-5 / F4：Qdrant 只綁本機並要求 API key；沒有金鑰就不啟動，避免未驗證的向量庫被改寫 payload。
+            case "${QDRANT__SERVICE__API_KEY:-}" in
+                ""|replace-with*)
+                    echo "錯誤：未設定 QDRANT__SERVICE__API_KEY（.env.topic）；拒絕啟動未驗證的 Qdrant。"
+                    exit 1
+                    ;;
+            esac
+            export QDRANT__SERVICE__HOST="127.0.0.1"
             echo "正在啟動 Qdrant..."
             nohup "$ROOT_DIR/qdrant" > "$DATA_DIR/qdrant.log" 2>&1 &
             echo $! > "$QDRANT_PID"
@@ -169,7 +192,7 @@ start() {
             echo "正在啟動 llmebm..."
             source "$ROOT_DIR/llmebm/venv/bin/activate"
             cd "$ROOT_DIR/llmebm"
-            nohup uvicorn main_ebm:app --host 0.0.0.0 --port 8001 > "$DATA_DIR/llmebm.log" 2>&1 &
+            nohup uvicorn main_ebm:app --host 127.0.0.1 --port 8001 > "$DATA_DIR/llmebm.log" 2>&1 &
             echo $! > "$EBM_PID"
             deactivate
             cd "$ROOT_DIR"
@@ -186,7 +209,7 @@ start() {
             echo "正在啟動 ebm-rag..."
             source "$ROOT_DIR/ebm-rag/venv/bin/activate"
             cd "$ROOT_DIR/ebm-rag"
-            nohup uvicorn main_rag:app --host 0.0.0.0 --port 33301 > "$DATA_DIR/ebm_rag.log" 2>&1 &
+            nohup uvicorn main_rag:app --host 127.0.0.1 --port 33301 > "$DATA_DIR/ebm_rag.log" 2>&1 &
             echo $! > "$RAG_PID"
             deactivate
             cd "$ROOT_DIR"
@@ -218,7 +241,7 @@ start() {
             fi
             
             cd "$ROOT_DIR/llmxx-server"
-            nohup "$ROOT_DIR/llmxx-server/venv/bin/python" -m uvicorn server_app.main:app --host 0.0.0.0 --port 8017 > "$DATA_DIR/llmxx_server.log" 2>&1 &
+            nohup "$ROOT_DIR/llmxx-server/venv/bin/python" -m uvicorn server_app.main:app --host 127.0.0.1 --port 8017 > "$DATA_DIR/llmxx_server.log" 2>&1 &
             echo $! > "$SERVER_PID"
             cd "$ROOT_DIR"
         else

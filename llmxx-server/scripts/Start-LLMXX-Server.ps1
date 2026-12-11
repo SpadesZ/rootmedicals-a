@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/scripts/Start-LLMXX-Server.ps1
 # 產生時間: 2026-06-17 16:10 +08:00
-# 版本: v0.1-交付整理
+# 版本: v0.2（2026-12-11, Round 2 M5-1：demo 模式設定 ROOTMEDICALS_ENV=dev；非 dev 環境拒絕 demo 模式）
 # 說明: llmxx-server 內部維運腳本，供 RootMedicals-Control 或工程診斷呼叫。
 # 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
 # ----------------------------------------------------------------------------------------------------
@@ -180,6 +180,15 @@ $arguments = @(
 Write-Step "Starting llmxx-server..."
 $oldDemoFixture = $env:LLMXX_DEMO_FIXTURE_MODE
 $oldSyntheticFallback = $env:LLMXX_RAG_DEMO_SYNTHETIC_FALLBACK
+$oldRootmedicalsEnv = $env:ROOTMEDICALS_ENV
+# Round 2 M5-1 / M5-4 (audit F11): demo fixture and synthetic fallback only take effect when ROOTMEDICALS_ENV=dev.
+if ($DemoFixture -or $SyntheticFallback) {
+    if ($env:ROOTMEDICALS_ENV -and $env:ROOTMEDICALS_ENV -ne "dev") {
+        Write-Step "Demo modes only run with ROOTMEDICALS_ENV=dev (current: $($env:ROOTMEDICALS_ENV)). Refusing to start."
+        exit 1
+    }
+    $env:ROOTMEDICALS_ENV = "dev"
+}
 if ($DemoFixture) {
     $env:LLMXX_DEMO_FIXTURE_MODE = "true"
     $env:LLMXX_RAG_DEMO_SYNTHETIC_FALLBACK = "false"
@@ -200,6 +209,7 @@ $process = Start-Process `
     -WindowStyle Hidden
 $env:LLMXX_DEMO_FIXTURE_MODE = $oldDemoFixture
 $env:LLMXX_RAG_DEMO_SYNTHETIC_FALLBACK = $oldSyntheticFallback
+$env:ROOTMEDICALS_ENV = $oldRootmedicalsEnv
 
 Set-Content -LiteralPath $PidPath -Value ([string]$process.Id) -Encoding ASCII
 Write-Step "Started PID $($process.Id)."

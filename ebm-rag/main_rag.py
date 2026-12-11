@@ -7,7 +7,7 @@
 
 # File Path: ebm-rag/main_rag.py
 # Timestamp: 2026-06-08
-# Version: v1.1
+# Version: v1.2 (2026-12-11, Round 2 M5-5：直接執行只綁 127.0.0.1)
 # Description: RootMedicals EBM-RAG FastAPI entrypoint.
 #              Splits Core0 extraction completion from RAG index readiness for user-facing status.
 # Legacy Notes:
@@ -534,5 +534,6 @@ async def get_pipeline_status(paper_id: str):
 # ==========================================
 if __name__ == "__main__":
     import uvicorn
-    # 啟動 ASGI 伺服器，對應 Docker 內部網路設定
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    # 直接執行（非容器）只綁本機（Round 2 M5-5 / G8）；容器內的 0.0.0.0 由 Dockerfile CMD 負責，
+    # 對外埠由 compose 綁 127.0.0.1。
+    uvicorn.run(app, host="127.0.0.1", port=8000)
