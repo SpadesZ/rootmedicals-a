@@ -11,7 +11,7 @@
 
 /*
 # 路徑: rootmedicals-a/llmebm/app/static/css/style.css
-# 版本: v1.3（2026-12-11 Round 3 Fix-3：字級至少 14px、科別/樹狀按鈕樣式、Medpilot 結論與來源樣式）
+# 版本: v1.4（2026-12-11 Round 3 Fix-3：字級至少 14px、科別/樹狀按鈕樣式、Medpilot 結論與來源樣式；搜尋按鈕改深橘 #b45309 以符合 4.5:1 對比）
 # 前版: v1.2
 # 更版時間: 2026-05-07 16:15
 # 說明: 
@@ -51,8 +51,8 @@ body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #333; backgr
 .search-box-container { display: flex; justify-content: center; max-width: 800px; margin: 0 auto; position: relative; }
 .input-wrapper { position: relative; flex-grow: 1; }
 #global-search-input { width: 100%; padding: 12px; font-size: var(--font-base); border: none; border-radius: 2px 0 0 2px; box-sizing: border-box; }
-.btn-search { background-color: var(--btn-orange); color: white; border: none; padding: 12px 25px; font-size: var(--font-base); font-weight: bold; cursor: pointer; border-radius: 0 2px 2px 0; transition: background-color 0.2s ease, transform 0.1s ease; }
-.btn-search:hover { background-color: #d68910; }
+.btn-search { background-color: #b45309; color: white; border: none; padding: 12px 25px; font-size: var(--font-base); font-weight: bold; cursor: pointer; border-radius: 0 2px 2px 0; transition: background-color 0.2s ease, transform 0.1s ease; }
+.btn-search:hover { background-color: #92400e; }
 .btn-search:active { transform: scale(0.98); } 
 .high-contrast-input { outline: none; transition: border-color 0.3s ease, box-shadow 0.3s ease; }
 .high-contrast-input:focus { border-color: var(--theme-light-teal) !important; box-shadow: 0 0 8px rgba(0, 143, 160, 0.3) !important; }
@@ -355,3 +355,6 @@ button.tree-group-title { appearance: none; background: transparent; border: 0; 
     .floating-widget { left: 8px !important; right: 8px !important; top: auto !important; bottom: 76px !important; width: auto !important; max-width: none; height: min(560px, calc(100vh - 100px)); }
     .btn-fab { right: 12px; bottom: 12px; }
 }
+
+/* Round 3 Fix-3 (v1.4): list buttons in topic content (related sections, updates, tool results) keep a 32px target (WCAG 2.5.8). */
+li > button { min-height: 32px; padding: 4px 8px; }

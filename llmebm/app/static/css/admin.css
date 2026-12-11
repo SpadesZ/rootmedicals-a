@@ -11,8 +11,8 @@
 
 /*
 # 路徑: rootmedicals-a/llmebm/app/static/css/admin.css
-# 版本: v0.3
-# 更版時間: 2026-05-08 18:00
+# 版本: v0.4
+# 更版時間: 2026-12-11（Round 3 Fix-3：次要按鈕改 #4b5563 以符合 4.5:1 對比；文字輸入框 box-sizing 避免 390px 溢位）
 # 說明: 
 #   1. 絕對遵守第二定律：100% 保留 v1.2 的所有 Grid 網格樣式與舊版註解。
 #   2. [緊急修復] 解決「CSS Grid Blowout」災難：將 grid-template-columns 從 repeat(3, 1fr) 改為 repeat(3, minmax(0, 1fr))，強制鎖死絕對等寬。
@@ -72,9 +72,9 @@
 .admin-title { color: var(--theme-dark-green); margin-top: 0; font-size: calc(24px * var(--text-scale)); border-bottom: 1px solid #eee; padding-bottom: 10px;}
 .form-group { margin-bottom: 20px; }
 .form-group label { display: block; font-weight: bold; margin-bottom: 8px; color: #555; }
-.form-group input[type="text"], .form-group select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-size: var(--font-md); }
+.form-group input[type="text"], .form-group select { box-sizing: border-box; max-width: 100%; width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-size: var(--font-md); }
 .btn-primary { background: var(--theme-dark-green); color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: var(--font-md);}
-.btn-secondary { background: #95a5a6; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; margin-left: 10px; font-size: var(--font-md);}
+.btn-secondary { background: #4b5563; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; margin-left: 10px; font-size: var(--font-md);}
 #logo-preview { max-width: 200px; max-height: 80px; margin-top: 15px; border: 1px dashed #ccc; display: none; }
 .alert { padding: 15px; background: #d4edda; color: #155724; border-radius: 4px; margin-top: 20px; font-size: var(--font-md);}
 

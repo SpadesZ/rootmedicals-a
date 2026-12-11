@@ -1,7 +1,7 @@
 <!--
   檔案路徑: rootmedicals-a/ebm-rag/app/template/lava_setup.html
   產生時間: 2026-06-17 16:10 +08:00
-  版本: v0.2（Round 3 Fix-3, 2026-12-11）：移除 inline onclick（CSP）、載入 rm_ui、內文 15px、副標對比 AA。
+  版本: v0.3（Round 3 Fix-3, 2026-12-11）：連線表格可用鍵盤捲動；移除 inline onclick（CSP）、載入 rm_ui、內文 15px、副標對比 AA。
   說明: RAG 管理介面 Jinja/HTML 模板。
   交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
   ----------------------------------------------------------------------------------------------------
@@ -102,7 +102,7 @@ nav a:hover { text-decoration:underline; }
   <!-- Connections List -->
   <div class="card">
     <h2>Connections <button type="button" class="btn-sm btn-primary" style="float:right" data-action="refresh-connections">Refresh</button></h2>
-    <div class="table-wrap"><table><thead><tr><th>#</th><th>Name</th><th>Provider</th><th>Model</th><th>Status</th><th>Actions</th></tr></thead>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="已設定的 LLM 連線（可左右捲動）"><table><thead><tr><th>#</th><th>Name</th><th>Provider</th><th>Model</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody id="conn-list"><tr><td colspan="6">Loading connections…</td></tr></tbody></table></div>
     <div id="connection-status" role="status" aria-live="polite"></div>
   </div>

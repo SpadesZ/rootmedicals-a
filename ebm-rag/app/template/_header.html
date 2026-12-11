@@ -1,7 +1,7 @@
 <!--
   檔案路徑: rootmedicals-a/ebm-rag/app/template/_header.html
   產生時間: 2026-06-17 16:10 +08:00
-  版本: v0.2（Round 3 Fix-3, 2026-12-11）
+  版本: v0.3（Round 3 Fix-3, 2026-12-11）：字體按鈕的 aria-label 含可見文字（WCAG 2.5.3）。
   說明: RAG 管理介面 Jinja/HTML 模板。
   交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
   ----------------------------------------------------------------------------------------------------
@@ -53,9 +53,9 @@ Round 3 Fix-3 (2026-12-11): Documentation is a real <button>; inline onmouseover
         <div style="height: 24px; width: 1px; background-color: rgba(255,255,255,0.3); margin: 0 20px;"></div>
         
         <div class="font-control-group" style="display: flex; gap: 6px;">
-            <button type="button" id="btn-font-decrease" class="font-btn" title="縮小字體" aria-label="縮小字體" style="cursor: pointer; padding: 4px 10px; background: transparent; border: 1px solid rgba(255,255,255,0.5); color: white; border-radius: 4px;">A-</button>
-            <button type="button" id="btn-font-reset" class="font-btn" title="重設字體" aria-label="重設字體" style="cursor: pointer; padding: 4px 10px; background: rgba(255,255,255,0.2); border: 1px solid white; color: white; border-radius: 4px; font-weight: bold;">A</button>
-            <button type="button" id="btn-font-increase" class="font-btn" title="放大字體" aria-label="放大字體" style="cursor: pointer; padding: 4px 10px; background: transparent; border: 1px solid rgba(255,255,255,0.5); color: white; border-radius: 4px;">A+</button>
+            <button type="button" id="btn-font-decrease" class="font-btn" title="縮小字體" aria-label="A- 縮小字體" style="cursor: pointer; padding: 4px 10px; background: transparent; border: 1px solid rgba(255,255,255,0.5); color: white; border-radius: 4px;">A-</button>
+            <button type="button" id="btn-font-reset" class="font-btn" title="重設字體" aria-label="A 重設字體" style="cursor: pointer; padding: 4px 10px; background: rgba(255,255,255,0.2); border: 1px solid white; color: white; border-radius: 4px; font-weight: bold;">A</button>
+            <button type="button" id="btn-font-increase" class="font-btn" title="放大字體" aria-label="A+ 放大字體" style="cursor: pointer; padding: 4px 10px; background: transparent; border: 1px solid rgba(255,255,255,0.5); color: white; border-radius: 4px;">A+</button>
         </div>
     </div>
 </header>

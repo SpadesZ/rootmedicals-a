@@ -1,7 +1,7 @@
 <!--
   檔案路徑: rootmedicals-a/ebm-rag/app/template/admin.html
   產生時間: 2026-06-17 16:10 +08:00
-  版本: v0.2（Round 3 Fix-3, 2026-12-11）：分頁改成 tablist/button；索引與查詢改用表單（JSON 收進 Advanced）；不再預填某份 AF 指引的 Level_1 身分；字級 ≥14px、對比 AA。
+  版本: v0.3（Round 3 Fix-3, 2026-12-11）：刪除鈕對比 AA；RAG 面板 390px 不再水平溢位；分頁改成 tablist/button；索引與查詢改用表單（JSON 收進 Advanced）；不再預填某份 AF 指引的 Level_1 身分；字級 ≥14px、對比 AA。
   說明: RAG 管理介面 Jinja/HTML 模板。
   交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
   ----------------------------------------------------------------------------------------------------
@@ -112,7 +112,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
         /* 物理刪除按鈕 */
         .btn-del-mini { 
             background: #fee2e2; 
-            color: var(--danger-red); 
+            color: #b91c1c; 
             border: 1px solid #fecaca; 
             padding: 6px 12px; 
             border-radius: 4px; 
@@ -414,7 +414,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
 
         .rag-ops-grid {
             display: grid;
-            grid-template-columns: 1fr;
+            grid-template-columns: minmax(0, 1fr); /* Round 3 Fix-3: a wide JSON box must not widen the panel past 390px */
             gap: 24px;
         }
 
@@ -615,17 +615,17 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             }
         }
         /* Round 3 Fix-3: forms instead of raw JSON, tab semantics, visible focus, mobile layout. */
-        .admin-tablist { display: flex; flex-wrap: wrap; gap: 0; }
+        .admin-tablist { display: flex; flex-wrap: wrap; gap: 4px 16px; }
         button.nav-item { background: transparent; border: 0; font: inherit; }
         .nav-item:focus-visible, .rag-button:focus-visible, .admin-container button:focus-visible,
         .admin-container input:focus-visible, .admin-container select:focus-visible, .admin-container textarea:focus-visible,
         .admin-container summary:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
-        .rag-form { border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; }
+        .rag-form { border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; min-width: 0; min-inline-size: 0; }
         .rag-form legend { font-weight: 700; padding: 0 4px; }
         .rag-hint { color: #4b5563; margin: 0 0 8px; }
         .rag-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; flex: 1 1 200px; min-width: 0; }
         .rag-field label { font-weight: 700; color: #374151; }
-        .rag-field input, .rag-field select { padding: 8px; border: 1px solid #9ca3af; border-radius: 6px; font: inherit; max-width: 100%; }
+        .rag-field input, .rag-field select { padding: 8px; border: 1px solid #9ca3af; border-radius: 6px; font: inherit; max-width: 100%; min-width: 0; box-sizing: border-box; }
         .rag-field-row { display: flex; flex-wrap: wrap; gap: 12px; }
         .rag-advanced { margin: 6px 0 10px; }
         .rag-advanced summary { cursor: pointer; font-weight: 700; color: #005b6e; padding: 4px 0; }
@@ -634,7 +634,9 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
         @media (max-width: 650px) {
             .admin-container { padding: 12px !important; }
             #tab-viewer > div[style*="display: flex"] { flex-direction: column; }
-            .rag-json-box { max-width: 100%; }
+            .rag-json-box { max-width: 100%; overflow-x: auto; }
+            .rag-panel { min-width: 0; padding: 14px; }
+            .rag-ops-grid { gap: 16px; }
             #history-table { display: block; overflow-x: auto; }
         }
     </style>
