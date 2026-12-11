@@ -6,6 +6,11 @@
 #           不含 light_color：燈號需要病歷/ICD/處置 context，自由問答沒有，回了只會誤導。
 # 安全邊界: 不呼叫模型、不寫資料庫、不接受模型自報但 retrieval 無法核對的 citation，也不外洩 provider 錯誤細節。
 # 維護提醒: 這是單輪唯讀 MVP；對話記憶、病人 context 與疾病頁寫入不得偷偷加在此層。
+# 版本: v1.2（2026-12-11, Round 2 Fix-2 / 審查 N4、N6）：每段的 evidence_level / grade 改由被引用 chunk 的
+#   retrieval metadata（ocebm_level / six_s_level / grade_baseline）決定，不再複製模型自報的等級；
+#   每段標 evidence_strength（high_grade / low_grade），只引用低等級證據時回 evidence_grade=low_grade 並加
+#   low_grade_evidence 警示，前端顯示「低等級證據」。缺直接證據 regex 備援與 ebm-rag 同步擴充（外推、
+#   head-to-head 未比較、專家意見、未涵蓋此族群）。
 # 版本: v1.1（2026-12-11, Round 2 M5-2 / M5-7）：只在 ebm-rag 的 evidence_sufficiency=sufficient、
 #   claim_verify verdict=pass、摘要句 supported 時顯示臨床答案；缺直接證據 regex 降為備援並擴充改寫。
 # ----------------------------------------------------------------------------------------------------
@@ -49,9 +54,27 @@ _NO_DIRECT_EVIDENCE_RE = re.compile(
     r"|(?:缺乏|缺少|沒有|没有|無|无|尚無|尚无|未有)[^。；;\n]{0,8}直接(?:證據|证据|研究|資料|资料)"
     r"|直接(?:證據|证据|研究|資料|资料)[^。；;\n]{0,8}(?:不足|缺乏|缺少|闕如|阙如|不存在|有限|很少|稀少)"
     r"|(?:證據|证据)[^。；;\n]{0,4}(?:不足|缺乏|有限|薄弱|不夠|不够)"
-    r"|(?:沒有|没有|缺乏|尚無|尚无|未有|無|无)[^。；;\n]{0,10}(?:隨機|随机)?(?:對照|对照)?(?:試驗|试验|研究)",
+    r"|(?:沒有|没有|缺乏|尚無|尚无|未有|無|无)[^。；;\n]{0,10}(?:隨機|随机)?(?:對照|对照)?(?:試驗|试验|研究)"
+    # Round 2 Fix-2（審查 N6）：間接證據與專家意見的常見說法（與 ebm-rag evidence_gate 同步）。
+    r"|\bextrapolat(?:ed|es|ing|ion)\s+(?:from|to)\b"
+    r"|\bhead[-\s]to[-\s]head\s+(?:comparisons?|trials?|studies|data)(?:\s+[A-Za-z]+){0,3}\s+(?:have|has|were|was|are|is)\s+(?:not|never)\b"
+    r"|\bno\s+head[-\s]to[-\s]head\b"
+    r"|\b(?:based|relies|relying|rests|resting)\s+(?:only\s+|solely\s+|mainly\s+|largely\s+|primarily\s+)?on\s+expert\s+opinion"
+    r"|\bexpert\s+opinion\s+(?:only|alone)\b"
+    r"|\bdoes\s+not\s+(?:specifically\s+|directly\s+)?address(?:\s+[A-Za-z]+){0,2}\s+(?:population|patients?|group|setting|question)"
+    r"|(?:外推|專家意見|专家意见)",
     re.IGNORECASE,
 )
+
+# 審查 N4：證據等級只看被引用 chunk 的 retrieval metadata（與 ebm-rag evidence_gate 同一套門檻；各服務不跨 import）。
+_GREEN_SIX_S = frozenset({"System", "Summaries", "Syntheses"})
+_GREEN_OCEBM = frozenset({"Level_1", "Level_2"})
+_OCEBM_ORDER = ("Level_1", "Level_2", "Level_3", "Level_4", "Level_5")
+_GRADE_ORDER = ("Grade_A", "Grade_B", "Grade_C")
+LOW_GRADE_WARNING = {
+    "code": "low_grade_evidence",
+    "message": "至少一段回答只引用低等級證據（依檢索資料記錄的證據等級，不是模型自評），請謹慎解讀。",
+}
 
 
 def _rag_gates_passed(rag_result):
@@ -113,6 +136,26 @@ def smalltalk_response(query):
 def _contains_no_direct_evidence(text):
     # 不再 .lower()：regex 已帶 IGNORECASE，中文也不受大小寫影響。
     return bool(_NO_DIRECT_EVIDENCE_RE.search(_normal_text(text)))
+
+
+def _chunk_meta(chunk, key):
+    payload = chunk.get("payload") if isinstance(chunk.get("payload"), dict) else {}
+    value = chunk.get(key)
+    return value if value not in (None, "", "unknown") else payload.get(key)
+
+
+def _retrieval_grade(cited_chunks):
+    """(evidence_level, grade, strength) of one section, from retrieval metadata of the chunks it cites."""
+    levels = {_chunk_meta(chunk, "ocebm_level") for chunk in cited_chunks}
+    level = next((item for item in _OCEBM_ORDER if item in levels), "unknown")
+    grades = set()
+    for chunk in cited_chunks:
+        raw = _normal_text(_chunk_meta(chunk, "grade_baseline"), 20)
+        grades.add(raw if raw in _GRADE_ORDER else f"Grade_{raw}" if raw in {"A", "B", "C"} else "unknown")
+    grade = next((item for item in _GRADE_ORDER if item in grades), "unknown")
+    high = any(_chunk_meta(chunk, "six_s_level") in _GREEN_SIX_S or _chunk_meta(chunk, "ocebm_level") in _GREEN_OCEBM
+               for chunk in cited_chunks)
+    return level, grade, "high_grade" if high else "low_grade"
 
 
 def _citation_from_source(source, chunk):
@@ -177,27 +220,33 @@ def build_medpilot_response(rag_result):
             return _insufficient(query_id)
 
         indexes = []
+        cited_chunks = []
         for source in sources:
             chunk_id = _normal_text(source.get("chunk_id"), 300) if isinstance(source, dict) else ""
             citation = _citation_from_source(source, chunk_map.get(chunk_id))
             if citation is None:
                 return _insufficient(query_id)
+            cited_chunks.append(chunk_map[chunk_id])
             if chunk_id not in citation_indexes:
                 citation_indexes[chunk_id] = len(citations) + 1
                 citations.append(citation)
             indexes.append(citation_indexes[chunk_id])
 
+        # 審查 N4：不複製模型自報的 comment.evidence_level / comment.grade。
+        evidence_level, grade, strength = _retrieval_grade(cited_chunks)
         sections.append({
             "topic": _normal_text(comment.get("topic") or "Evidence summary", 300),
             "text": text,
-            "evidence_level": _normal_text(comment.get("evidence_level") or "unknown", 40),
-            "grade": _normal_text(comment.get("grade") or "unknown", 40),
+            "evidence_level": evidence_level,
+            "grade": grade,
+            "evidence_strength": strength,
             "citation_indexes": list(dict.fromkeys(indexes)),
         })
 
     if not summary:
         summary = sections[0]["text"]
-    warnings = []
+    evidence_grade = "high_grade" if all(section["evidence_strength"] == "high_grade" for section in sections) else "low_grade"
+    warnings = [dict(LOW_GRADE_WARNING)] if evidence_grade == "low_grade" else []
     for warning in rag_result.get("warnings", [])[:5] if isinstance(rag_result.get("warnings"), list) else []:
         if isinstance(warning, dict):
             warnings.append({
@@ -213,6 +262,7 @@ def build_medpilot_response(rag_result):
         "sections": sections,
         "citations": citations,
         "warnings": warnings,
+        "evidence_grade": evidence_grade,
         "query_id": _normal_text(query_id, 120),
         # 這裡刻意不回 light_color。燈號是「病歷 + ICD + 處置」三者齊全時的判讀結果，
         # Medpilot 是沒有病歷 context 的自由問答，ebm-rag 一律回 yellow 並附

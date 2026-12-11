@@ -1,7 +1,7 @@
 /*
  * 檔案路徑: rootmedicals-a/llmebm/app/static/js/panels_split.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.1-交付整理
+ * 版本: v0.2-Medpilot 顯示檢索端證據等級與低等級證據標示（Round 2 Fix-2 / 審查 N4）
  * 說明: llmebm 分欄互動與 Medpilot 唯讀單輪 EBM 問答 UI。
  * 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
  * ----------------------------------------------------------------------------------------------------
@@ -211,7 +211,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 const meta = document.createElement('div');
                 meta.className = 'chat-meta';
                 const refs = (section.citation_indexes || []).map(index => `[${index}]`).join(' ');
-                meta.textContent = `${section.evidence_level || 'unknown'} · ${section.grade || 'unknown'} ${refs}`.trim();
+                // 審查 N4：等級來自檢索資料（server 端已計算），只引用低等級證據的段落明確標示。
+                const strength = section.evidence_strength === 'high_grade' ? '' : ' · 低等級證據 (low-grade evidence)';
+                meta.textContent = `${section.evidence_level || 'unknown'} · ${section.grade || 'unknown'}${strength} ${refs}`.trim();
                 message.append(heading, body, meta);
             });
 
