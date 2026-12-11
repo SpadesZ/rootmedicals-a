@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-client/apps/thin-capture-client/src/llmxx_client_thin_capture/doctor_alert_widget.py
 # 產生時間: 2026-06-25 16:30 +08:00
-# 版本: v0.4-臨床內容強化
+# 版本: v0.5-Round 2 新 reason code 文字
 # 模組定位:
 #   醫師端 always-on-top 提醒浮窗。它不是工程 dashboard，而是 HIS 旁邊的臨床提示層。
 # 主要責任:
@@ -189,6 +189,9 @@ REASON_LABELS = {
     "zh": {
         "claim_support_below_evidence_backed_threshold": "文獻支持度未達可直接採用門檻",
         "demo_verifier_not_pass": "展示驗證未完全通過",
+        "demo_payload_not_allowed": "展示資料不可在正式環境顯示為證據支持",
+        "summary_claim_not_verified": "摘要句未通過文獻驗證",
+        "evidence_sufficiency_not_confirmed": "模型未確認直接證據充分",
         "rag_comments_missing": "缺少 EBM 摘要說明",
         "sources_missing": "缺少可追溯文獻來源",
         "rag_timeout": "EBM 查詢逾時",
@@ -205,6 +208,9 @@ REASON_LABELS = {
     "en": {
         "claim_support_below_evidence_backed_threshold": "Evidence support is below the direct-use threshold",
         "demo_verifier_not_pass": "Demo verifier did not fully pass",
+        "demo_payload_not_allowed": "Demo output cannot be shown as evidence-backed outside dev",
+        "summary_claim_not_verified": "The summary sentence was not verified against the evidence",
+        "evidence_sufficiency_not_confirmed": "The model did not confirm sufficient direct evidence",
         "rag_comments_missing": "EBM summary is missing",
         "sources_missing": "Traceable evidence sources are missing",
         "rag_timeout": "EBM query timed out",

@@ -7,8 +7,10 @@
 from __future__ import annotations
 
 import copy
+import os
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 SERVER_ROOT = Path(__file__).resolve().parents[1]
@@ -49,6 +51,9 @@ def _final(hits: dict) -> dict:
     )["final_gate"]
 
 
+# Round 2 M5-4：demo fixture 產生的結果只在 ROOTMEDICALS_ENV=dev 才可能綠燈，因此這組以 fixture 為基底的
+# 測試明確設定 dev；正式環境（非 dev）的行為由 test_m5_production_evidence_backed.py 鎖住。
+@patch.dict(os.environ, {"ROOTMEDICALS_ENV": "dev"})
 class FinalGateClaimSupportTests(unittest.TestCase):
     def test_verified_green_stays_green_and_evidence_backed(self):
         gate = _final(_green_hits())

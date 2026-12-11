@@ -164,8 +164,9 @@ class IntakeAuditTests(unittest.TestCase):
         self._assert_no_phi()
 
     def test_demo_fixture_intake_is_audited(self):
-        demo_settings = dataclasses.replace(main.settings, demo_fixture_mode=True)
-        with patch.object(main, "settings", demo_settings):
+        # Round 2 M5-4：fixture 模式只在 ROOTMEDICALS_ENV=dev 生效（欄位改名為 *_requested，實際開關是 property）。
+        demo_settings = dataclasses.replace(main.settings, demo_fixture_mode_requested=True)
+        with patch.object(main, "settings", demo_settings), patch.dict(os.environ, {"ROOTMEDICALS_ENV": "dev"}):
             response = self._post(_payload("synthetic-session-demo", demo=True))
         self.assertEqual(response.status_code, 200, response.text)
         rec = self._records()[0]

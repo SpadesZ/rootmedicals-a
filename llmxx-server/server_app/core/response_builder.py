@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/core/response_builder.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.3-燈號原因優先序整理
+# 版本: v0.4-正式驗證通過即 evidence_backed（Round 2）
 # 模組定位:
 #   這是 llmxx-server 的最後一道決策層。RAG/LAVA/fixture 已經回來後，
 #   本檔把 ClinicalParse、EBM hits、adjudication 組成醫師端會看到的 response。
@@ -19,6 +19,10 @@
 #   黃燈表示需要人工確認；橘燈表示分類/診斷/處置有高風險錯配或 RAG hard gate。
 #   M4-3（2026-12-11）：claim support 未通過（含 ebm-rag claim_verify 回 fail/error）時綠燈一律降黃，
 #   不再只是「綠燈但 display_mode=review」。
+#   v0.4 Round 2 M5-4（審查 F3、F11、F2）：evidence_backed 不再依賴 demo_verifier。正式結果只要
+#   ebm-rag production claim gate verdict=pass、摘要句 supported、evidence_sufficiency=sufficient、
+#   來源可追溯、ICD pass 且仍為綠燈，就是 evidence_backed=true。demo 產生的結果（fixture / synthetic /
+#   demo_verifier）只有 ROOTMEDICALS_ENV=dev 才可能綠燈。
 # 維護提醒:
 #   修改 reason code 時要同步更新 doctor_alert_widget.py 的臨床文字對照。
 #   ICD/A 或 ICD/P 硬錯配是最優先原因；這種情境不要再混入缺文獻或 claim 分數不足，
@@ -30,6 +34,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..infra.errors import get_error
+from ..infra.settings import demo_paths_allowed
 from ..contracts.schemas import ClinicalParse
 from ..ocr.server_ocr import expected_icd_label, icd_dx_mismatch_reason, normalize_icd_code
 
@@ -136,9 +141,22 @@ def _source_validation_errors(ebm_hits: dict[str, Any]) -> list[str]:
     return sorted(set(errors))
 
 
+_DEMO_MARKERS = ("demo_only", "demo_fixture_id", "demo_candidate_kind", "demo_verifier")
+
+
+def _is_demo_payload(ebm_hits: dict[str, Any]) -> bool:
+    """A payload produced by a demo path (fixture, synthetic candidate or demo verifier)."""
+    return any(bool(ebm_hits.get(marker)) for marker in _DEMO_MARKERS)
+
+
 def _demo_gate(ebm_hits: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
-    # 展示驗證分數是第二道保險：即使 fixture 產生 evidence，也必須有 pass verdict、
-    # 足夠分數、且沒有 hard_fail_reasons，才允許進入綠燈候選。
+    # Round 2 M5-4（審查 F3）：正式環境的結果不需要也不使用 demo_verifier；evidence_backed 由
+    # ebm-rag 的 production claim gate 決定。demo_verifier 只在「demo 產生的結果」上當額外一道門，
+    # 而且 demo 結果只在 ROOTMEDICALS_ENV=dev 才可能 evidence_backed（M5-1 / F11）。
+    if not _is_demo_payload(ebm_hits):
+        return True, {"verdict": "not_applicable", "score": None, "hard_fail_reasons": []}
+    if not demo_paths_allowed():
+        return False, {"verdict": "blocked", "score": 0, "hard_fail_reasons": ["demo_payload_outside_dev"]}
     verifier = ebm_hits.get("demo_verifier")
     if not isinstance(verifier, dict):
         return False, {"verdict": "review", "score": 0, "hard_fail_reasons": ["demo_verifier_missing"]}
@@ -157,23 +175,36 @@ def _demo_gate(ebm_hits: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
 def _claim_gate(ebm_hits: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
     # claim support 是「處置主張是否被 evidence 支持」的門檻。
     # 它和 ICD gate 不同：ICD gate 管疾病分類是否對，claim gate 管 P 欄處置是否有文獻支持。
+    # Round 2 M5-4：只接受 ebm-rag production claim gate 的 verdict == "pass"（逐條重算、含摘要句）；
+    # 不再用 overall_claim_support 數字自己判 pass，也不再改讀 demo_verifier 的 claim_verification。
     claim_verify = ebm_hits.get("claim_verify")
     if not isinstance(claim_verify, dict):
-        demo_verifier = ebm_hits.get("demo_verifier")
-        if isinstance(demo_verifier, dict) and isinstance(demo_verifier.get("claim_verification"), dict):
-            claim_verify = demo_verifier.get("claim_verification")
-    if not isinstance(claim_verify, dict):
-        return False, {"overall_claim_support": 0.0, "verdict": "review"}
+        return False, {"overall_claim_support": 0.0, "verdict": "review", "upstream_verdict": "missing"}
     try:
         support = float(claim_verify.get("overall_claim_support") or 0)
     except (TypeError, ValueError):
         support = 0.0
     upstream_verdict = str(claim_verify.get("verdict") or "").strip().lower()
-    if upstream_verdict in {"fail", "error", "not_applicable"}:
-        # ebm-rag production claim gate 已判定不通過；不讓高 support 數字把它翻回來。
-        return False, {"overall_claim_support": support, "verdict": "review", "upstream_verdict": upstream_verdict}
-    verdict = "pass" if support >= 0.85 and int(claim_verify.get("contradiction_count") or 0) == 0 else "review"
-    return verdict == "pass", {"overall_claim_support": support, "verdict": verdict}
+    try:
+        contradictions = int(claim_verify.get("contradiction_count") or 0)
+    except (TypeError, ValueError):
+        contradictions = 1
+    ok = upstream_verdict == "pass" and contradictions == 0
+    return ok, {"overall_claim_support": support, "verdict": "pass" if ok else "review",
+                "upstream_verdict": upstream_verdict or "missing"}
+
+
+def _summary_gate(ebm_hits: dict[str, Any]) -> bool:
+    """M5-2（審查 F2）：醫師第一眼看到的 short_comment 必須被驗證為 supported，否則不能在綠燈下顯示。"""
+    summary = str(ebm_hits.get("short_comment") or ebm_hits.get("summary") or "").strip()
+    if not summary:
+        return True
+    return str(ebm_hits.get("short_comment_claim_support") or "").strip().lower() == "supported"
+
+
+def _sufficiency_gate(ebm_hits: dict[str, Any]) -> bool:
+    """M5-7：模型的結構化 evidence_sufficiency 必須是 sufficient（ebm-rag 已降級；這裡是第二道保險）。"""
+    return str(ebm_hits.get("evidence_sufficiency") or "").strip().lower() == "sufficient"
 
 
 def _contains_term(text: str, terms: set[str]) -> bool:
@@ -313,6 +344,8 @@ def build_success_response(
     has_sources = _comments_have_sources(ebm_hits)
     demo_ok, demo_verifier = _demo_gate(ebm_hits)
     claim_ok, claim_verify = _claim_gate(ebm_hits)
+    summary_ok = _summary_gate(ebm_hits)
+    sufficiency_ok = _sufficiency_gate(ebm_hits)
     icd_gate = _icd_gate_for_response(clinical, ebm_hits)
     light_color = ebm["light_color"] if ebm["light_color"] in {"green", "yellow", "orange"} else "yellow"
     icd_failed = icd_gate.get("status") == "fail"
@@ -346,8 +379,19 @@ def build_success_response(
             # 未通過主張驗證的回答不能是綠燈（M4-3），即使 RAG 端給了綠燈。
             if light_color == "green":
                 light_color = "yellow"
+        if not summary_ok:
+            reason_codes.append("summary_claim_not_verified")
+            if light_color == "green":
+                light_color = "yellow"
+        if not sufficiency_ok:
+            reason_codes.append("evidence_sufficiency_not_confirmed")
+            if light_color == "green":
+                light_color = "yellow"
         if not demo_ok:
-            reason_codes.append("demo_verifier_not_pass")
+            reason_codes.append("demo_payload_not_allowed" if demo_verifier.get("verdict") == "blocked" else "demo_verifier_not_pass")
+            # demo 結果在正式環境或 demo 驗證沒過：不能是綠燈（M5-1 / M5-4）。
+            if light_color == "green":
+                light_color = "yellow"
 
     # 最後只在沒有 hard fail 且 claim/verifier 都通過時開 evidence_backed。
     # 這段是整套安全模型的核心：缺來源或 ICD 錯配永遠不能靠高分摘要變成綠燈。
@@ -357,7 +401,7 @@ def build_success_response(
             light_color = "yellow"
     else:
         status = "completed"
-        if claim_ok and demo_ok and light_color == "green":
+        if claim_ok and demo_ok and summary_ok and sufficiency_ok and light_color == "green":
             display_mode = "evidence_backed"
             evidence_backed = True
 

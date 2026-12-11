@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/infra/settings.py
 # 產生時間: 2026-06-18 11:28 +08:00
-# 版本: v0.2
+# 版本: v0.3（2026-12-11, Round 2 M5-4：demo fixture / synthetic fallback 只在 ROOTMEDICALS_ENV=dev 生效）
 # 模組定位:
 #   llmxx-server 的集中設定檔。這裡把資料庫路徑、RAG/LAVA endpoint、timeout、安全開關與
 #   Demo Fixture mode 收斂在同一個 dataclass。
@@ -66,6 +66,17 @@ def _env_var_name(indirection_env: str, default: str) -> str:
     return default
 
 
+ENVIRONMENT_ENV = "ROOTMEDICALS_ENV"
+# 與 ebm-rag demo_verifier.DEMO_ENVIRONMENTS 相同：demo 路徑只在明確標示為 dev 的環境開放。
+DEMO_ENVIRONMENTS = frozenset({"dev"})
+
+
+def demo_paths_allowed(environ=None) -> bool:
+    """Demo fixture / synthetic fallback / demo-verifier display only in ROOTMEDICALS_ENV=dev (read at call time)."""
+    env = os.environ if environ is None else environ
+    return str(env.get(ENVIRONMENT_ENV, "") or "").strip().lower() in DEMO_ENVIRONMENTS
+
+
 @dataclass(frozen=True)
 class Settings:
     # RAG 與 LAVA endpoint 預設都指向本機 ebm-rag stack；正式部署時用 env 覆蓋。
@@ -93,9 +104,19 @@ class Settings:
     ebm_rag_api_key_env: str = "EBM_RAG_API_KEY"
     allow_localhost_http: bool = _bool_from_env("LLMXX_ALLOW_LOCALHOST_HTTP", True)
     # Demo Fixture 只用新的環境變數控制，避免舊命名混進交付文件與維運腳本。
-    demo_fixture_mode: bool = _bool_from_env("LLMXX_DEMO_FIXTURE_MODE", False)
-    rag_demo_synthetic_fallback: bool = _bool_from_env("LLMXX_RAG_DEMO_SYNTHETIC_FALLBACK", False)
+    # Round 2 M5-4 / M5-1（審查 F11）：這兩個是「要求」；實際是否生效看下面的 property，
+    # 只有 ROOTMEDICALS_ENV=dev 才會開。正式環境即使設了 true 也是關閉（fail closed）。
+    demo_fixture_mode_requested: bool = _bool_from_env("LLMXX_DEMO_FIXTURE_MODE", False)
+    rag_demo_synthetic_fallback_requested: bool = _bool_from_env("LLMXX_RAG_DEMO_SYNTHETIC_FALLBACK", False)
     rag_query_strategy_mode: str = os.environ.get("LLMXX_RAG_QUERY_STRATEGY_MODE", "llm_assisted")
+
+    @property
+    def demo_fixture_mode(self) -> bool:
+        return self.demo_fixture_mode_requested and demo_paths_allowed()
+
+    @property
+    def rag_demo_synthetic_fallback(self) -> bool:
+        return self.rag_demo_synthetic_fallback_requested and demo_paths_allowed()
 
 
 settings = Settings()

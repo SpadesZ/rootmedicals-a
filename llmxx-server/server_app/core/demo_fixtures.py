@@ -190,6 +190,9 @@ def build_demo_ebm_fixture(payload: FormalClientPayload, clinical: ClinicalParse
             "contradiction_count": 0,
             "verdict": "pass",
         },
+        # Round 2（M5-2 / M5-7）：與 ebm-rag 正式輸出相同的結構化欄位；fixture 只在 ROOTMEDICALS_ENV=dev 生效。
+        "short_comment_claim_support": "supported",
+        "evidence_sufficiency": "sufficient",
         "demo_verifier": {
             "verdict": "pass",
             "score": 96,
