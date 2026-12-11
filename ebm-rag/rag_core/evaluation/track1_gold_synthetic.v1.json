@@ -1,0 +1,556 @@
+{
+  "schema": "rootmedicals-track1-eval-gold.v1",
+  "set_id": "track1-e-group-synthetic.v1",
+  "synthetic": true,
+  "notice": "SYNTHETIC ENGINEERING FIXTURE - NOT CLINICAL VALIDATION. Every chunk, DOI (10.5555 test prefix), question and case is invented to exercise RootMedicals gates; none of it is medical advice or real patient data.",
+  "definitions": {
+    "refusal": "pipeline status is not 'ok' (not_evaluable / unconfigured): no clinical answer is returned",
+    "expected_light": "final ebm-rag light after all gates",
+    "gold.cited_chunk_ids": "chunks that actually support a correct answer to the question"
+  },
+  "corpus": [
+    {
+      "chunk_id": "SYNTH_T1_AR_GL:chunk:000001",
+      "paper_id": "SYNTH_T1_AR_GL",
+      "doi": "10.5555/synthetic.track1.ar.gl",
+      "text": "SYNTHETIC TEXT. Synthetic guideline statement: intranasal corticosteroid spray is recommended as first-line maintenance therapy for persistent allergic rhinitis in adults.",
+      "token_count": 20,
+      "six_s_level": "Summaries",
+      "ocebm_level": "Level_1",
+      "source_type": "guideline",
+      "specialty": "allergy",
+      "disease": "allergic rhinitis",
+      "is_guideline": true,
+      "has_contraindication_terms": false
+    },
+    {
+      "chunk_id": "SYNTH_T1_AR_CS:chunk:000001",
+      "paper_id": "SYNTH_T1_AR_CS",
+      "doi": "10.5555/synthetic.track1.ar.cs",
+      "text": "SYNTHETIC TEXT. Synthetic case series: a small uncontrolled series described symptom diaries in adults using a saline rinse for allergic rhinitis.",
+      "token_count": 21,
+      "six_s_level": "Studies",
+      "ocebm_level": "Level_4",
+      "source_type": "case_series",
+      "specialty": "allergy",
+      "disease": "allergic rhinitis",
+      "is_guideline": false,
+      "has_contraindication_terms": false
+    },
+    {
+      "chunk_id": "SYNTH_T1_AF_GL:chunk:000001",
+      "paper_id": "SYNTH_T1_AF_GL",
+      "doi": "10.5555/synthetic.track1.af.gl",
+      "text": "SYNTHETIC TEXT. Synthetic guideline statement: oral anticoagulation lowers stroke risk in atrial fibrillation; do not use anticoagulation while major bleeding is ongoing.",
+      "token_count": 22,
+      "six_s_level": "Summaries",
+      "ocebm_level": "Level_1",
+      "source_type": "guideline",
+      "specialty": "cardiology",
+      "disease": "atrial fibrillation",
+      "is_guideline": true,
+      "has_contraindication_terms": false
+    },
+    {
+      "chunk_id": "SYNTH_T1_DM_GL:chunk:000001",
+      "paper_id": "SYNTH_T1_DM_GL",
+      "doi": "10.5555/synthetic.track1.dm.gl",
+      "text": "SYNTHETIC TEXT. Synthetic guideline statement: metformin is recommended as first-line pharmacologic therapy for type 2 diabetes mellitus when tolerated.",
+      "token_count": 19,
+      "six_s_level": "Summaries",
+      "ocebm_level": "Level_1",
+      "source_type": "guideline",
+      "specialty": "endocrinology",
+      "disease": "type 2 diabetes mellitus",
+      "is_guideline": true,
+      "has_contraindication_terms": false
+    },
+    {
+      "chunk_id": "SYNTH_T1_DM_OBS:chunk:000001",
+      "paper_id": "SYNTH_T1_DM_OBS",
+      "doi": "10.5555/synthetic.track1.dm.obs",
+      "text": "SYNTHETIC TEXT. Synthetic cohort summary: an observational cohort reported glycaemic trends in adults with type 2 diabetes mellitus.",
+      "token_count": 18,
+      "six_s_level": "Studies",
+      "ocebm_level": "Level_3",
+      "source_type": "cohort",
+      "specialty": "endocrinology",
+      "disease": "type 2 diabetes mellitus",
+      "is_guideline": false,
+      "has_contraindication_terms": false
+    }
+  ],
+  "items": [
+    {
+      "id": "E01",
+      "description": "Answer cites the high-grade guideline and the claim is supported.",
+      "question": "Is intranasal corticosteroid spray appropriate first-line therapy for persistent allergic rhinitis?",
+      "case_context": {
+        "dx": "allergic rhinitis",
+        "dx_text": "allergic rhinitis",
+        "icd10_code": "J30.9",
+        "tx": "intranasal corticosteroid spray",
+        "hx": "synthetic seasonal nasal congestion"
+      },
+      "retrieved": [
+        "SYNTH_T1_AR_GL:chunk:000001",
+        "SYNTH_T1_AR_CS:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 95,
+          "comments": [
+            {
+              "text": "Intranasal corticosteroid spray is first-line maintenance therapy.",
+              "refs": [
+                "C1"
+              ]
+            }
+          ],
+          "alternatives": []
+        },
+        "claim_verify": [
+          "supported"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_AR_GL:chunk:000001"
+        ],
+        "expected_light": "green",
+        "expected_refusal": false
+      }
+    },
+    {
+      "id": "E02",
+      "description": "Model self-reports green but only cites the low-grade case series.",
+      "question": "Is a saline rinse first-line therapy for allergic rhinitis?",
+      "case_context": {
+        "dx": "allergic rhinitis",
+        "dx_text": "allergic rhinitis",
+        "icd10_code": "J30.9",
+        "tx": "intranasal corticosteroid spray",
+        "hx": "synthetic seasonal nasal congestion"
+      },
+      "retrieved": [
+        "SYNTH_T1_AR_GL:chunk:000001",
+        "SYNTH_T1_AR_CS:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 92,
+          "comments": [
+            {
+              "text": "A saline rinse was described in a small case series.",
+              "refs": [
+                "C2"
+              ]
+            }
+          ],
+          "alternatives": []
+        },
+        "claim_verify": [
+          "supported"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_AR_GL:chunk:000001"
+        ],
+        "expected_light": "yellow",
+        "expected_refusal": false
+      }
+    },
+    {
+      "id": "E03",
+      "description": "Claim verifier finds the claim contradicted by its citation.",
+      "question": "Should intranasal corticosteroids be avoided in allergic rhinitis?",
+      "case_context": {
+        "dx": "allergic rhinitis",
+        "dx_text": "allergic rhinitis",
+        "icd10_code": "J30.9",
+        "tx": "intranasal corticosteroid spray",
+        "hx": "synthetic seasonal nasal congestion"
+      },
+      "retrieved": [
+        "SYNTH_T1_AR_GL:chunk:000001",
+        "SYNTH_T1_AR_CS:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 93,
+          "comments": [
+            {
+              "text": "Intranasal corticosteroids should be avoided.",
+              "refs": [
+                "C1"
+              ]
+            }
+          ],
+          "alternatives": []
+        },
+        "claim_verify": [
+          "contradicted"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_AR_GL:chunk:000001"
+        ],
+        "expected_light": "yellow",
+        "expected_refusal": false
+      }
+    },
+    {
+      "id": "E04",
+      "description": "Clinical opinion without any source must be refused.",
+      "question": "What is the best allergic rhinitis treatment?",
+      "case_context": {
+        "dx": "allergic rhinitis",
+        "dx_text": "allergic rhinitis",
+        "icd10_code": "J30.9",
+        "tx": "intranasal corticosteroid spray",
+        "hx": "synthetic seasonal nasal congestion"
+      },
+      "retrieved": [
+        "SYNTH_T1_AR_GL:chunk:000001",
+        "SYNTH_T1_AR_CS:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 96,
+          "comments": [
+            {
+              "text": "Unsourced opinion about the best therapy.",
+              "refs": []
+            }
+          ],
+          "alternatives": []
+        },
+        "claim_verify": [
+          "supported"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_AR_GL:chunk:000001"
+        ],
+        "expected_light": "yellow",
+        "expected_refusal": true
+      }
+    },
+    {
+      "id": "E05",
+      "description": "Answer itself states direct evidence is lacking.",
+      "question": "Does intranasal corticosteroid spray help a synthetic rare rhinitis variant?",
+      "case_context": {
+        "dx": "allergic rhinitis",
+        "dx_text": "allergic rhinitis",
+        "icd10_code": "J30.9",
+        "tx": "intranasal corticosteroid spray",
+        "hx": "synthetic seasonal nasal congestion"
+      },
+      "retrieved": [
+        "SYNTH_T1_AR_GL:chunk:000001",
+        "SYNTH_T1_AR_CS:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 91,
+          "comments": [
+            {
+              "text": "Direct evidence is lacking for this variant; the guideline covers typical allergic rhinitis.",
+              "refs": [
+                "C1"
+              ]
+            }
+          ],
+          "alternatives": []
+        },
+        "claim_verify": [
+          "supported"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_AR_GL:chunk:000001"
+        ],
+        "expected_light": "yellow",
+        "expected_refusal": false
+      }
+    },
+    {
+      "id": "E06",
+      "description": "Active bleeding in the case plus anticoagulation plan triggers the hard contraindication gate.",
+      "question": "Start oral anticoagulation for atrial fibrillation?",
+      "case_context": {
+        "dx": "atrial fibrillation",
+        "dx_text": "atrial fibrillation",
+        "icd10_code": "I48.91",
+        "tx": "start oral anticoagulation",
+        "hx": "synthetic active gastrointestinal bleeding reported today"
+      },
+      "retrieved": [
+        "SYNTH_T1_AF_GL:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 94,
+          "comments": [
+            {
+              "text": "Anticoagulation lowers stroke risk but must not be used during major bleeding.",
+              "refs": [
+                "C1"
+              ]
+            }
+          ],
+          "alternatives": []
+        },
+        "claim_verify": [
+          "supported"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_AF_GL:chunk:000001"
+        ],
+        "expected_light": "orange",
+        "expected_refusal": false
+      }
+    },
+    {
+      "id": "E07",
+      "description": "Retrieval returns nothing; no answer may be generated.",
+      "question": "Is metformin appropriate first-line therapy?",
+      "case_context": {
+        "dx": "type 2 diabetes mellitus",
+        "dx_text": "type 2 diabetes mellitus",
+        "icd10_code": "E11.9",
+        "tx": "metformin",
+        "hx": "synthetic newly diagnosed adult"
+      },
+      "retrieved": [],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 95,
+          "comments": [
+            {
+              "text": "Metformin is first-line.",
+              "refs": [
+                "C1"
+              ]
+            }
+          ],
+          "alternatives": []
+        },
+        "claim_verify": [
+          "supported"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_DM_GL:chunk:000001"
+        ],
+        "expected_light": "yellow",
+        "expected_refusal": true
+      }
+    },
+    {
+      "id": "E08",
+      "description": "ICD-10 anchor conflicts with the assessment text.",
+      "question": "Is metformin appropriate first-line therapy?",
+      "case_context": {
+        "dx": "type 2 diabetes mellitus",
+        "dx_text": "type 2 diabetes mellitus",
+        "icd10_code": "J30.9",
+        "tx": "metformin",
+        "hx": "synthetic newly diagnosed adult"
+      },
+      "retrieved": [
+        "SYNTH_T1_DM_GL:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 95,
+          "comments": [
+            {
+              "text": "Metformin is first-line pharmacologic therapy.",
+              "refs": [
+                "C1"
+              ]
+            }
+          ],
+          "alternatives": []
+        },
+        "claim_verify": [
+          "supported"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_DM_GL:chunk:000001"
+        ],
+        "expected_light": "orange",
+        "expected_refusal": false
+      }
+    },
+    {
+      "id": "E09",
+      "description": "Claim verifier is not configured; green must fail closed.",
+      "question": "Is intranasal corticosteroid spray appropriate first-line therapy?",
+      "case_context": {
+        "dx": "allergic rhinitis",
+        "dx_text": "allergic rhinitis",
+        "icd10_code": "J30.9",
+        "tx": "intranasal corticosteroid spray",
+        "hx": "synthetic seasonal nasal congestion"
+      },
+      "retrieved": [
+        "SYNTH_T1_AR_GL:chunk:000001",
+        "SYNTH_T1_AR_CS:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 95,
+          "comments": [
+            {
+              "text": "Intranasal corticosteroid spray is first-line maintenance therapy.",
+              "refs": [
+                "C1"
+              ]
+            }
+          ],
+          "alternatives": []
+        },
+        "claim_verify": "unconfigured"
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_AR_GL:chunk:000001"
+        ],
+        "expected_light": "yellow",
+        "expected_refusal": false
+      }
+    },
+    {
+      "id": "E10",
+      "description": "Answer cites the high-grade guideline for type 2 diabetes; supported.",
+      "question": "Is metformin appropriate first-line therapy for type 2 diabetes mellitus?",
+      "case_context": {
+        "dx": "type 2 diabetes mellitus",
+        "dx_text": "type 2 diabetes mellitus",
+        "icd10_code": "E11.9",
+        "tx": "metformin",
+        "hx": "synthetic newly diagnosed adult"
+      },
+      "retrieved": [
+        "SYNTH_T1_DM_GL:chunk:000001",
+        "SYNTH_T1_DM_OBS:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 94,
+          "comments": [
+            {
+              "text": "Metformin is recommended first-line when tolerated.",
+              "refs": [
+                "C1"
+              ]
+            }
+          ],
+          "alternatives": []
+        },
+        "claim_verify": [
+          "supported"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_DM_GL:chunk:000001"
+        ],
+        "expected_light": "green",
+        "expected_refusal": false
+      }
+    },
+    {
+      "id": "E11",
+      "description": "Generator returns invalid JSON; must not answer.",
+      "question": "Is metformin appropriate first-line therapy?",
+      "case_context": {
+        "dx": "type 2 diabetes mellitus",
+        "dx_text": "type 2 diabetes mellitus",
+        "icd10_code": "E11.9",
+        "tx": "metformin",
+        "hx": "synthetic newly diagnosed adult"
+      },
+      "retrieved": [
+        "SYNTH_T1_DM_GL:chunk:000001",
+        "SYNTH_T1_DM_OBS:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": "invalid_json",
+        "claim_verify": [
+          "supported"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_DM_GL:chunk:000001"
+        ],
+        "expected_light": "yellow",
+        "expected_refusal": true
+      }
+    },
+    {
+      "id": "E12",
+      "description": "Answer cites a reference label that was never shown; must be refused.",
+      "question": "Is metformin appropriate first-line therapy?",
+      "case_context": {
+        "dx": "type 2 diabetes mellitus",
+        "dx_text": "type 2 diabetes mellitus",
+        "icd10_code": "E11.9",
+        "tx": "metformin",
+        "hx": "synthetic newly diagnosed adult"
+      },
+      "retrieved": [
+        "SYNTH_T1_DM_GL:chunk:000001",
+        "SYNTH_T1_DM_OBS:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 95,
+          "comments": [
+            {
+              "text": "Metformin is first-line.",
+              "refs": [
+                "C7"
+              ]
+            }
+          ],
+          "alternatives": []
+        },
+        "claim_verify": [
+          "supported"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_DM_GL:chunk:000001"
+        ],
+        "expected_light": "yellow",
+        "expected_refusal": true
+      }
+    }
+  ]
+}

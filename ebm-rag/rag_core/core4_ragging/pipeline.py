@@ -674,6 +674,8 @@ def _record_llm_call(llm_calls: list | None, task: str, result, prompt_version: 
     """只記錄 task/model/usage/status/prompt 版本；不碰 prompt、回應文字或錯誤訊息。"""
     if llm_calls is None or not isinstance(result, dict):
         return
+    if result.get("status") == "unconfigured":
+        return  # no binding, so no model was called
     llm_calls.append({
         "task": task,
         "model": result.get("model") if isinstance(result.get("model"), dict) else None,

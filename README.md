@@ -174,6 +174,18 @@ cd rootmedicals
 python ebm-rag/tools/prepare_af_topic_corpus.py --verify-only
 ```
 
+Track 1「E-group」合成基準（**合成資料的工程回歸，不是臨床驗證**）：以假 LLM 跑真正的 pipeline gate，
+輸出引用支持率、拒答率/正確率、燈號正確率；同一份 gold set 輸出逐位元相同。
+
+```powershell
+python ebm-rag/tools/run_track1_eval.py --out track1_report.json --min-light-accuracy 1.0
+```
+
+每次查詢的稽核紀錄（不含病歷文字；病患只以 HMAC 參照出現）寫在
+`ebm-rag/data/audit/ebm_query_audit.jsonl` 與 `llmxx-server/data/audit/intake_audit.jsonl`，
+可用 `EBM_RAG_AUDIT_LOG_PATH`、`LLMXX_AUDIT_LOG_PATH` 改路徑；`EBM_RAG_MODEL_PRICES_JSON`
+（`{"<model_id>": {"input_per_mtok_usd": 0, "output_per_mtok_usd": 0}}`）提供成本估算。
+
 ---
 
 <div align="center">

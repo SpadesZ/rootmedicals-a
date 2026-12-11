@@ -88,6 +88,7 @@ async def execute_ebm_generate(payload: dict) -> dict:
 
     messages = build_ebm_prompt(dx_summary, case_context, chunks)
 
+    result: dict = {}
     try:
         result = await adapter.chat(
             conn["api_key"], conn["model_id"], messages,
@@ -130,6 +131,7 @@ async def execute_ebm_generate(payload: dict) -> dict:
         ebm_hits["model"] = dict(model_ref)
         return {"status": "ok", "ebm_hits": ebm_hits, "error": None, "usage": result.get("usage"), "model": model_ref}
     except json.JSONDecodeError as e:
-        return {"status": "failed", "error": f"LLM returned invalid JSON: {e}", "ebm_hits": None, "model": model_ref}
+        return {"status": "failed", "error": f"LLM returned invalid JSON: {e}", "ebm_hits": None, "model": model_ref,
+                "usage": result.get("usage") if isinstance(result, dict) else None}
     except Exception as e:
         return {"status": "failed", "error": adapter.safe_error(e, conn.get("api_key", "")), "ebm_hits": None, "model": model_ref}
