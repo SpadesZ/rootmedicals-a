@@ -1,3 +1,12 @@
+<!--
+模組定位: RootMedicals 專案總覽與快速開始入口。
+主要責任: 說明系統組成、架構、啟動方式與交付文件位置。
+呼叫來源: GitHub 首頁、交付審查與新進開發者。
+輸入契約: 各服務 README、env-profiles 與 docker-compose 的實際行為。
+輸出契約: 不含 secret 的操作說明；API key 一律放未進版控的 .env.topic。
+安全邊界: ebm-rag 與 llmxx-server 預設拒絕未帶 X-API-Key 的請求；VM 埠只綁 127.0.0.1，對外走 TLS 反向代理（見 env-profiles/README.md）。
+維護提醒: 新增服務或對外埠時同步 docker-compose.vm.yml、env-profiles/README.md 與 delivery header contract test。
+-->
 <div align="center">
 
 # 🏥 RootMedicals

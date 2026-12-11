@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - "claude/**"
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Separate pytest invocations: ebm-rag/tests and llmebm/tests both contain
+        # test_topic_content_contract.py, which collide in one rootdir-less session.
+        suite:
+          - name: repo-deployment
+            path: tests
+          - name: llmxx-server
+            path: llmxx-server/tests
+          - name: llmebm
+            path: llmebm/tests
+          - name: ebm-rag
+            path: ebm-rag/tests
+    name: ${{ matrix.suite.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-ci.txt
+      - name: Run ${{ matrix.suite.name }} tests
+        env:
+          # Make sure no developer bypass leaks into CI; the auth tests expect fail-closed defaults.
+          ROOTMEDICALS_AUTH_DEV_BYPASS: ""
+        run: python -m pytest -q ${{ matrix.suite.path }}
