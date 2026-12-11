@@ -7,7 +7,7 @@
 
 # File Path: ebm-rag/rag_core/core4_ragging/traffic_light.py
 # Timestamp: 2026-06-16
-# Version: v0.7
+# Version: v0.8
 # Description: Core4 紅綠燈規則引擎（rule-based hard guard）。
 #              explicit hard contraindications force orange; guideline cautions are preserved as warnings.
 #              v0.6 adds conservative ICD-10 gate: missing/malformed ICD
@@ -16,6 +16,8 @@
 #              高等級證據就放行綠燈，即使回答根本沒引用它；現在改用 evidence_gate.evidence_basis，
 #              沒有有效引用 → yellow（no_cited_evidence），引用的都不是高等級 → yellow。
 #              禁忌症 hard gate 仍看全部檢索結果（只會更保守）。
+#              v0.8 (2026-12-11, Round 2 M5-3 / 審查 F7): evidence_basis 改成逐條主張檢查；
+#              任何一條意見沒引用到自己的高等級 chunk（cited_partially_high_grade）也降黃。
 # ----------------------------------------------------------------------------------------------------
 
 import re
@@ -334,7 +336,8 @@ def apply_traffic_light(chunks: list, ebm_result: dict, case_context: dict | Non
             ebm_result["warnings"].append({
                 "code": "low_evidence_downgrade",
                 "type": "low_evidence_downgrade",
-                "message": "Green light downgraded because the cited evidence lacks high-level support"
+                "claims_without_high_grade_evidence": list(basis.get("claims_without_high_grade_evidence") or []),
+                "message": "Green light downgraded because at least one claim does not cite high-level evidence of its own"
             })
 
     return ebm_result

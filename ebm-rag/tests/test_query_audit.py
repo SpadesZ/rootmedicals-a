@@ -58,8 +58,12 @@ def generated(refs=("C1",)):
 def run(audit_path, gen_result=None, claim_result=None, record=None):
     gen = gen_result or {"status": "ok", "ebm_hits": generated(), "model": MODEL,
                          "usage": {"input_tokens": 1200, "output_tokens": 300}}
-    claim = claim_result or {"status": "ok", "claims": [{"claim_index": 0, "support": "supported"}], "model": MODEL,
-                             "usage": {"input_tokens": 800, "output_tokens": 50}}
+    # Round 2：supported 要附自己引用範圍內的 supporting_chunk_ids，摘要句（claim_index 1）也要驗證（M5-2/M5-3）。
+    claim = claim_result or {"status": "ok", "claims": [
+        {"claim_index": 0, "support": "supported", "supporting_chunk_ids": [HIGH["chunk_id"]]},
+        {"claim_index": 1, "support": "supported", "supporting_chunk_ids": [HIGH["chunk_id"]]},
+    ], "model": MODEL,
+        "usage": {"input_tokens": 800, "output_tokens": 50}}
     patches = [
         patch.object(pipeline, "retrieve", new=AsyncMock(return_value={"status": "ok", "hits": [dict(HIGH), dict(LOW)]})),
         patch.object(pipeline, "summarize_chunk_quality", return_value={"query_safe": True}),
@@ -102,7 +106,7 @@ class QueryAuditRecordTests(unittest.TestCase):
         self.assertEqual(rec["model"], MODEL)
         self.assertEqual(rec["prompt_version"], "ebm_generate.v0.6")
         self.assertEqual([c["task"] for c in rec["llm_calls"]], ["ebm_generate", "claim_verify"])
-        self.assertEqual(rec["llm_calls"][1]["prompt_version"], "claim_verify.v0.2")
+        self.assertEqual(rec["llm_calls"][1]["prompt_version"], "claim_verify.v0.3")  # Round 2 prompt bump (M5-2/M5-3)
         self.assertEqual(rec["token_usage"], {"input_tokens": 2000, "output_tokens": 350, "complete": True})
         self.assertIsInstance(rec["latency_ms"], float)
         self.assertIsNone(rec["cost_estimate_usd"])  # no price table configured

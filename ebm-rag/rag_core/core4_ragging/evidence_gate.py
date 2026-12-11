@@ -10,6 +10,11 @@
 # 輸出契約: 純函式，回傳 dict/list/bool；不呼叫模型、不寫資料庫。
 # 安全邊界: 只能讓燈號「降級」；任何判斷不明確（沒有引用、metadata 缺漏、驗證器錯誤）一律視為不足。
 # 維護提醒: 綠燈門檻（GREEN_SIX_S / GREEN_OCEBM）與 prompts.py 規則 7 的文字必須一致。
+# 版本: v1.1（2026-12-11, Round 2）
+#   - M5-3 / F7：綠燈要求「每一條」主張都引用到至少一個高等級 chunk（不再是整份回答有一個就夠）。
+#   - M5-2 / F2：short_comment（摘要句）也是一條主張（kind=summary），引用範圍是所有被引用的 chunk。
+#   - M5-3 / F8：驗證結果依 claim_index 對回（不再依位置）；supported 必須附 supporting_chunk_ids，
+#     而且全部落在該主張自己引用的 chunk 裡，否則改判 unsupported。
 # ----------------------------------------------------------------------------------------------------
 
 import re
@@ -19,6 +24,7 @@ GREEN_SIX_S = frozenset({"System", "Summaries", "Syntheses"})
 GREEN_OCEBM = frozenset({"Level_1", "Level_2"})
 
 EVIDENCE_HIGH = "cited_high_grade"
+EVIDENCE_PARTIAL = "cited_partially_high_grade"
 EVIDENCE_LOW = "cited_low_grade"
 EVIDENCE_NONE = "no_cited_evidence"
 
@@ -27,6 +33,9 @@ CLAIM_FAIL = "fail"
 CLAIM_ERROR = "error"
 CLAIM_NOT_APPLICABLE = "not_applicable"
 CLAIM_SUPPORT_PASS_THRESHOLD = 0.85
+MAX_COMMENT_CLAIMS = 12
+SUMMARY_CLAIM_KIND = "summary"
+COMMENT_CLAIM_KIND = "comment"
 
 
 def _chunk_value(chunk: dict, key: str) -> Any:
@@ -76,23 +85,83 @@ def cited_chunks(chunks: list, ebm_hits: dict) -> list[dict]:
     return [index[chunk_id] for chunk_id in cited_chunk_ids(ebm_hits) if chunk_id in index]
 
 
+def _comment_cited_ids(comment: dict) -> list[str]:
+    sources = comment.get("sources") if isinstance(comment, dict) else None
+    ids: list[str] = []
+    for source in sources if isinstance(sources, list) else []:
+        chunk_id = str(source.get("chunk_id") or "").strip() if isinstance(source, dict) else ""
+        if chunk_id and chunk_id not in ids:
+            ids.append(chunk_id)
+    return ids
+
+
 def evidence_basis(chunks: list, ebm_hits: dict) -> dict:
-    """Describe the evidence that may decide the light: only cited, retrieved chunks count."""
+    """Describe the evidence that may decide the light: only cited, retrieved chunks count.
+
+    M5-3: the answer is "cited_high_grade" only when EVERY clinical comment cites at least one retrieved
+    high-grade chunk of its own. One strong chunk can no longer carry claims that cite only weak evidence.
+    """
     safe_chunks = [chunk for chunk in chunks if isinstance(chunk, dict)] if isinstance(chunks, list) else []
+    index = {str(chunk.get("chunk_id")): chunk for chunk in safe_chunks if chunk.get("chunk_id")}
     cited = cited_chunks(safe_chunks, ebm_hits)
     strong = [str(chunk.get("chunk_id")) for chunk in cited if is_high_grade_chunk(chunk)]
+    comments = ebm_hits.get("rag_comments") if isinstance(ebm_hits, dict) else None
+    weak_claims: list[int] = []
+    for position, comment in enumerate(comments[:MAX_COMMENT_CLAIMS] if isinstance(comments, list) else []):
+        if not isinstance(comment, dict) or not str(comment.get("comment") or "").strip():
+            continue
+        own = [index[cid] for cid in _comment_cited_ids(comment) if cid in index]
+        if not any(is_high_grade_chunk(chunk) for chunk in own):
+            weak_claims.append(position)
     if not cited:
         status = EVIDENCE_NONE
-    elif strong:
+    elif strong and not weak_claims:
         status = EVIDENCE_HIGH
+    elif strong:
+        status = EVIDENCE_PARTIAL
     else:
         status = EVIDENCE_LOW
     return {
         "status": status,
         "cited_chunk_ids": [str(chunk.get("chunk_id")) for chunk in cited],
         "high_grade_cited_chunk_ids": strong,
+        "claims_without_high_grade_evidence": weak_claims,
         "uncited_retrieved_count": max(0, len(safe_chunks) - len(cited)),
     }
+
+
+def claim_specs(ebm_hits: dict) -> list[dict]:
+    """Every statement shown to the clinician that must be verified, with the chunk ids it may rely on.
+
+    - one "comment" claim per rag_comment (claim_index = its position), limited to its own citations;
+    - one "summary" claim for a non-empty short_comment (M5-2), limited to all chunks the answer cites.
+    The same list drives the claim_verify prompt and the verdict, so indices cannot drift apart.
+    """
+    if not isinstance(ebm_hits, dict):
+        return []
+    specs: list[dict] = []
+    comments = ebm_hits.get("rag_comments")
+    comments = comments[:MAX_COMMENT_CLAIMS] if isinstance(comments, list) else []
+    for position, comment in enumerate(comments):
+        if not isinstance(comment, dict):
+            continue
+        specs.append({
+            "claim_index": position,
+            "kind": COMMENT_CLAIM_KIND,
+            "topic": str(comment.get("topic") or ""),
+            "claim": str(comment.get("comment") or ""),
+            "cited_chunk_ids": _comment_cited_ids(comment),
+        })
+    summary = str(ebm_hits.get("short_comment") or "").strip()
+    if specs and summary:
+        specs.append({
+            "claim_index": len(comments),
+            "kind": SUMMARY_CLAIM_KIND,
+            "topic": "summary",
+            "claim": summary,
+            "cited_chunk_ids": cited_chunk_ids(ebm_hits),
+        })
+    return specs
 
 
 # 與 llmebm/app/medpilot.py 的守衛同一套語意（各服務獨立部署，不跨服務 import）。
@@ -123,19 +192,34 @@ def reports_no_direct_evidence(ebm_hits: dict) -> bool:
 
 
 def claim_count(ebm_hits: dict) -> int:
-    comments = ebm_hits.get("rag_comments") if isinstance(ebm_hits, dict) else None
-    if not isinstance(comments, list):
-        return 0
-    return sum(1 for comment in comments[:12] if isinstance(comment, dict))
+    return len(claim_specs(ebm_hits))
 
 
-def summarize_claim_verification(raw: Any, expected_claims: int) -> dict:
+def _label_for(item: dict, spec: dict | None) -> tuple[str, str | None]:
+    """Return (label, reason). "supported" survives only with in-scope supporting_chunk_ids."""
+    label = str(item.get("support") or "not_enough_evidence").strip().lower()
+    if label != "supported" or spec is None:
+        return label, None
+    support_ids = item.get("supporting_chunk_ids")
+    ids = {str(value).strip() for value in support_ids if str(value).strip()} if isinstance(support_ids, list) else set()
+    if not ids:
+        return "unsupported", "supporting_chunk_ids_missing"
+    if not ids.issubset(set(spec.get("cited_chunk_ids") or [])):
+        return "unsupported", "support_outside_cited_chunks"
+    return label, None
+
+
+def summarize_claim_verification(raw: Any, expected: Any) -> dict:
     """Turn a claim_verify task result into a verdict, recomputed from per-claim labels.
 
-    The verifier's own aggregate fields (overall_claim_support, unsupported_claim_count) are
-    model output and are ignored: pass needs every claim labelled "supported" and no contradiction.
-    Anything else that is not a clean "ok" result is an error, which never yields green.
+    expected is the claim_specs() list (or, for legacy callers, a claim count without citation scopes).
+    The verifier's own aggregate fields (overall_claim_support, unsupported_claim_count) are model output and
+    are ignored: pass needs every claim labelled "supported" (matched by claim_index, with supporting chunks
+    inside that claim's own citations) and no contradiction. Anything that is not a clean "ok" result is an
+    error, which never yields green.
     """
+    specs = expected if isinstance(expected, list) else None
+    expected_claims = len(specs) if specs is not None else int(expected or 0)
     if expected_claims <= 0:
         return {"verdict": CLAIM_NOT_APPLICABLE, "claim_count": 0, "supported_claim_count": 0,
                 "unsupported_claim_count": 0, "contradiction_count": 0, "overall_claim_support": 0.0}
@@ -145,14 +229,40 @@ def summarize_claim_verification(raw: Any, expected_claims: int) -> dict:
                 "error": str(error or "claim verifier returned no usable result")[:200],
                 "claim_count": expected_claims, "supported_claim_count": 0,
                 "unsupported_claim_count": expected_claims, "contradiction_count": 0, "overall_claim_support": 0.0}
-    labels = []
-    for index in range(expected_claims):
-        item = raw["claims"][index] if index < len(raw["claims"]) and isinstance(raw["claims"][index], dict) else {}
-        labels.append(str(item.get("support") or "not_enough_evidence").strip().lower())
+    indices = [spec["claim_index"] for spec in specs] if specs is not None else list(range(expected_claims))
+    by_index: dict[int, dict] = {}
+    duplicated: set[int] = set()
+    for item in raw["claims"]:
+        if not isinstance(item, dict):
+            continue
+        claim_index = item.get("claim_index")
+        if isinstance(claim_index, bool) or not isinstance(claim_index, int):
+            continue
+        if claim_index in by_index:
+            duplicated.add(claim_index)
+        by_index[claim_index] = item
+    labels: list[str] = []
+    reasons: dict[str, str] = {}
+    for position, claim_index in enumerate(indices):
+        spec = specs[position] if specs is not None else None
+        if claim_index in duplicated:
+            label, reason = "not_enough_evidence", "duplicate_claim_index"
+        elif claim_index not in by_index:
+            label, reason = "not_enough_evidence", "claim_missing_from_verifier"
+        else:
+            label, reason = _label_for(by_index[claim_index], spec)
+        labels.append(label)
+        if reason:
+            reasons[str(claim_index)] = reason
     supported = sum(1 for label in labels if label == "supported")
     contradicted = sum(1 for label in labels if label == "contradicted")
     overall = supported / expected_claims
     passed = supported == expected_claims and contradicted == 0 and overall >= CLAIM_SUPPORT_PASS_THRESHOLD
+    summary_label = None
+    if specs is not None:
+        for position, spec in enumerate(specs):
+            if spec.get("kind") == SUMMARY_CLAIM_KIND:
+                summary_label = labels[position]
     return {
         "verdict": CLAIM_PASS if passed else CLAIM_FAIL,
         "status": "ok",
@@ -162,4 +272,8 @@ def summarize_claim_verification(raw: Any, expected_claims: int) -> dict:
         "contradiction_count": contradicted,
         "overall_claim_support": round(overall, 4),
         "claim_labels": labels,
+        "claim_indices": indices,
+        "label_reasons": reasons,
+        "summary_claim_label": summary_label,
+        "summary_verified": (summary_label == "supported") if summary_label is not None else None,
     }

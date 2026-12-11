@@ -41,6 +41,7 @@ SYSTEM_REASON_CODES = frozenset({
     "no_verifiable_claims", "demo_verifier_green_promotion", "demo_synthetic_candidate_generated",
     "demo_synthetic_candidate_accepted", "demo_synthetic_candidate_rejected", "demo_synthetic_candidate_failed",
     "demo_candidate_validation_failed", "demo_verifier_gate_evaluated", "demo_verifier_gate_rejected",
+    "too_many_claims_to_verify", "claim_verifier_not_independent",
 })
 
 
@@ -130,6 +131,7 @@ def _refusal_reason(ebm_hits: dict, reason_codes: list[str]) -> str | None:
         return None
     priority = (
         "icd_dx_mismatch", "contraindication_hard_gate", "claim_verifier_unavailable", "claim_verification_failed",
+        "claim_verifier_not_independent", "too_many_claims_to_verify",
         "model_reports_lacking_direct_evidence", "no_cited_evidence", "low_evidence_downgrade", "no_verifiable_claims",
         "llmaaj_score_missing", "icd_missing", "icd_dx_not_confirmed_by_assessment_text", "icd_unknown_family",
     )

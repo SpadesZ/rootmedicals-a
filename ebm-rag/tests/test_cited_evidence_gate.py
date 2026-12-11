@@ -6,6 +6,8 @@
 #   - 模型自稱缺直接證據 → 不綠；沒附來源的意見 → 拒絕（not_evaluable）或不輸出。
 # 輸入契約: 全部是明顯合成的資料（SYNTH 開頭的 id、10.5555 測試 DOI），不含真實病患資料。
 # 安全邊界: 不連網、不呼叫真實 LLM、不寫資料庫（save_retrieval_log 與稽核寫入都被替換）。
+# Round 2 更新: 假驗證器改由 _scripted_verifier 依真正的 claim payload 回填 supporting_chunk_ids 與摘要句列
+#   （M5-2 / M5-3 新契約）；各測試原本要鎖定的燈號行為不變。
 # ----------------------------------------------------------------------------------------------------
 
 import asyncio
@@ -20,7 +22,7 @@ if str(EBM_RAG_ROOT) not in sys.path:
     sys.path.insert(0, str(EBM_RAG_ROOT))
 
 from rag_core.core4_ragging import pipeline
-from rag_core.core4_ragging.evidence_gate import evidence_basis, summarize_claim_verification
+from rag_core.core4_ragging.evidence_gate import claim_specs, evidence_basis, summarize_claim_verification
 from rag_core.core4_ragging.traffic_light import apply_traffic_light
 
 HIGH = {"chunk_id": "SYNTH_AR:chunk:000001", "paper_id": "SYNTH_AR", "doi": "10.5555/synthetic.ar.1",
@@ -50,12 +52,43 @@ def generated(light="green", score=95, refs=("C1",), comment="Synthetic claim su
     return hits
 
 
-def verified(*labels, status="ok", **extra):
-    return {"status": status, "claims": [{"claim_index": i, "support": label} for i, label in enumerate(labels)], **extra}
+def verified(*labels, status="ok", summary="supported", **extra):
+    """Scripted verifier result for the comment claims, in claim_index order.
+
+    Round 2 (M5-2 / M5-3, audit F2 / F8): the verifier now also checks the short_comment summary claim and a
+    "supported" row must name supporting_chunk_ids inside that claim's own citations. The fake below fills
+    those in from the real claim payload (evidence_gate.claim_specs) so each test still states only the
+    comment labels it is about; pass summary=... to script the summary row.
+    """
+    return {"status": status, "_labels": list(labels), "_summary": summary, **extra}
+
+
+def _scripted_verifier(claim_result):
+    async def fake(payload):
+        if not isinstance(claim_result, dict) or "_labels" not in claim_result:
+            return claim_result
+        specs = claim_specs(payload.get("ebm_hits") or {})
+        labels = list(claim_result["_labels"])
+        rows = []
+        for spec in specs:
+            if spec["kind"] == "summary":
+                label = claim_result["_summary"]
+            elif labels:
+                label = labels.pop(0)
+            else:
+                continue
+            row = {"claim_index": spec["claim_index"], "support": label}
+            if label == "supported":
+                row["supporting_chunk_ids"] = list(spec["cited_chunk_ids"])
+            rows.append(row)
+        out = {k: v for k, v in claim_result.items() if not k.startswith("_")}
+        out["claims"] = rows
+        return out
+    return fake
 
 
 def run(generation, claim_result=None, chunks=(HIGH, LOW), claim_side_effect=None):
-    claim_mock = AsyncMock(return_value=claim_result, side_effect=claim_side_effect)
+    claim_mock = AsyncMock(side_effect=claim_side_effect or _scripted_verifier(claim_result))
     with (
         patch.object(pipeline, "retrieve", new=AsyncMock(return_value={"status": "ok", "hits": [dict(c) for c in chunks]})),
         patch.object(pipeline, "summarize_chunk_quality", return_value={"query_safe": True}),
@@ -140,7 +173,8 @@ class CitedEvidenceLightTests(unittest.TestCase):
 
 class ProductionClaimGateTests(unittest.TestCase):
     def test_unsupported_claim_blocks_green_even_if_aggregate_says_otherwise(self):
-        result, _ = run(generated(), verified("partially_supported", overall_claim_support=1.0, unsupported_claim_count=0))
+        result, _ = run(generated(), verified("partially_supported", summary="partially_supported",
+                                                  overall_claim_support=1.0, unsupported_claim_count=0))
         self.assertEqual(result["light_color"], "yellow")
         self.assertEqual(result["claim_verify"]["verdict"], "fail")
         self.assertEqual(result["claim_verify"]["overall_claim_support"], 0.0)
@@ -191,7 +225,7 @@ class ProductionClaimGateTests(unittest.TestCase):
 
 class ClaimSummaryTests(unittest.TestCase):
     def test_missing_claim_rows_count_as_unsupported(self):
-        summary = summarize_claim_verification(verified("supported"), 2)
+        summary = summarize_claim_verification({"status": "ok", "claims": [{"claim_index": 0, "support": "supported"}]}, 2)
         self.assertEqual(summary["verdict"], "fail")
         self.assertEqual(summary["unsupported_claim_count"], 1)
 

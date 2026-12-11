@@ -20,12 +20,15 @@
 #              - 移除 v0.3 的「45% 字詞重疊」備援：它會把和來源意思相反的主張（「建議」vs「不建議」）
 #                判成 supported。claim_verify 不可用時一律 fail closed（claim_verifier_not_ready → reject）。
 #              - score_candidate 可接收 pipeline 已經跑過的 production claim_verify 結果，避免重複呼叫 LLM。
+#              - M5-3：relevance / source quality 只算被引用的 chunk；「強證據」加分要求每條主張都有自己的
+#                高等級引用（evidence_gate.evidence_basis），不再是任一檢索結果高等級就加分（審查 :285）。
 # ----------------------------------------------------------------------------------------------------
 
 import os
 from typing import Any
 
 from rag_core.common.chunk_quality import summarize_chunk_quality
+from rag_core.core4_ragging.evidence_gate import EVIDENCE_HIGH, cited_chunks, evidence_basis
 from rag_core.core4_ragging.traffic_light import (
     has_contraindication_caution,
     requires_contraindication_hard_gate
@@ -33,8 +36,6 @@ from rag_core.core4_ragging.traffic_light import (
 
 PASS_THRESHOLD = 85
 REVIEW_THRESHOLD = 70
-_GREEN_SIX_S = {"System", "Summaries", "Syntheses"}
-_GREEN_OCEBM = {"Level_1", "Level_2"}
 
 
 def _as_bool(value: Any) -> bool:
@@ -105,18 +106,6 @@ def _chunk_value(chunk: dict, key: str) -> Any:
 
 def _has_contraindication(chunks: list) -> bool:
     return has_contraindication_caution(chunks)
-
-
-def _has_strong_evidence(chunks: list) -> bool:
-    safe_chunks = chunks if isinstance(chunks, list) else []
-    for chunk in safe_chunks:
-        if not isinstance(chunk, dict):
-            continue
-        if _chunk_value(chunk, "six_s_level") in _GREEN_SIX_S:
-            return True
-        if _chunk_value(chunk, "ocebm_level") in _GREEN_OCEBM:
-            return True
-    return False
 
 
 def _citation_coverage(chunks: list) -> float:
@@ -229,14 +218,15 @@ def _retrieval_relevance_score(chunks: list, dx_summary: str, case_context: dict
 
 
 def _source_quality_score(chunks: list, ebm_hits: dict) -> int:
-    safe_chunks = [chunk for chunk in chunks if isinstance(chunk, dict)] if isinstance(chunks, list) else []
+    # M5-3：只看回答真正引用的 chunk；沒被引用的高等級文獻不能替回答加分。
+    safe_chunks = cited_chunks(chunks, ebm_hits)
     if not safe_chunks:
         return 0
     score = 0
     quality = summarize_chunk_quality(safe_chunks)
     if quality.get("query_safe") is True:
         score += 4
-    if _has_strong_evidence(safe_chunks):
+    if evidence_basis(chunks, ebm_hits).get("status") == EVIDENCE_HIGH:
         score += 6
     score += int(round(_citation_coverage(safe_chunks) * 5))
     score += _source_diversity_score(ebm_hits)
@@ -352,7 +342,7 @@ async def score_candidate(
         claim_verification = _claim_verifier_unavailable(len(_comment_claims(safe_ebm_hits)), str(claim_verification.get("error") or "claim_verify failed"))
 
     components = {
-        "evidence_relevance_score": _retrieval_relevance_score(safe_chunks, dx_summary, safe_case_context),
+        "evidence_relevance_score": _retrieval_relevance_score(cited_chunks(safe_chunks, safe_ebm_hits), dx_summary, safe_case_context),
         "source_quality_score": _source_quality_score(safe_chunks, safe_ebm_hits),
         "claim_support_score": _claim_support_score(claim_verification),
         "safety_consistency_score": _safety_consistency_score(safe_chunks, safe_case_context, safe_ebm_hits, claim_verification),

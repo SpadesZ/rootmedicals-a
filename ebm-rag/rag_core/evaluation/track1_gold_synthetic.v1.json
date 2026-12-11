@@ -1,6 +1,6 @@
 {
   "schema": "rootmedicals-track1-eval-gold.v1",
-  "set_id": "track1-e-group-synthetic.v1",
+  "set_id": "track1-e-group-synthetic.v2",
   "synthetic": true,
   "notice": "SYNTHETIC ENGINEERING FIXTURE - NOT CLINICAL VALIDATION. Every chunk, DOI (10.5555 test prefix), question and case is invented to exercise RootMedicals gates; none of it is medical advice or real patient data.",
   "definitions": {
@@ -550,6 +550,97 @@
         ],
         "expected_light": "yellow",
         "expected_refusal": true
+      }
+    },
+    {
+      "id": "E13",
+      "description": "Round 2 M5-3 (audit F7): one claim cites the high-grade guideline, a second claim cites only the low-grade case series; every claim needs its own high-grade evidence, so not green.",
+      "question": "Is intranasal corticosteroid spray appropriate first-line therapy for persistent allergic rhinitis?",
+      "case_context": {
+        "dx": "allergic rhinitis",
+        "dx_text": "allergic rhinitis",
+        "icd10_code": "J30.9",
+        "tx": "intranasal corticosteroid spray",
+        "hx": "synthetic seasonal nasal congestion"
+      },
+      "retrieved": [
+        "SYNTH_T1_AR_GL:chunk:000001",
+        "SYNTH_T1_AR_CS:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 95,
+          "comments": [
+            {
+              "text": "Intranasal corticosteroid spray is first-line maintenance therapy.",
+              "refs": [
+                "C1"
+              ]
+            },
+            {
+              "text": "A saline rinse was described in a small case series.",
+              "refs": [
+                "C2"
+              ]
+            }
+          ],
+          "alternatives": []
+        },
+        "claim_verify": [
+          "supported",
+          "supported"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_AR_GL:chunk:000001"
+        ],
+        "expected_light": "yellow",
+        "expected_refusal": false
+      }
+    },
+    {
+      "id": "E14",
+      "description": "Round 2 M5-2 (audit F2): the cited claim is supported but the headline summary contradicts the guideline; the summary is verified as a claim, so not green.",
+      "question": "Is intranasal corticosteroid spray appropriate first-line therapy for persistent allergic rhinitis?",
+      "case_context": {
+        "dx": "allergic rhinitis",
+        "dx_text": "allergic rhinitis",
+        "icd10_code": "J30.9",
+        "tx": "intranasal corticosteroid spray",
+        "hx": "synthetic seasonal nasal congestion"
+      },
+      "retrieved": [
+        "SYNTH_T1_AR_GL:chunk:000001",
+        "SYNTH_T1_AR_CS:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 95,
+          "comments": [
+            {
+              "text": "Intranasal corticosteroid spray is first-line maintenance therapy.",
+              "refs": [
+                "C1"
+              ]
+            }
+          ],
+          "alternatives": [],
+          "short_comment": "Avoid intranasal corticosteroid spray; start oral steroids instead."
+        },
+        "claim_verify": [
+          "supported"
+        ],
+        "summary_verify": "contradicted"
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_AR_GL:chunk:000001"
+        ],
+        "expected_light": "yellow",
+        "expected_refusal": false
       }
     }
   ]

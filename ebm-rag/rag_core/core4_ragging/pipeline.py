@@ -11,7 +11,7 @@
 
 # File Path: ebm-rag/rag_core/core4_ragging/pipeline.py
 # Timestamp: 2026-06-17 14:45 +08:00
-# Version: v1.2
+# Version: v1.6
 # Description: Core4 RAG Pipeline 入口。
 #              retrieve → local calculators → ebm_generate → always-on traffic_light hard rules → retrieval_log。
 #              檢索失敗、schema/source validation 失敗時回傳 not_evaluable，避免醫療查詢誤用。
@@ -25,6 +25,9 @@
 #              - M4-3: claim_verify 進入 production 路徑；逐條主張都 supported 才可能綠燈，
 #                驗證器錯誤/未設定一律 fail closed（不綠）。模型自稱缺直接證據的回答不綠；
 #                沒附來源的 alternatives 不輸出。
+#              v1.6 (2026-12-11, Round 2 M5-2 / M5-3 / 審查 F2、F7、F8): short_comment 也是要驗證的主張；
+#                驗證結果依 claim_index 對回；多於 12 條意見不綠；驗證器與生成器同一模型不綠
+#                （ROOTMEDICALS_ALLOW_SELF_VERIFICATION=1 可放行）。
 #              v1.5 (2026-12-11, Round 2 M5-1 / 審查 F1): production claim gate 在 demo 模式也一律執行；
 #                demo verifier 只能替「已經是綠燈且主張驗證通過」的結果加上 evidence_backed 標示，
 #                不能把黃燈升綠；demo 只在 ROOTMEDICALS_ENV=dev 生效（demo_verifier.demo_paths_allowed）。
@@ -34,6 +37,7 @@
 # ----------------------------------------------------------------------------------------------------
 
 import logging
+import os
 import time
 import uuid
 
@@ -47,7 +51,8 @@ from rag_core.core4_ragging.evidence_gate import (
     CLAIM_FAIL,
     CLAIM_PASS,
     EVIDENCE_HIGH,
-    claim_count,
+    MAX_COMMENT_CLAIMS,
+    claim_specs,
     cited_chunk_ids,
     reports_no_direct_evidence,
     summarize_claim_verification,
@@ -661,11 +666,21 @@ async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chu
             "message": "The generated answer itself states that direct evidence is lacking; green is not allowed",
         })
 
-    expected = claim_count(ebm_hits)
-    raw = await _run_claim_verifier(dx_summary, case_context, chunks, ebm_hits) if expected else None
+    comments_all = ebm_hits.get("rag_comments") if isinstance(ebm_hits.get("rag_comments"), list) else []
+    if len(comments_all) > MAX_COMMENT_CLAIMS:
+        # 驗證器一次最多看 MAX_COMMENT_CLAIMS 條；多出來的會顯示卻沒被驗證，所以整份不綠。
+        ebm_hits = _downgrade_green(ebm_hits, {
+            "code": "too_many_claims_to_verify",
+            "type": "claim_verification",
+            "count": len(comments_all),
+            "message": "The answer has more clinical comments than the verifier checks; green is not allowed",
+        })
+
+    specs = claim_specs(ebm_hits)
+    raw = await _run_claim_verifier(dx_summary, case_context, chunks, ebm_hits) if specs else None
     if raw is not None:
         _record_llm_call(llm_calls, "claim_verify", raw, CLAIM_VERIFY_PROMPT_VERSION)
-    summary = summarize_claim_verification(raw, expected)
+    summary = summarize_claim_verification(raw, specs)
     if isinstance(raw, dict):
         if isinstance(raw.get("model"), dict):
             summary["model"] = raw["model"]
@@ -675,11 +690,22 @@ async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chu
     # 給 demo 驗證器重用（避免第二次 LLM 呼叫）；_run_query_impl 會在回傳前移除這個私有欄位。
     ebm_hits["_claim_verify_raw"] = raw
 
-    labels = summary.get("claim_labels") or []
+    label_by_index = dict(zip(summary.get("claim_indices") or [], summary.get("claim_labels") or []))
     comments = ebm_hits.get("rag_comments") if isinstance(ebm_hits.get("rag_comments"), list) else []
-    for index, comment in enumerate(comments[:12]):
+    for index, comment in enumerate(comments):
         if isinstance(comment, dict):
-            comment["claim_support"] = labels[index] if index < len(labels) else "not_verified"
+            comment["claim_support"] = label_by_index.get(index, "not_verified")
+    if summary.get("summary_claim_label") is not None:
+        ebm_hits["short_comment_claim_support"] = summary.get("summary_claim_label")
+
+    if summary.get("verdict") == CLAIM_PASS and _same_model(ebm_hits.get("model"), raw.get("model") if isinstance(raw, dict) else None):
+        # F8：同一個模型驗證自己的輸出不算獨立驗證。擁有者可用 ROOTMEDICALS_ALLOW_SELF_VERIFICATION=1 明確放行。
+        if not _self_verification_allowed():
+            ebm_hits = _downgrade_green(ebm_hits, {
+                "code": "claim_verifier_not_independent",
+                "type": "claim_verification",
+                "message": "The claim verifier is the same model as the generator; green is not allowed",
+            })
 
     verdict = summary.get("verdict")
     if verdict == CLAIM_ERROR:
@@ -703,6 +729,23 @@ async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chu
             "message": "The answer has no evidence-backed claims to verify; green is not allowed",
         })
     return ebm_hits
+
+
+SELF_VERIFICATION_ENV = "ROOTMEDICALS_ALLOW_SELF_VERIFICATION"
+
+
+def _self_verification_allowed(environ=None) -> bool:
+    env = os.environ if environ is None else environ
+    return str(env.get(SELF_VERIFICATION_ENV, "") or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _same_model(generator, verifier) -> bool:
+    """True only when both model ids are known and equal (case-insensitive)."""
+    if not isinstance(generator, dict) or not isinstance(verifier, dict):
+        return False
+    gen_id = str(generator.get("model_id") or "").strip().lower()
+    ver_id = str(verifier.get("model_id") or "").strip().lower()
+    return bool(gen_id) and gen_id == ver_id
 
 
 def _record_llm_call(llm_calls: list | None, task: str, result, prompt_version: str | None) -> None:

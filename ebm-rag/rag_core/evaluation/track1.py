@@ -28,6 +28,8 @@ DEFAULT_GOLD_PATH = Path(__file__).resolve().parent / "track1_gold_synthetic.v1.
 REPORT_SCHEMA = "rootmedicals-track1-eval-report.v1"
 FAKE_PROVIDER = "fake-eval"
 FAKE_MODEL_ID = "fake-eval-scripted-v1"
+# Round 2（審查 F8）：驗證器與生成器同一模型時 pipeline 不給綠燈，所以假驗證器用不同的 model id。
+FAKE_VERIFIER_MODEL_ID = "fake-eval-verifier-v1"
 NOTICE = ("SYNTHETIC ENGINEERING BASELINE - NOT CLINICAL VALIDATION. Scores measure whether RootMedicals' "
           "gates behave as specified on invented fixtures with a scripted fake LLM; they say nothing about "
           "clinical accuracy or real-model quality.")
@@ -45,7 +47,21 @@ class FakeEvalAdapter:
     def safe_error(error: Exception, api_key: str = "") -> str:
         return type(error).__name__
 
-    def _content(self) -> str:
+    @staticmethod
+    def _verify_payload(messages) -> dict:
+        """Read the claim payload the real claim_verify prompt sent (so indices and citations are the real ones)."""
+        text = "".join(str(m.get("content") or "") for m in messages)
+        start = text.find("<untrusted_data")
+        body_start = text.find(">\n", start) + 2 if start >= 0 else -1
+        body_end = text.find("\n</untrusted_data>", body_start)
+        if body_start < 2 or body_end < 0:
+            return {}
+        try:
+            return json.loads(text[body_start:body_end])
+        except json.JSONDecodeError:
+            return {}
+
+    def _content(self, messages=()) -> str:
         if self.task == "ebm_generate":
             generation = self.script.get("generation")
             if generation == "invalid_json":
@@ -53,7 +69,7 @@ class FakeEvalAdapter:
             return json.dumps({
                 "light_color": generation["light_color"],
                 "llmaaj_score": generation["llmaaj_score"],
-                "short_comment": "Scripted synthetic answer.",
+                "short_comment": generation.get("short_comment", "Scripted synthetic answer."),
                 "rag_comments": [{
                     "topic": "synthetic",
                     "comment": comment["text"],
@@ -64,12 +80,26 @@ class FakeEvalAdapter:
                 "alternatives": generation.get("alternatives", []),
                 "warnings": [],
             })
-        labels = self.script.get("claim_verify") or []
-        return json.dumps({"claims": [{"claim_index": i, "support": label} for i, label in enumerate(labels)]})
+        # Round 2 契約（M5-2 / M5-3）：依 claim_index 回答；supported 附該主張自己引用的 chunk；
+        # 摘要句（kind=summary）用腳本的 summary_verify（預設 supported）。
+        labels = list(self.script.get("claim_verify") or [])
+        rows = []
+        for claim in self._verify_payload(messages).get("claims") or []:
+            if claim.get("kind") == "summary":
+                label = self.script.get("summary_verify", "supported")
+            elif labels:
+                label = labels.pop(0)
+            else:
+                continue
+            row = {"claim_index": claim.get("claim_index"), "support": label}
+            if label == "supported":
+                row["supporting_chunk_ids"] = list(claim.get("cited_chunk_ids") or [])
+            rows.append(row)
+        return json.dumps({"claims": rows})
 
     async def chat(self, api_key, model_id, messages, temperature=0.0, max_tokens=0, **_: Any) -> dict:
         self.calls += 1
-        content = self._content()
+        content = self._content(messages)
         prompt_chars = sum(len(str(m.get("content") or "")) for m in messages)
         return {"content": content, "model": model_id, "provider": FAKE_PROVIDER, "finish_reason": "STOP",
                 "usage": {"input_tokens": prompt_chars // 4, "output_tokens": len(content) // 4}}
@@ -99,7 +129,8 @@ async def _run_item(item: dict, corpus: dict[str, dict]) -> dict:
             return None
         if task not in adapters:
             return None
-        return {"id": f"fake-{task}", "provider": f"{FAKE_PROVIDER}:{task}", "model_id": FAKE_MODEL_ID, "api_key": ""}
+        model_id = FAKE_VERIFIER_MODEL_ID if task == "claim_verify" else FAKE_MODEL_ID
+        return {"id": f"fake-{task}", "provider": f"{FAKE_PROVIDER}:{task}", "model_id": model_id, "api_key": ""}
 
     def adapter_for(provider: str):
         return adapters.get(str(provider).split(":", 1)[-1])
@@ -202,7 +233,8 @@ def run_eval(gold_path: str | os.PathLike | None = None) -> dict:
         "notice": NOTICE,
         "gold_set": {"set_id": gold.get("set_id"), "schema": gold.get("schema"), "sha256": digest,
                      "synthetic": True, "notice": gold.get("notice")},
-        "llm": {"provider": FAKE_PROVIDER, "model_id": FAKE_MODEL_ID, "kind": "scripted fake; no network"},
+        "llm": {"provider": FAKE_PROVIDER, "model_id": FAKE_MODEL_ID, "verifier_model_id": FAKE_VERIFIER_MODEL_ID,
+                "kind": "scripted fake; no network"},
         "metrics": summarize(rows, gold),
         "per_item": rows,
     }
