@@ -116,7 +116,9 @@ Only values the code reads are meaningful:
   `https://…example.invalid` URL that cannot connect until `Build-ClientDelivery.ps1 -BackendUrl`
   sets the real one).
 - **Qdrant** requires `QDRANT__SERVICE__API_KEY` (from `.env.topic`); `rootmedicals-control.sh`
-  refuses to start Qdrant without it, and ebm-rag sends the same key.
+  refuses to start Qdrant without it, the `qdrant` services in `docker-compose.vm.yml` and
+  `ebm-rag/docker-compose-rag.yml` exit at start-up when the key is missing or empty (entrypoint
+  guard, review N5), and ebm-rag sends the same key.
 
 ## Audit logs and stored patient text (Round 2, M5-8 / M5-9)
 

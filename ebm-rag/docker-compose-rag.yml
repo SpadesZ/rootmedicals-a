@@ -8,6 +8,7 @@
 # 版本: v0.2（2026-12-11, Round 2 M5-5 / G8 / 審查 F4）：33301 只綁 127.0.0.1；Qdrant 需要 API key
 #       （QDRANT__SERVICE__API_KEY，放在未進版控的 ../.env.topic），ebm-rag-engine 用同一把連線；
 #       移除未被程式讀取、但看起來像開發模式的 ENV=development。demo 路徑只在 ROOTMEDICALS_ENV=dev 開。
+# 版本: v0.3（2026-12-11, Round 2 Fix-2 / 審查 N5）：qdrant 缺 QDRANT__SERVICE__API_KEY 時拒絕啟動（entrypoint 守門）。
 # ----------------------------------------------------------------------------------------------------
 services:
   ebm-rag-engine:
@@ -57,6 +58,10 @@ services:
     # F4：Qdrant 必須要求 API key（QDRANT__SERVICE__API_KEY 由 .env.topic 提供），避免同機其他程式改寫 payload。
     env_file:
       - ../.env.topic
+    # Round 2 Fix-2（審查 N5）：env_file 漏了 QDRANT__SERVICE__API_KEY 時 Qdrant 會無認證啟動，所以這裡 fail closed：
+    # 沒有 key 就拒絕啟動；有 key 才交給映像原本的 ./entrypoint.sh（WORKDIR /qdrant）。
+    # 不用 ${VAR:?}，因為 compose 插值不讀 env_file，只讀 shell/.env；`$$` 是 compose 的字面 `$`。
+    entrypoint: ["/bin/sh", "-c", "if [ -z \"$${QDRANT__SERVICE__API_KEY:-}\" ]; then echo 'QDRANT__SERVICE__API_KEY is not set (put it in .env.topic); refusing to start Qdrant without authentication' >&2; exit 1; fi; exec ./entrypoint.sh \"$$@\"", "qdrant-entrypoint"]
     volumes:
       - ./data/qdrant/storage:/qdrant/storage
     restart: unless-stopped
