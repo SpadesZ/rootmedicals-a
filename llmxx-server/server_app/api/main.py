@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/api/main.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.6（2026-12-11 Round 3 Fix-3：LLM 補強時保留醫師原文 dx/tx/hx/labs/age/sex 給所有安全閘門，審查 NEW-1）
+# 版本: v0.7（2026-12-11 Round 3 Fix-3：CSP 等安全標頭；醫師回饋 POST /api/sessions/{id}/feedback）
+# 前版: v0.6（2026-12-11 Round 3 Fix-3：LLM 補強時保留醫師原文 dx/tx/hx/labs/age/sex 給所有安全閘門，審查 NEW-1）
 # 前版: v0.5（2026-12-11 Round 2 Fix-2：LLM 補強 tx 時保留 deterministic 處置原文給 ICD/處置硬閘門）
 # 前版: v0.4（2026-12-11 Round 2 M5-8：稽核涵蓋拒絕/衝突/重送；稽核寫入失敗 fail closed；M5-10：公開 health 最小化）
 # 模組定位:
@@ -54,6 +55,7 @@ from ..infra.audit_chain import audit_fail_closed
 from ..infra.body_limit import BodyLimitRule, BodySizeLimitMiddleware
 from ..infra.query_audit import append_intake_audit, build_intake_audit_record, start_llm_call_collection
 from ..infra.service_auth import ApiKeyAuthMiddleware, PublicRoute
+from ..infra.security_headers import SecurityHeadersMiddleware
 from ..infra.settings import STATIC_DIR, ensure_runtime_dirs, settings
 from ..infra.state_db import db, utc_now
 
@@ -74,13 +76,18 @@ LLMXX_PUBLIC_ROUTES = (
 # M5-10（審查 F12）：intake body 在串流時就限制大小（截圖 8 MiB base64 後約 11 MiB，上限 16 MiB）。
 # auth 在外層（後加入者在外），先驗證再收 body。
 INTAKE_MAX_BODY_BYTES = 16 * 1024 * 1024
-app.add_middleware(BodySizeLimitMiddleware, rules=(BodyLimitRule("POST", "/api/intake", INTAKE_MAX_BODY_BYTES),))
+app.add_middleware(BodySizeLimitMiddleware, rules=(
+    BodyLimitRule("POST", "/api/intake", INTAKE_MAX_BODY_BYTES),
+    BodyLimitRule("POST", "/api/sessions/", 16 * 1024, prefix=True),  # Round 3：醫師回饋只有幾個欄位
+))
 app.add_middleware(
     ApiKeyAuthMiddleware,
     key_env=LLMXX_SERVER_API_KEY_ENV,
     public_routes=LLMXX_PUBLIC_ROUTES,
     service_name="llmxx-server",
 )
+# Round 3 Fix-3（F7）：最外層加 CSP 等安全標頭，401/413 回應也有。
+app.add_middleware(SecurityHeadersMiddleware)
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -527,6 +534,45 @@ async def get_events(session_id: str):
     if not row:
         raise HTTPException(status_code=404, detail="Session not found")
     return {"ok": True, "session_id": session_id, "events": db.list_events(session_id)}
+
+
+# Round 3 Fix-3（審查 benchmark P0 #8，CDS Hooks feedback）：醫師對燈號的「採用／不採用＋原因」。
+# 只存原因代碼、燈號與最多 500 字的說明，不回傳臨床內容；不採用一定要有原因代碼，選「其他」一定要寫說明。
+FEEDBACK_OUTCOMES = frozenset({"accepted", "overridden"})
+OVERRIDE_REASONS = frozenset({"patient_differs", "already_handled", "evidence_not_applicable", "system_error", "other"})
+FEEDBACK_TEXT_MAX = 500
+
+
+@app.post("/api/sessions/{session_id}/feedback")
+async def post_feedback(session_id: str, request: Request):
+    row = db.get_session(session_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Session not found")
+    try:
+        body = safe_json_loads(await request.body())
+    except SafeIntakeError:
+        body = None
+    if not isinstance(body, dict):
+        return JSONResponse(status_code=422, content={"ok": False, "errors": {"outcome": "請選擇採用或不採用。"}})
+    outcome = str(body.get("outcome") or "").strip()
+    reason = str(body.get("override_reason") or "").strip()
+    text = str(body.get("comment") or "").strip()
+    errors = {}
+    if outcome not in FEEDBACK_OUTCOMES:
+        errors["outcome"] = "請選擇採用或不採用。"
+    if outcome == "overridden" and reason not in OVERRIDE_REASONS:
+        errors["override_reason"] = "不採用時請選一個原因。"
+    if outcome == "overridden" and reason == "other" and not text:
+        errors["comment"] = "選「其他」時請寫一句說明。"
+    if len(text) > FEEDBACK_TEXT_MAX:
+        errors["comment"] = f"說明最多 {FEEDBACK_TEXT_MAX} 字。"
+    if errors:
+        return JSONResponse(status_code=422, content={"ok": False, "errors": errors})
+    metadata = {"outcome": outcome, "light_color": row.get("light_color") or "", "comment": text}
+    if outcome == "overridden":
+        metadata["override_reason"] = reason
+    db.add_event(session_id, "clinician_feedback", "info", outcome, "Clinician feedback recorded.", None, metadata)
+    return {"ok": True, "session_id": session_id, "outcome": outcome}
 
 
 @app.get("/api/demo/latest")

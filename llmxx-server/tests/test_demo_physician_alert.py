@@ -91,7 +91,9 @@ class DemoPhysicianAlertTest(unittest.TestCase):
         self.assertIn("2023 ACC/AHA/ACCP/HRS Guideline", orange_evidence)
         self.assertIn("PMID: 38033089", orange_evidence)
         guidance = _clinical_guidance_lines(response["clinical_parse"], response["final_gate"], "orange", "zh")
-        self.assertTrue(any("活動性腸胃道出血" in line for line in guidance["clues"]))
+        # Round 3 Fix-3: the widget quotes the clinician's own Hx instead of a hardcoded Chinese summary/advice template.
+        self.assertTrue(any("active gastrointestinal bleeding" in line for line in guidance["clues"]))
+        self.assertFalse(any("暫緩" in line for line in guidance["counsel"]))
 
     def test_disabled_demo_fixture_is_a_red_workflow_error_not_yellow(self) -> None:
         spec = get_error("demo_fixture_disabled")

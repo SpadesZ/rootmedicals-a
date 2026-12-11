@@ -1,13 +1,14 @@
 /*
  * 檔案路徑: rootmedicals-a/llmxx-server/static/css/style.css
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.3-交付整理
+ * 版本: v0.4（2026-12-11 Round 3 Fix-3：醫師結果頁版面；正文 15px；燈號改用共用 rm_ui.css）
  * 說明: llmxx-server 工程展示頁靜態資源，用於 /demo/latest 檢視最新 EBM 結果。
  * 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
  * 版本紀錄:
  * - v0.1: 新增響應式版面、穩定燈號、evidence table 與可辨識的按鈕狀態。
  * - v0.2: 補上原生 action-link 樣式，讓導頁在 JavaScript click handler 失效時仍可運作。
  * - v0.3: 讓原生 action form 與 compact toolbar 視覺對齊。
+ * - v0.4: 結論卡全寬、輸入狀態標籤、回饋表單、工程細節收合、skip link；正文 15px。
  * 安全筆記:
  * - UI 刻意保持臨床工作站風格，只呈現最小化 evidence/result 資料，不放裝飾性干擾。
  * 驗證筆記:
@@ -23,8 +24,8 @@
   --muted: #5c6670;
   --line: #d8dee4;
   --brand: #005e70;
-  --green: #157347;
-  --yellow: #a16207;
+  --green: #166534;
+  --yellow: #854d0e;
   --orange: #c2410c;
   --gray: #4b5563;
 }
@@ -38,8 +39,8 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: "Segoe UI", Arial, sans-serif;
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 15px;
+  line-height: 1.5;
 }
 
 .topbar {
@@ -102,13 +103,20 @@ button:hover,
 
 button:focus-visible,
 .action-link:focus-visible {
-  outline: 3px solid rgba(0, 94, 112, 0.25);
+  outline: 3px solid #1d4ed8;
   outline-offset: 2px;
+}
+
+button.rm-btn--secondary {
+  background: #ffffff;
+  color: var(--brand);
 }
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(220px, 0.85fr) minmax(300px, 1.2fr) minmax(280px, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1100px;
+  margin: 0 auto;
   gap: 12px;
   padding: 14px;
 }
@@ -195,7 +203,7 @@ td {
 
 th {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 ol {
@@ -206,6 +214,28 @@ ol {
 li {
   margin: 4px 0;
 }
+
+/* ---------- Round 3 doctor result page ---------- */
+.skip-link { position: absolute; left: -9999px; top: 0; padding: 8px 12px; background: #ffffff; color: var(--brand); z-index: 20; }
+.skip-link:focus { left: 8px; top: 8px; }
+.page-state, .result-panel { grid-column: 1 / -1; }
+.page-state[hidden] { display: none; }
+.result-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.result-panel h3, .events-panel h3 { margin: 16px 0 4px; font-size: 16px; }
+.feedback { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.feedback fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.feedback legend { font-weight: 700; margin-bottom: 8px; }
+.feedback-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+#overrideBox { margin-top: 10px; max-width: 640px; }
+#overrideBox fieldset label { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+#overrideBox textarea { width: 100%; }
+.tag { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.tag--ok { background: #dcfce7; color: #14532d; }
+.tag--missing { background: #fee2e2; color: #7f1d1d; }
+.events-panel summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+.engineering-links { display: flex; gap: 16px; }
+.engineering-links a { color: var(--brand); }
+.parse-panel { grid-column: 1 / -1; }
 
 @media (max-width: 920px) {
   .topbar {

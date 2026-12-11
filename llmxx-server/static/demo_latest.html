@@ -1,21 +1,18 @@
 <!--
   檔案路徑: rootmedicals-a/llmxx-server/static/demo_latest.html
   產生時間: 2026-06-17 16:10 +08:00
-  版本: v0.7-交付整理
-  說明: llmxx-server 工程展示頁靜態資源，用於 /demo/latest 檢視最新 EBM 結果。
+  版本: v0.8（2026-12-11 Round 3 Fix-3：改成醫師可讀的結果頁）
+  說明: llmxx-server 的 /demo/latest 頁，顯示最新一筆病例的證據檢查結果。
   交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
   版本紀錄:
-  - v0.1: 新增單頁檢視器，顯示 clinical parse、EBM result、final gate、evidence table 與 event log。
-  - v0.2: 靜態資源加上版本 query string，避免 demo 時被瀏覽器快取卡住。
-  - v0.3: demo 控制改用原生連結，減少彈窗與 script 限制造成的操作失敗。
-  - v0.4: 改成按鈕加明確導頁 handler，修正 in-app browser click 驗證不穩定。
-  - v0.5: 改用原生 GET form，JavaScript 只補 session-specific Events form target。
-  - v0.6: 顯示 ICD-10 anchor 與 ICD gate 狀態。
-  - v0.7: 顯示 normalized ICD diagnosis 與原始 A 欄 dx_text。
+  - v0.1–v0.7: 工程用檢視器（clinical parse、EBM result、final gate、evidence table、event log、ICD anchor）。
+  - v0.8: 一句結論先行；共用燈號（圖示＋文字＋顏色，灰色＝無法判讀）；橘／黃燈顯示原因；
+          每個主張有可點的 [n] 引用，打開來源卡看原文段落；採用／不採用＋原因回饋；
+          判讀用的輸入與缺漏；工程細節收在「工程細節」；loading／empty／error／需要登入 四種狀態；
+          不再有 inline script（CSP script-src 'self'）。
   安全筆記:
   - 只顯示 server 最小化後的 response，不讀 raw OCR text、raw payload archive、截圖或 diagnostics wrapper。
-  驗證筆記:
-  - 已由 browser click checks 覆蓋 Refresh、Open JSON、Open Events、evidence rendering 與 empty-state rendering。
+  - 所有動態文字用 textContent；模型寫的 warning 文字不顯示（只顯示系統原因代碼對應的固定文字）。
   ----------------------------------------------------------------------------------------------------
 -->
 
@@ -24,102 +21,111 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>RootMedicals EBM Review Demo</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=0.4">
+  <title>RootMedicals 證據檢查結果</title>
+  <link rel="stylesheet" href="/static/css/rm_ui.css?v=0.1">
+  <link rel="stylesheet" href="/static/css/style.css?v=0.5">
 </head>
-<body>
+<body class="rm-ui">
+  <a class="skip-link" href="#main">跳到結果</a>
   <header class="topbar">
     <div>
-      <h1>RootMedicals EBM Review Demo</h1>
-      <p id="subtitle">Latest llmxx-server clinical review session</p>
+      <h1>RootMedicals 證據檢查結果</h1>
+      <p id="subtitle">最新一筆病例。燈號只是提醒，臨床決定由醫師負責。</p>
     </div>
-    <nav class="actions" aria-label="Demo actions">
-      <form action="/demo/latest" method="get">
-        <button id="refreshBtn" type="submit">Refresh</button>
-      </form>
-      <form action="/api/demo/latest" method="get">
-        <button id="jsonBtn" type="submit">Open JSON</button>
-      </form>
-      <form id="eventsForm" action="/api/demo/latest" method="get">
-        <button id="eventsBtn" type="submit">Open Events</button>
-      </form>
+    <nav class="actions" aria-label="頁面動作">
+      <button id="refreshBtn" type="button">重新整理</button>
+      <button id="signOutBtn" type="button" class="rm-btn--secondary">登出</button>
     </nav>
   </header>
 
-  <main class="layout">
-    <section class="panel session-panel">
-      <h2>Case Received</h2>
+  <main id="main" class="layout" tabindex="-1">
+    <div id="pageState" class="rm-status page-state" role="status" aria-live="polite">
+      <span class="rm-spinner" aria-hidden="true"></span><span id="pageStateText">載入中…</span>
+    </div>
+
+    <section id="resultCard" class="panel result-panel rm-panel" aria-labelledby="resultTitle" hidden>
+      <h2 id="resultTitle" class="rm-sr-only">結論</h2>
+      <div class="result-head">
+        <span id="lightBadge"></span>
+        <span id="lightHint" class="rm-muted"></span>
+      </div>
+      <p id="conclusion" class="rm-conclusion"></p>
+      <div id="reasonBox" hidden>
+        <h3>為什麼是這個燈號</h3>
+        <ul id="reasons" class="rm-reasons"></ul>
+      </div>
+      <div id="claimBox" hidden>
+        <h3 id="claimTitle">證據重點</h3>
+        <ol id="claims" class="rm-claims"></ol>
+      </div>
+      <p id="noClaims" class="rm-muted" hidden>這次沒有可以顯示的證據主張。</p>
+
+      <form id="feedbackForm" class="feedback" novalidate>
+        <fieldset>
+          <legend>你是否採用這個提醒？</legend>
+          <div class="feedback-buttons">
+            <button id="fbAccept" type="button" class="rm-btn">採用</button>
+            <button id="fbOverride" type="button" class="rm-btn rm-btn--secondary" aria-expanded="false" aria-controls="overrideBox">不採用…</button>
+          </div>
+          <div id="overrideBox" hidden>
+            <fieldset class="rm-field" aria-describedby="reasonError">
+              <legend>不採用的原因</legend>
+              <label><input type="radio" name="override_reason" value="patient_differs"> 病人狀況不同</label>
+              <label><input type="radio" name="override_reason" value="already_handled"> 已經處理過</label>
+              <label><input type="radio" name="override_reason" value="evidence_not_applicable"> 證據不適用這位病人</label>
+              <label><input type="radio" name="override_reason" value="system_error"> 系統判讀錯誤（例如資料抓錯）</label>
+              <label><input type="radio" name="override_reason" value="other"> 其他</label>
+              <span id="reasonError" class="rm-field__error" role="alert"></span>
+            </fieldset>
+            <div class="rm-field">
+              <label for="fbComment">說明（選「其他」時必填，最多 500 字）</label>
+              <textarea id="fbComment" name="comment" rows="2" maxlength="500" aria-describedby="commentError"></textarea>
+              <span id="commentError" class="rm-field__error" role="alert"></span>
+            </div>
+            <button id="fbSubmit" type="submit" class="rm-btn">送出不採用</button>
+          </div>
+          <p id="feedbackStatus" class="rm-muted" role="status" aria-live="polite"></p>
+        </fieldset>
+      </form>
+    </section>
+
+    <section id="inputCard" class="panel parse-panel" aria-labelledby="inputTitle" hidden>
+      <h2 id="inputTitle">判讀用的資料</h2>
+      <p class="rm-muted">從病歷擷取；缺漏或擷取錯誤時，請在 HIS 修正後重新擷取。</p>
       <dl class="kv">
-        <dt>Status</dt><dd id="statusValue">Loading</dd>
+        <dt>診斷（A）</dt><dd><span id="dxTextValue">-</span> <span id="dxTag" class="tag"></span></dd>
+        <dt>ICD-10</dt><dd><span id="icdValue">-</span> <span id="icdTag" class="tag"></span></dd>
+        <dt>處置（P）</dt><dd><span id="txValue">-</span> <span id="txTag" class="tag"></span></dd>
+        <dt>病史（S/O）</dt><dd><span id="hxValue">-</span> <span id="hxTag" class="tag"></span></dd>
+      </dl>
+    </section>
+
+    <details id="engineering" class="panel events-panel" hidden>
+      <summary>工程細節（給系統管理員）</summary>
+      <dl class="kv">
         <dt>Session</dt><dd id="sessionValue">-</dd>
         <dt>Client</dt><dd id="clientValue">-</dd>
         <dt>Created</dt><dd id="createdValue">-</dd>
-      </dl>
-    </section>
-
-    <section class="panel parse-panel">
-      <h2>Clinical Parse</h2>
-      <dl class="kv">
-        <dt>Dx</dt><dd id="dxValue">-</dd>
-        <dt>ICD</dt><dd id="icdValue">-</dd>
-        <dt>A Text</dt><dd id="dxTextValue">-</dd>
-        <dt>Tx</dt><dd id="txValue">-</dd>
-        <dt>Hx</dt><dd id="hxValue">-</dd>
-        <dt>Confidence</dt><dd id="confidenceValue">-</dd>
-        <dt>Missing</dt><dd id="missingValue">-</dd>
-        <dt>Flags</dt><dd id="flagsValue">-</dd>
-      </dl>
-    </section>
-
-    <section class="panel ebm-panel">
-      <h2>EBM Result</h2>
-      <div id="lightBadge" class="light light-gray">not_evaluable</div>
-      <dl class="kv">
-        <dt>Final Gate</dt><dd id="gateReason">-</dd>
+        <dt>Status</dt><dd id="statusValue">-</dd>
+        <dt>Display mode</dt><dd id="displayMode">-</dd>
         <dt>Evidence-backed</dt><dd id="evidenceBacked">-</dd>
-        <dt>Display Mode</dt><dd id="displayMode">-</dd>
-        <dt>Reason Codes</dt><dd id="reasonCodes">-</dd>
-        <dt>ICD Gate</dt><dd id="icdGate">-</dd>
+        <dt>Reason codes</dt><dd id="reasonCodes">-</dd>
+        <dt>ICD gate</dt><dd id="icdGate">-</dd>
+        <dt>Scores</dt><dd id="scores">-</dd>
+        <dt>Claim verify</dt><dd id="claimVerify">-</dd>
+        <dt>Parse</dt><dd id="parseInfo">-</dd>
       </dl>
-    </section>
-
-    <section class="panel scores-panel">
-      <h2>Scores</h2>
-      <dl class="kv">
-        <dt>Semantic</dt><dd id="semanticScore">-</dd>
-        <dt>Support</dt><dd id="supportScore">-</dd>
-        <dt>Conflict</dt><dd id="conflictScore">-</dd>
-        <dt>Risk</dt><dd id="riskScore">-</dd>
-        <dt>Claim Verify</dt><dd id="claimVerify">-</dd>
-        <dt>Demo Verify</dt><dd id="demoVerify">-</dd>
-      </dl>
-    </section>
-
-    <section class="panel evidence-panel">
-      <h2>Evidence</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Comment</th>
-            <th>paper_id</th>
-            <th>chunk_id</th>
-            <th>PMID</th>
-            <th>DOI</th>
-          </tr>
-        </thead>
-        <tbody id="evidenceBody">
-          <tr><td colspan="5">Loading</td></tr>
-        </tbody>
-      </table>
-    </section>
-
-    <section class="panel events-panel">
-      <h2>Event Log</h2>
+      <p class="engineering-links">
+        <a id="jsonLink" href="/api/demo/latest">開啟 JSON</a>
+        <a id="eventsLink" href="/api/demo/latest">開啟事件紀錄</a>
+      </p>
+      <h3>事件紀錄</h3>
       <ol id="eventList"></ol>
-    </section>
+    </details>
   </main>
 
-  <script src="/static/js/auth_fetch.js?v=20261211-m5-6"></script>
-  <script src="/static/js/app.js?v=0.6"></script>
+  <script src="/static/js/auth_fetch.js?v=0.4"></script>
+  <script src="/static/js/rm_ui.js?v=0.1"></script>
+  <script src="/static/js/app.js?v=0.7"></script>
 </body>
 </html>

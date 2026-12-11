@@ -1,191 +1,288 @@
 /*
  * 檔案路徑: rootmedicals-a/llmxx-server/static/js/app.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.6-交付整理
- * 說明: llmxx-server 工程展示頁靜態資源，用於 /demo/latest 檢視最新 EBM 結果。
- * 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
+ * 版本: v0.7（2026-12-11 Round 3 Fix-3：醫師可讀的結果頁）
+ * 說明: /demo/latest 頁的資料渲染與醫師回饋。
  * 版本紀錄:
- * - v0.1: 新增 latest-session fetch、evidence table、event log 與 demo controls。
- * - v0.2: JSON/Event 動作改成同頁導頁，避免瀏覽器 popup policy 靜默擋住。
- * - v0.3: 原生連結負責 demo 導頁；JavaScript 只負責資料渲染與 Events href。
- * - v0.4: 因 click checks 發現 anchor 導頁不穩，恢復明確按鈕 handler。
- * - v0.5: 改用原生 GET form，並在取得 latest session id 後只更新 Events form action。
- * - v0.6: 顯示 ICD-10 anchor 與 ICD gate 狀態。
+ * - v0.1–v0.6: latest-session fetch、evidence table、event log、ICD anchor 與 ICD gate。
+ * - v0.7: 共用燈號 RMUI（未知值與系統降級一律灰色「無法判讀」）；一句結論先行（固定文字＋已驗證的 headline）；
+ *         原因代碼轉成固定白話文字；每個主張 [n] 引用 → 來源卡（原文段落）；採用／不採用＋原因；
+ *         載入／空／錯誤／需要登入狀態；不再顯示 Level_x 原始代碼給醫師（只在工程細節）。
  * 安全筆記:
- * - 只讀 server-minimized /api/demo/latest 與 event endpoints，不讀 raw payload、diagnostics 或截圖。
- * 驗證筆記:
- * - Refresh、Open JSON、Events 已用 manual/browser click checks 覆蓋。
+ * - 只讀 server-minimized /api/demo/latest 與 event endpoints；所有文字用 textContent。
+ * - 模型寫的 warning 文字不顯示；結論句只有 final gate 允許 evidence-backed（綠燈）時才用模型 headline。
  * ----------------------------------------------------------------------------------------------------
  */
 
 "use strict";
 
+const RM = window.RMUI;
 let latestSessionId = "";
-let latestEventsUrl = "/api/demo/latest";
 
-function text(id, value) {
-  const node = document.getElementById(id);
-  if (node) {
-    node.textContent = value === undefined || value === null || value === "" ? "-" : String(value);
-  }
+const DEGRADED_TEXT = {
+  rag_not_ready: "證據索引尚未就緒",
+  rag_timeout: "證據服務沒有及時回應",
+  rag_unavailable: "證據服務暫時無法連線",
+  rag_malformed_json: "證據服務回傳的資料無法讀取",
+  audit_unavailable: "稽核紀錄暫時無法寫入",
+};
+
+function byId(id) {
+  return document.getElementById(id);
 }
 
-function listText(value) {
-  if (!Array.isArray(value) || value.length === 0) {
-    return "-";
-  }
-  return value.join(", ");
+function text(id, value) {
+  const node = byId(id);
+  if (node) node.textContent = value === undefined || value === null || value === "" ? "-" : String(value);
 }
 
 function score(value) {
-  if (value === undefined || value === null || value === "") {
-    return "-";
-  }
   const number = Number(value);
-  if (!Number.isFinite(number)) {
-    return String(value);
-  }
-  return number.toFixed(2);
+  return value === undefined || value === null || value === "" || !Number.isFinite(number) ? "-" : number.toFixed(2);
 }
 
-function setLight(lightColor) {
-  const badge = document.getElementById("lightBadge");
-  const light = String(lightColor || "not_evaluable").toLowerCase();
-  if (!badge) {
-    return;
-  }
-  badge.textContent = light;
-  badge.className = "light";
-  if (light === "green") {
-    badge.classList.add("light-green");
-  } else if (light === "yellow") {
-    badge.classList.add("light-yellow");
-  } else if (light === "orange") {
-    badge.classList.add("light-orange");
-  } else {
-    badge.classList.add("light-gray");
-  }
+function setPageState(kind, message, action) {
+  const box = byId("pageState");
+  box.hidden = kind === "ready";
+  box.className = "rm-status page-state" + (kind === "error" ? " rm-status--error" : "");
+  box.textContent = "";
+  if (kind === "loading") box.appendChild(RM.el("span", { className: "rm-spinner", "aria-hidden": "true" }));
+  box.appendChild(RM.el("span", { id: "pageStateText", text: message || "" }));
+  if (action) box.appendChild(RM.button(action.label, { id: action.id, variant: "secondary", onClick: action.onClick }));
 }
 
-function renderEvidence(comments) {
-  const body = document.getElementById("evidenceBody");
-  if (!body) {
-    return;
+function displayLight(result) {
+  const gate = result.final_gate || {};
+  const raw = RM.normalizeLight(gate.light_color || (result.ebm || {}).light_color);
+  // A degraded / not-evaluable run is a system state, not a clinical one: only the orange safety gate survives it.
+  if ((result.status === "degraded" || result.status === "not_evaluable" || result.status === "failed") && raw !== "orange") {
+    return "gray";
   }
-  body.innerHTML = "";
-  const rows = [];
-  if (Array.isArray(comments)) {
-    comments.forEach((comment) => {
-      const sources = Array.isArray(comment.sources) ? comment.sources : [];
-      if (sources.length === 0) {
-        rows.push({ comment: comment.comment || "", paper_id: "-", chunk_id: "-", pmid: "-", doi: "-" });
-      } else {
-        sources.forEach((source) => {
-          rows.push({
-            comment: comment.comment || "",
-            paper_id: source.paper_id || "-",
-            chunk_id: source.chunk_id || "-",
-            pmid: source.pmid || "-",
-            doi: source.doi || "-",
-          });
-        });
-      }
-    });
-  }
-  if (rows.length === 0) {
-    body.innerHTML = '<tr><td colspan="5">No evidence available</td></tr>';
-    return;
-  }
-  rows.forEach((row) => {
-    const tr = document.createElement("tr");
-    ["comment", "paper_id", "chunk_id", "pmid", "doi"].forEach((key) => {
-      const td = document.createElement("td");
-      td.textContent = row[key] || "-";
-      tr.appendChild(td);
-    });
-    body.appendChild(tr);
-  });
+  return raw;
 }
 
-function renderEvents(events) {
-  const list = document.getElementById("eventList");
-  if (!list) {
-    return;
-  }
-  list.innerHTML = "";
-  if (!Array.isArray(events) || events.length === 0) {
-    const li = document.createElement("li");
-    li.textContent = "No events";
-    list.appendChild(li);
-    return;
-  }
-  events.forEach((event) => {
-    const li = document.createElement("li");
-    li.textContent = `${event.seq || "-"} ${event.stage || "-"} ${event.event_type || "-"}: ${event.message || "-"}`;
-    list.appendChild(li);
-  });
+function chunkIndex(result) {
+  const chunks = (((result.ebm || {}).retrieval || {}).chunks) || [];
+  const map = {};
+  chunks.forEach((chunk) => { if (chunk && chunk.chunk_id) map[chunk.chunk_id] = chunk; });
+  return map;
 }
 
-async function loadLatest() {
-  const response = await fetch("/api/demo/latest", { cache: "no-store" });
-  const payload = await response.json();
-  if (!payload.ok) {
-    text("statusValue", payload.status || "empty");
-    text("subtitle", payload.message || "No sessions yet.");
-    setLight("not_evaluable");
-    renderEvidence([]);
-    renderEvents([]);
-    return;
-  }
-  const session = payload.session || {};
-  const result = payload.response || {};
-  latestSessionId = session.id || result.session_id || "";
-  latestEventsUrl = latestSessionId ? `/api/sessions/${encodeURIComponent(latestSessionId)}/events` : "/api/demo/latest";
-  const eventsForm = document.getElementById("eventsForm");
-  if (eventsForm) {
-    eventsForm.setAttribute("action", latestEventsUrl);
-  }
-  const clinical = result.clinical_parse || {};
+function conclusionFor(light, result, reasons) {
   const ebm = result.ebm || {};
-  const adjudication = result.adjudication || {};
-  const finalGate = result.final_gate || {};
-  const claimVerify = result.claim_verify || {};
-  const demoVerifier = result.demo_verifier || {};
+  const gate = result.final_gate || {};
+  if (light === "green" && gate.evidence_backed === true && ebm.short_comment) return ebm.short_comment;
+  if (light === "green") return "有高等級證據支持這個處置。";
+  if (light === "orange") return "先覆核：" + (reasons[0] || "系統偵測到高風險。") + "這個處置暫不當成有證據支持的建議。";
+  if (light === "yellow") return "需確認：目前沒有足夠且經過驗證的高等級證據支持這個處置，請依臨床判斷。";
+  const why = DEGRADED_TEXT[result.error_code] || "系統這次無法完成證據檢查";
+  return "無法判讀：" + why + "。這不是臨床判讀，不代表有或沒有證據。";
+}
 
-  text("statusValue", result.status || session.status);
+function renderClaims(light, result) {
+  const list = byId("claims");
+  list.textContent = "";
+  const chunks = chunkIndex(result);
+  const comments = Array.isArray((result.ebm || {}).rag_comments) ? result.ebm.rag_comments : [];
+  let index = 0;
+  const seen = {};
+  comments.forEach((comment, ci) => {
+    const claim = String((comment && (comment.comment || comment.topic)) || "").trim();
+    if (!claim) return;
+    const item = RM.el("li");
+    item.appendChild(document.createTextNode(claim + " "));
+    const sources = Array.isArray(comment.sources) ? comment.sources : [];
+    const supporting = Array.isArray(comment.supporting_chunk_ids) ? comment.supporting_chunk_ids : [];
+    sources.forEach((source) => {
+      const chunk = chunks[source.chunk_id] || {};
+      if (!seen[source.chunk_id]) { index += 1; seen[source.chunk_id] = index; }
+      const key = "claim-" + ci + "-" + source.chunk_id;
+      RM.registerCitation(key, {
+        index: seen[source.chunk_id], title: chunk.title || source.paper_id, year: chunk.year, journal: chunk.journal,
+        doi: source.doi || chunk.doi, pmid: source.pmid || chunk.pmid, paper_id: source.paper_id,
+        evidence_level: chunk.ocebm_level || source.ocebm_level, excerpt: chunk.text || "", claim: claim,
+      });
+      item.appendChild(RM.citeButton(seen[source.chunk_id], key, chunk.title || source.paper_id));
+    });
+    const level = supporting.map((id) => (chunks[id] || {}).ocebm_level).filter(Boolean)[0] || comment.evidence_level;
+    item.appendChild(RM.el("span", { className: "rm-strength", text: RM.strengthText(level) }));
+    if (comment.claim_support && comment.claim_support !== "supported") {
+      item.appendChild(RM.el("span", { className: "rm-strength", text: "（未被引用的證據支持）" }));
+    }
+    list.appendChild(item);
+  });
+  const titles = { green: "證據重點", yellow: "文獻怎麼說（尚未全部通過驗證）", orange: "文獻怎麼說（與這位病人的狀況衝突，請先覆核）", gray: "文獻怎麼說" };
+  text("claimTitle", titles[light]);
+  byId("claimBox").hidden = list.children.length === 0;
+  byId("noClaims").hidden = list.children.length !== 0;
+}
+
+function tag(id, present, missingText) {
+  const node = byId(id);
+  node.textContent = present ? "已擷取" : missingText;
+  node.className = "tag " + (present ? "tag--ok" : "tag--missing");
+}
+
+function renderInputs(clinical) {
+  const missing = Array.isArray(clinical.missing_fields) ? clinical.missing_fields : [];
+  const icd = clinical.icd10_code || clinical.icd_code || "";
+  const label = clinical.diagnosis_label || clinical.icd_label || "";
+  text("dxTextValue", clinical.dx_text || clinical.dx);
+  text("icdValue", icd ? (label ? icd + "（" + label + "）" : icd) : "-");
+  text("txValue", clinical.tx);
+  text("hxValue", clinical.hx);
+  tag("dxTag", !missing.includes("soap.A") && Boolean(clinical.dx_text || clinical.dx), "缺：請補診斷");
+  tag("icdTag", !missing.includes("icd10_code") && Boolean(icd), "缺：請補 ICD-10");
+  tag("txTag", !missing.includes("soap.P") && Boolean(clinical.tx), "缺：請補處置");
+  tag("hxTag", !missing.includes("soap.S_or_O") && Boolean(clinical.hx), "缺：沒有病史");
+}
+
+function renderEngineering(payload, result) {
+  const session = payload.session || {};
+  const gate = result.final_gate || {};
+  const adj = result.adjudication || {};
+  const clinical = result.clinical_parse || {};
+  const icdGate = gate.icd_gate || (result.ebm || {}).icd_gate || {};
   text("sessionValue", latestSessionId);
   text("clientValue", result.client_session_id || session.client_session_id);
   text("createdValue", session.created_at);
-  text("dxValue", clinical.dx);
-  const icdCode = clinical.icd10_code || clinical.icd_code || "-";
-  const icdLabel = clinical.diagnosis_label || clinical.icd_label || "";
-  text("icdValue", icdLabel ? `${icdCode} / ${icdLabel}` : icdCode);
-  text("dxTextValue", clinical.dx_text || clinical.dx || "-");
-  text("txValue", clinical.tx);
-  text("hxValue", clinical.hx);
-  text("confidenceValue", score(clinical.parse_confidence));
-  text("missingValue", listText(clinical.missing_fields));
-  text("flagsValue", listText(clinical.uncertainty_flags));
-  setLight(finalGate.light_color || ebm.light_color);
-  text("gateReason", finalGate.reason);
-  text("evidenceBacked", finalGate.evidence_backed === true ? "true" : "false");
-  text("displayMode", finalGate.display_mode);
-  text("reasonCodes", listText(finalGate.reason_codes));
-  const icdGate = finalGate.icd_gate || ebm.icd_gate || {};
-  text("icdGate", `${icdGate.status || "-"} / ${icdGate.code || "-"} / ${icdGate.reason || "-"}`);
-  text("semanticScore", score(adjudication.semantic_alignment_score));
-  text("supportScore", score(adjudication.evidence_support_score));
-  text("conflictScore", score(adjudication.conflict_score));
-  text("riskScore", score(adjudication.risk_score));
-  text("claimVerify", `${claimVerify.verdict || "review"} / ${score(claimVerify.overall_claim_support)}`);
-  text("demoVerify", `${demoVerifier.verdict || "review"} / ${score(demoVerifier.score)}`);
-  renderEvidence(ebm.rag_comments);
-  renderEvents(payload.events || []);
+  text("statusValue", result.status || session.status);
+  text("displayMode", gate.display_mode);
+  text("evidenceBacked", gate.evidence_backed === true ? "true" : "false");
+  text("reasonCodes", (gate.reason_codes || []).join(", "));
+  text("icdGate", [icdGate.status, icdGate.code, icdGate.reason].filter(Boolean).join(" / "));
+  text("scores", "semantic " + score(adj.semantic_alignment_score) + " · support " + score(adj.evidence_support_score) +
+    " · conflict " + score(adj.conflict_score) + " · risk " + score(adj.risk_score));
+  text("claimVerify", ((result.claim_verify || {}).verdict || "-") + " / " + score((result.claim_verify || {}).overall_claim_support));
+  text("parseInfo", "confidence " + score(clinical.parse_confidence) + " · " + (clinical.llm_status || "-"));
+  const events = latestSessionId ? "/api/sessions/" + encodeURIComponent(latestSessionId) + "/events" : "/api/demo/latest";
+  byId("eventsLink").setAttribute("href", events);
+  const list = byId("eventList");
+  list.textContent = "";
+  (payload.events || []).forEach((event) => {
+    list.appendChild(RM.el("li", { text: (event.stage || "-") + " · " + (event.event_type || "-") + "：" + (event.message || "-") }));
+  });
+}
+
+function render(payload) {
+  const result = payload.response || {};
+  latestSessionId = (payload.session || {}).id || result.session_id || "";
+  const light = displayLight(result);
+  const spec = RM.light(light);
+  const gate = result.final_gate || {};
+  const reasons = light === "green" ? [] : RM.orderedReasons(gate.reason_codes || []);
+  const badge = byId("lightBadge");
+  badge.textContent = "";
+  badge.appendChild(RM.lightBadge(light));
+  text("lightHint", spec.hint);
+  byId("resultCard").className = "panel result-panel rm-panel rm-panel--" + light;
+  text("conclusion", conclusionFor(light, result, reasons));
+  const reasonList = byId("reasons");
+  reasonList.textContent = "";
+  reasons.forEach((reason) => reasonList.appendChild(RM.el("li", { text: reason })));
+  byId("reasonBox").hidden = reasons.length === 0;
+  renderClaims(light, result);
+  renderInputs(result.clinical_parse || {});
+  renderEngineering(payload, result);
+  resetFeedback();
+  ["resultCard", "inputCard", "engineering"].forEach((id) => { byId(id).hidden = false; });
+  setPageState("ready");
+}
+
+async function loadLatest() {
+  setPageState("loading", "載入中…");
+  let response;
+  try {
+    response = await fetch("/api/demo/latest", { cache: "no-store" });
+  } catch (error) {
+    setPageState("error", "無法連線到伺服器。請確認網路後再試一次。", { id: "retryBtn", label: "再試一次", onClick: loadLatest });
+    return;
+  }
+  if (response.status === 401) {
+    ["resultCard", "inputCard", "engineering"].forEach((id) => { byId(id).hidden = true; });
+    setPageState("error", "需要登入才能看病例結果。", {
+      id: "signInBtn", label: "登入", onClick: () => window.rootmedicalsSignIn().then((ok) => { if (ok) loadLatest(); }),
+    });
+    return;
+  }
+  if (!response.ok) {
+    setPageState("error", "伺服器暫時無法提供結果（HTTP " + response.status + "）。請稍後再試，若持續發生請聯絡管理員。",
+      { id: "retryBtn", label: "再試一次", onClick: loadLatest });
+    return;
+  }
+  const payload = await response.json();
+  if (!payload.ok) {
+    ["resultCard", "inputCard", "engineering"].forEach((id) => { byId(id).hidden = true; });
+    setPageState("empty", "還沒有病例。醫師端擷取病歷後，結果會出現在這裡；按「重新整理」更新。");
+    return;
+  }
+  render(payload);
+}
+
+function resetFeedback() {
+  byId("overrideBox").hidden = true;
+  byId("fbOverride").setAttribute("aria-expanded", "false");
+  byId("feedbackStatus").textContent = "";
+  ["reasonError", "commentError"].forEach((id) => { byId(id).textContent = ""; });
+  byId("feedbackForm").reset();
+  ["fbAccept", "fbOverride", "fbSubmit"].forEach((id) => { byId(id).disabled = false; });
+}
+
+async function sendFeedback(body) {
+  ["fbAccept", "fbOverride", "fbSubmit"].forEach((id) => { byId(id).disabled = true; });
+  text("feedbackStatus", "儲存中…");
+  let response;
+  try {
+    response = await fetch("/api/sessions/" + encodeURIComponent(latestSessionId) + "/feedback", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+  } catch (error) {
+    response = null;
+  }
+  ["fbAccept", "fbOverride", "fbSubmit"].forEach((id) => { byId(id).disabled = false; });
+  if (response && response.ok) {
+    byId("overrideBox").hidden = true;
+    text("feedbackStatus", body.outcome === "accepted" ? "已記錄：採用。謝謝。" : "已記錄：不採用與原因。謝謝。");
+    return;
+  }
+  let errors = {};
+  if (response && response.status === 422) {
+    try { errors = (await response.json()).errors || {}; } catch (error) { errors = {}; }
+  }
+  byId("reasonError").textContent = errors.override_reason || "";
+  byId("commentError").textContent = errors.comment || "";
+  text("feedbackStatus", response && response.status === 422 ? "請修正上面標出的欄位。" : "沒有存成功，請再試一次。");
+}
+
+function submitOverride(event) {
+  event.preventDefault();
+  const chosen = document.querySelector("input[name='override_reason']:checked");
+  const comment = byId("fbComment").value.trim();
+  byId("reasonError").textContent = chosen ? "" : "不採用時請選一個原因。";
+  byId("commentError").textContent = chosen && chosen.value === "other" && !comment ? "選「其他」時請寫一句說明。" : "";
+  if (!chosen || (chosen.value === "other" && !comment)) {
+    (chosen ? byId("fbComment") : document.querySelector("input[name='override_reason']")).focus();
+    return;
+  }
+  sendFeedback({ outcome: "overridden", override_reason: chosen.value, comment: comment });
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  loadLatest().catch((error) => {
-    text("statusValue", "load_failed");
-    text("gateReason", error && error.message ? error.message : "Load failed");
+  byId("refreshBtn").addEventListener("click", loadLatest);
+  byId("signOutBtn").addEventListener("click", async () => {
+    await window.rootmedicalsSignOut();
+    RM.notify("已登出。");
+    loadLatest();
+  });
+  byId("fbAccept").addEventListener("click", () => sendFeedback({ outcome: "accepted" }));
+  byId("fbOverride").addEventListener("click", () => {
+    const box = byId("overrideBox");
+    box.hidden = !box.hidden;
+    byId("fbOverride").setAttribute("aria-expanded", String(!box.hidden));
+    if (!box.hidden) document.querySelector("input[name='override_reason']").focus();
+  });
+  byId("feedbackForm").addEventListener("submit", submitOverride);
+  loadLatest().catch(() => {
+    setPageState("error", "畫面載入時發生問題。請重新整理頁面。", { id: "retryBtn", label: "再試一次", onClick: loadLatest });
   });
 });

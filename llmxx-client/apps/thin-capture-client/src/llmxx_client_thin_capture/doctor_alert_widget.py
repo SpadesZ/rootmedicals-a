@@ -1,11 +1,14 @@
 # 檔案路徑: rootmedicals-a/llmxx-client/apps/thin-capture-client/src/llmxx_client_thin_capture/doctor_alert_widget.py
 # 產生時間: 2026-06-25 16:30 +08:00
-# 版本: v0.6-Round 2 Fix-2 新 reason code 文字（evidence_not_cited_high_grade）
+# 版本: v0.7（2026-12-11, Round 3 Fix-3）：燈號與網頁共用同一套（綠 ✓ 可參考／黃 ! 需確認／橘 ⛔ 先覆核／灰 ○ 無法判讀）；
+#       系統錯誤（red）與任何不認得的燈號都顯示灰色「無法判讀」，不再用紅色或退回黃燈；
+#       移除依診斷關鍵字寫死的臨床建議（過敏性鼻炎用藥、AF 抗凝處置），展開區只引用醫師原文與系統檢查結果。
+# 前版: v0.6-Round 2 Fix-2 新 reason code 文字（evidence_not_cited_high_grade）
 # 模組定位:
 #   醫師端 always-on-top 提醒浮窗。它不是工程 dashboard，而是 HIS 旁邊的臨床提示層。
 # 主要責任:
 #   1. 將 server response 的 final_gate/reason_codes 轉成醫師看得懂的中英文摘要。
-#   2. 顯示綠/黃/橘/灰/紅燈、Dx、ICD、Tx、短評與可展開詳情。
+#   2. 顯示綠/黃/橘/灰燈（系統錯誤也是灰色「無法判讀」）、Dx、ICD、Tx、短評與可展開詳情。
 #   3. 支援拖移、收合/展開、語言切換，不阻擋 HIS 繼續操作。
 # 呼叫來源:
 #   tray_app 在 Ctrl+Alt+G 後收到 response 或 polling 更新時呼叫本 widget。
@@ -33,18 +36,18 @@ from typing import Any, Dict, Iterable, List
 LIGHT_LABELS = {
     # 燈號文字維持短句，避免浮窗寬度被撐開；詳細原因放在展開區。
     "zh": {
-        "green": ("GREEN", "綠燈", "#059669", "目前處置可參考"),
-        "yellow": ("YELLOW", "黃燈", "#b77900", "需人工確認"),
-        "orange": ("ORANGE", "橘燈", "#ea580c", "高風險，請先覆核"),
-        "gray": ("PENDING", "處理中", "#64748b", "等待 EBM 結果"),
-        "red": ("ERROR", "錯誤", "#dc2626", "請檢查流程"),
+        "green": ("GREEN", "✓ 可參考", "#166534", "有高等級證據支持"),
+        "yellow": ("YELLOW", "! 需確認", "#854d0e", "證據不足或未完整驗證"),
+        "orange": ("ORANGE", "⛔ 先覆核", "#c2410c", "有禁忌或高風險，請先確認"),
+        "gray": ("PENDING", "○ 處理中", "#4b5563", "等待 EBM 結果"),
+        "red": ("CANNOT ASSESS", "○ 無法判讀", "#4b5563", "系統未完成，不是臨床判讀"),
     },
     "en": {
-        "green": ("GREEN", "Green", "#059669", "Plan may be referenced"),
-        "yellow": ("YELLOW", "Yellow", "#b77900", "Physician review needed"),
-        "orange": ("ORANGE", "Orange", "#ea580c", "High risk, review first"),
-        "gray": ("PENDING", "Pending", "#64748b", "Waiting for EBM result"),
-        "red": ("ERROR", "Error", "#dc2626", "Check workflow"),
+        "green": ("GREEN", "✓ Can be referenced", "#166534", "Supported by high-grade evidence"),
+        "yellow": ("YELLOW", "! Check first", "#854d0e", "Evidence incomplete or not fully verified"),
+        "orange": ("ORANGE", "⛔ Review first", "#c2410c", "Contraindication or high risk"),
+        "gray": ("PENDING", "○ Working", "#4b5563", "Waiting for EBM result"),
+        "red": ("CANNOT ASSESS", "○ Cannot assess", "#4b5563", "System did not finish; not a clinical judgement"),
     },
 }
 
@@ -490,8 +493,8 @@ def _clinical_comment(
         return f"ICD/A is {icd_anchor}, but the plan is {tx_text}; this is an ICD-vs-P treatment mismatch. Review first."
     if "rag_orange_hard_gate" in reasons and _has_active_bleeding_anticoagulation(clinical):
         if lang == "zh":
-            return "病歷記載活動性出血，但處置計畫要立即啟動抗凝血，存在重大安全衝突，請先處理出血並覆核。"
-        return "Active bleeding conflicts with immediate anticoagulation initiation; address the bleeding and review the plan first."
+            return "病歷記載活動性出血，但處置計畫要立即啟動抗凝血，兩者有安全衝突，請先覆核。"
+        return "The chart records active bleeding while the plan starts anticoagulation now; these conflict. Review first."
     if "contraindication_not_respected" in reasons or "rag_orange_hard_gate" in reasons:
         return text["orange_comment"]
     if "timeout" in raw_comment_lower or "rag_timeout" in reasons:
@@ -667,49 +670,25 @@ def _clinical_guidance_lines(clinical: Dict[str, Any], final_gate: Dict[str, Any
             ],
         }
 
-    if light == "orange" and "rag_orange_hard_gate" in reasons and _has_active_bleeding_anticoagulation(clinical):
+    # Round 3 Fix-3（UX benchmark P0）：這裡以前依診斷關鍵字寫死用藥與處置建議（例如鼻用類固醇是一線、暫緩抗凝血），
+    # 不管 server 燈號或文獻有沒有支持都會顯示。客戶端不產生臨床建議：橘燈只引用醫師自己寫的 Hx/Tx 與系統檢查結果，
+    # 下一步交給醫師；有文獻支持的內容只出現在「文獻依據」。
+    if light == "orange":
+        hx_raw = _clip_text(clinical.get("hx"), 120, "")
+        tx_raw = _clip_text(clinical.get("tx"), 120, "")
+        clues = []
+        if hx_raw:
+            clues.append(f"- 病歷記載（Hx）：{hx_raw}" if zh else f"- Chart history (Hx): {hx_raw}")
+        if tx_raw:
+            clues.append(f"- 目前處置（Tx）：{tx_raw}" if zh else f"- Current plan (Tx): {tx_raw}")
+        clues.append("- 系統檢查判定這個處置與病人狀況有衝突或高風險。" if zh else "- The safety check found a conflict or high risk between this plan and the patient.")
         return {
-            "clues": [
-                "- I48.91 與心房顫動診斷一致。" if zh else "- I48.91 aligns with the atrial fibrillation diagnosis.",
-                "- 病歷記載活動性腸胃道出血與血紅素下降。" if zh else "- The chart documents active gastrointestinal bleeding and a hemoglobin decrease.",
-                "- 目前處置計畫為立即啟動 apixaban，與活動性出血構成重大安全衝突。" if zh else "- Immediate apixaban initiation conflicts with the active bleeding state.",
-            ],
+            "clues": clues,
             "fit": [
-                "- 橘燈代表此刻不可直接執行原處置，並不等於病人日後永久不能接受抗凝血。" if zh else "- Orange means the current plan should not proceed now; it does not mean anticoagulation is permanently excluded.",
+                "- 橘燈表示這個處置暫不當成有證據支持的建議；系統不提供替代處置。" if zh else "- Orange means this plan is not treated as evidence-backed for now; the system does not suggest an alternative.",
             ],
             "counsel": [
-                "- 暫緩立即啟動抗凝血，先評估出血嚴重度、來源並完成必要止血處置。" if zh else "- Defer immediate anticoagulation while bleeding severity and source are evaluated and treated.",
-                "- 出血控制後，再依中風風險、出血風險及個案狀況評估抗凝血恢復時機。" if zh else "- After bleeding control, reassess stroke risk, bleeding risk, and timing of anticoagulation.",
-            ],
-        }
-
-    if "allergic rhinitis" in dx or "rhinitis" in dx or "nasal congestion" in hx:
-        return {
-            "clues": [
-                "- 症狀以鼻塞、噴嚏或鼻黏膜腫脹為主，且目前未見發燒或呼吸困難等紅旗描述。" if zh else "- Symptoms center on nasal congestion/sneezing or mucosal swelling without fever or dyspnea red flags.",
-                "- ICD-10 J30 系列與過敏性鼻炎分類相符。" if zh else "- ICD-10 J30 family aligns with allergic rhinitis.",
-            ],
-            "fit": [
-                "- 鼻用類固醇常作為過敏性鼻炎鼻部症狀控制的一線選項之一。" if zh else "- Intranasal corticosteroid is a common first-line option for allergic rhinitis nasal symptom control.",
-                "- 目前 P 欄處置與 A 欄診斷方向一致。" if zh else "- The plan is directionally consistent with the assessment.",
-            ],
-            "counsel": [
-                "- 衛教可提醒規律使用、噴頭避開鼻中隔，並觀察鼻刺激或鼻出血。" if zh else "- Counsel regular use, aim away from the nasal septum, and watch for irritation or epistaxis.",
-                "- 若症狀持續、單側鼻症狀、鼻出血或疑似感染，需回診重新評估。" if zh else "- Persistent symptoms, unilateral findings, epistaxis, or suspected infection should prompt reassessment.",
-            ],
-        }
-
-    if "atrial fibrillation" in dx or "doac" in tx or "anticoagulation" in tx:
-        return {
-            "clues": [
-                "- A 欄或處置內容指向心房顫動與中風預防評估。" if zh else "- Assessment/plan points to atrial fibrillation and stroke prevention review.",
-                "- 抗凝處置前需確認 CHA2DS2-VASc、HAS-BLED、腎功能與出血風險。" if zh else "- Before anticoagulation, confirm CHA2DS2-VASc, HAS-BLED, renal function, and bleeding risk.",
-            ],
-            "fit": [
-                "- 若 ICD 不是 I48 系列，應先修正診斷分類，不應直接放行綠燈。" if zh else "- If ICD is not I48 family, correct the diagnosis category before green-lighting.",
-            ],
-            "counsel": [
-                "- 衛教需包含出血警訊、用藥交互作用與追蹤安排。" if zh else "- Counseling should include bleeding warning signs, drug interactions, and follow-up.",
+                "- 請依臨床判斷與院內規範決定下一步；引用的文獻列在下方。" if zh else "- Decide the next step by clinical judgement and local policy; the cited literature is listed below.",
             ],
         }
 
@@ -726,8 +705,8 @@ def _format_doctor_warning_list(values: Iterable[Any], lang: str) -> str:
     if visible:
         return _format_list(visible)
     if lang == "zh":
-        return "- 未偵測到需立即中止此處置的紅旗訊號；仍請依病人個別狀況判斷。"
-    return "- No immediate stop signal was detected; still individualize to the patient."
+        return "- 系統沒有其他警示；仍請依病人個別狀況判斷。"
+    return "- The system has no further warnings; still individualize to the patient."
 
 
 class DoctorAlertWidget:
@@ -889,9 +868,10 @@ class DoctorAlertWidget:
         ebm = _as_dict(response.get("ebm"))
         final_gate = _as_dict(response.get("final_gate"))
 
-        light = _first_text(final_gate.get("light_color"), ebm.get("light_color"), default="yellow").lower()
+        # 不認得或缺少的燈號一律「無法判讀」（灰），不退回黃燈、也不借用臨床顏色。
+        light = _first_text(final_gate.get("light_color"), ebm.get("light_color"), default="red").lower()
         if light not in {"green", "yellow", "orange", "gray", "red"}:
-            light = "yellow"
+            light = "red"
         text = TEXT[self.language]
         code, label, color, suffix = LIGHT_LABELS[self.language][light]
         if event_type == "poll":
@@ -935,7 +915,8 @@ class DoctorAlertWidget:
         self._show_widget()
 
     def _set_status(self, code: str, label: str, color: str, suffix: str) -> None:
-        self.status_label.setText(f"● {label}  {suffix}")
+        # 圖示＋文字＋顏色三者一起表達燈號（不只靠顏色）。
+        self.status_label.setText(f"{label}  {suffix}")
         self.status_label.setStyleSheet(f"font-weight: 700; color: {color};")
         self.title_label.setText(f"{TEXT[self.language]['title']} · {code}")
 
