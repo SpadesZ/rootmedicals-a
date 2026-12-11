@@ -20,7 +20,7 @@
 | Roothinks | SpadesZ/roothinks-1.0.1 | codex/integration-hotfix-r7-20261102 @ a0f0c32 | 9 + 文件 | 沒有 CI → 1969 passed, 51 skipped | 見 PHASE_RESULTS / 第 6 節 |
 | Dev Triangle MCP | SpadesZ/dev-triangle-mcp | main @ 10368d6 | 16 + 文件 | 162 → 280 passed，2 個 smoke 都通過 | 見第 6 節（Actions 剛開） |
 | ASR (LAVASR) | LAVA-Cowork/LAVASR | main @ ee94334 | 11 + 文件 | main 上有 1 個舊測試本來就失敗 → 160 passed，0 失敗 | 見第 6 節 |
-| Rootmedicals | LAVA-Cowork/rootmedicals | main @ aa28f18 | 16 + 文件；Round 2 再 11 個（凍結點 68bdbcd 之後） | 沒有 CI → 305 passed（Round 1）→ 417 passed（Round 2，4 組，Python 3.10 與 3.12 都跑） | 見第 6 節 |
+| Rootmedicals | LAVA-Cowork/rootmedicals | main @ aa28f18 | 16 + 文件；Round 2 再 11 個（凍結點 68bdbcd 之後）；Round 2 Fix-2 再 7 個 + 文件（bb1af00 之後） | 沒有 CI → 305 passed（Round 1）→ 417 passed（Round 2）→ 449 passed（Round 2 Fix-2，4 組） | Round 2 的 bb1af00：CI run 48792130920 成功（4 組測試 × Python 3.10／3.12 全過；pip-audit 只報告，見第 7 節）。Fix-2 的 commit 寫報告時只在本機跑過（Python 3.12），CI 結果看 GitHub Actions |
 
 順序照你定的：Phase 0 先修四個系統的安全漏洞 → Phase 1 Roothinks → Phase 2 DTM → Phase 3 ASR → Phase 4 Rootmedicals（最後）。
 
@@ -129,8 +129,10 @@
 - **claim_verify 放進正式流程**：
   - 每個主張都通過才能綠燈；
   - 驗證器出錯也不能綠燈（fail closed）——**Round 2 審查更正：這在 Round 1 只對正式模式成立**。demo 模式下驗證器出錯會退回字詞重疊啟發式，
-    與來源矛盾的主張也能綠燈並標成 `evidence_backed`（F1）；`short_comment` 這句摘要也沒被驗證（F2）。Round 2 M5-1、M5-2 已修；
-  - 沒來源的替代方案不顯示。
+    與來源矛盾的主張也能綠燈並標成 `evidence_backed`（F1）；`short_comment` 這句摘要也沒被驗證（F2）。Round 2 M5-1、M5-2 修了審查重現的路徑，
+    **但第二次獨立審查（N1、N3）發現生成模型只要在輸出 JSON 裡多寫幾個 key（例如 `_production_gates_done`、`summary`）就能跳過驗證器或顯示沒驗證的摘要，
+    所以 Round 2 的「已修」只算部分；Round 2 Fix-2 才把模型輸出和流程控制狀態分開（見下面 Fix-2 的表）**；
+  - 沒來源的替代方案不顯示（Round 2 Fix-2 起：替代方案沒有經過驗證器，所以一律不回傳，見第 5 節第 29 項）。
 - **每次查詢寫 append-only 稽核紀錄**：
   - 有模型、prompt 版本、token、延遲、費用估計、拒答原因、引用的 chunk、最後燈號；
   - **不存病歷文字**，病人只用 HMAC 參照；
@@ -166,6 +168,40 @@ Round 2 每個修正的「在凍結點 68bdbcd 上因行為錯誤而失敗」的
 | §8 第 9 點 | — | `default_config.vm.json` 不再指向已無機器的明文 http IP | e15a3d6 |
 | G10 | — | CI 加 pip-audit 報告工作（只報告，不擋） | d7f747d |
 
+### Phase 4 Round 2 Fix-2：依第二次獨立審查修正（Rootmedicals，bb1af00 之後）
+
+第二次獨立審查（60/100，1 Critical、2 High、1 Medium、4 Low）的核心問題：**ebm-rag 把生成模型回的 JSON 物件直接當流程狀態用**，
+模型自己寫的 key 會被當成可信的控制欄位讀回來。結果在正式模式（`ROOTMEDICALS_ENV=vm`）下，與唯一引用來源矛盾的主張可以拿到綠燈、
+`evidence_backed=True`，驗證器根本沒被呼叫（N1）。觸發點是模型輸出，所以只要索引裡的文件 chunk 帶有提示注入就夠了。
+
+修法（根本原因，不只修審查的探針）：
+- 模型輸出先經過白名單（`ebm-rag/rag_core/core4_ragging/model_output.py`），只留 `light_color`、`llmaaj_score`、`evidence_sufficiency`、
+  `short_comment`、`rag_comments`（topic/comment/evidence_level/grade/sources）、`alternatives`、`warnings`，放進**新的** dict；
+  模型回的 warning 一律改成 `model_reported_warning`，不能冒充流程的 warning code。
+- 要不要跑燈號閘門、正式驗證閘門、demo 閘門，只看流程自己的區域變數，不看結果 dict 裡的任何 key。
+- 每則評論的 `evidence_level`／`grade` 一律用檢索 metadata（chunk 的 OCEBM／6S 等級）覆寫，模型自報的等級不再被信任。
+- llmxx-server 自己再檢查一次：`evidence_backed` 除了上游驗證 pass，還要 `evidence_basis.status == cited_high_grade`，
+  而且用 `retrieval.chunks` 的 metadata 重新算出每則評論都引用到高等級證據；摘要只看 `short_comment`，不再退回 `summary`，空的摘要不給綠燈。
+- Medpilot 的證據等級改由檢索 metadata 決定，低等級證據會加上「低等級證據」標示。
+- 整條路還找到一處同類問題：llmxx-server 的 LAVA `clinical_soap_parse`（模型輸出）會改寫 `tx`，而 ICD／處置硬閘門只看 `tx`，
+  模型改寫就能把 ICD 與處置錯配（橘燈）洗掉。現在保留 P 欄原文 `tx_source_text`，閘門兩個都檢查。
+
+| 審查 | 嚴重度 | 修了什麼 | 回歸測試（在 bb1af00 上因行為錯誤而失敗） | Commit |
+|---|---|---|---|---|
+| N1 | Critical | 模型輸出白名單；閘門只看流程區域狀態；`_production_gates_done` 這類 key 不再有作用 | `ebm-rag/tests/test_r2_model_output_injection.py`（把每個像控制欄位的 key 經 `execute_ebm_generate` 注入，斷言不會綠燈、驗證器一定被呼叫、結果與沒注入時相同）；`tests/test_r2_injection_end_to_end.py`（ebm-rag → llmxx-server → Medpilot） | 12d7c60、beb9183 |
+| N2 | High | 「已經過 demo 閘門」不能由模型的 warning 決定；llmxx-server 獨立要求被引用的高等級證據 | 同上，加 `llmxx-server/tests/test_r2_evidence_backed_independent.py` | 12d7c60、e07b477 |
+| N3 | High | 流程一律設定或清掉 `short_comment_claim_support`；llmxx-server 拿掉 `summary` 退路；空摘要不綠燈 | 同上 | 12d7c60、e07b477 |
+| N4 | Medium | Medpilot 等級來自檢索 metadata；低等級加標示 | `llmebm/tests/test_r2_medpilot_retrieval_grade.py` | 9f25f9f |
+| N5 | Low | 兩個 compose 的 qdrant 沒有 `QDRANT__SERVICE__API_KEY` 就拒絕啟動（entrypoint 守門；不用 `${VAR:?}`，因為 compose 插值不讀 env_file） | `tests/test_r2_qdrant_compose_key_guard.py` | ad9e6c2 |
+| N6 | Low | 替代方案一律不回傳；`topic` 和評論一起被驗證；拒答備援 regex 補上「extrapolated from」「head-to-head … have not」「expert opinion only」等改寫 | 包含在 N1 與 N4 的測試檔 | 12d7c60、9f25f9f |
+| N7 | Low，文件 | 本節與第 7 節寫進 pip-audit 結果；第 3 節 M5-1／M5-2 的「已修」加上更正 | —（文件） | 本次文件 commit |
+| N8 | Low | `DELETE /auth/session` 在伺服器端撤銷該 session（行程內撤銷表，限制見第 5 節第 22 項） | `llmxx-server/tests/test_r2_session_revocation.py`、`llmebm/tests/test_r2_llmebm_session_revocation.py` | f4aa927 |
+| 同類問題 | — | `clinical_soap_parse` 改寫 `tx` 不能洗掉 ICD／處置錯配 | `llmxx-server/tests/test_r2_clinical_parse_injection.py` | bb6a56a |
+
+測試：tests 36、llmxx-server 66、llmebm 124、ebm-rag 223，共 449 passed（Round 2 是 417），沒有 skip。
+Track 1 E 組基準跑兩次結果一模一樣，數字和 Round 2 相同（燈號準確率 1.0、拒答準確率 1.0、綠燈精確率 1.0、引用支持率 0.8333）。
+改了既有測試的地方（行為本來就是審查要改的）都寫在 commit 12d7c60 的訊息裡。
+
 ## 4. 上線前一定要知道的事（部署影響）
 
 1. **ASR、Rootmedicals（ebm-rag、llmxx-server、llmebm）現在沒設金鑰就拒絕所有請求。**
@@ -176,9 +212,9 @@ Round 2 每個修正的「在凍結點 68bdbcd 上因行為錯誤而失敗」的
    Round 2 改成無法連線的 `https://…example.invalid` 佔位網址，打包時要用 `Build-ClientDelivery.ps1 -BackendUrl` 指定真正的 TLS 反向代理網址。
 3. **Rootmedicals Round 2 新的部署行為**（細節在 `env-profiles/README.md`）：
    - `ROOTMEDICALS_ENV` 現在會被程式讀：demo 路徑只在 `dev`；稽核只在 `local/dev/development/test` 放行寫入失敗。
-   - Qdrant 一定要設 `QDRANT__SERVICE__API_KEY`，否則 `rootmedicals-control.sh` 不啟動它。
+   - Qdrant 一定要設 `QDRANT__SERVICE__API_KEY`，否則 `rootmedicals-control.sh` 不啟動它；Round 2 Fix-2 起兩個 compose 的 qdrant 也會直接結束（看 `docker compose logs qdrant`）。
    - 醫師端與操作者請用 `tools/rootmedicals_client_keys.py` 發具名 key（`ROOTMEDICALS_CLIENT_KEYS_FILE`）。
-   - 瀏覽器改用 HttpOnly session cookie（預設 8 小時，`ROOTMEDICALS_SESSION_TTL_SECONDS`）。
+   - 瀏覽器改用 HttpOnly session cookie（預設 8 小時，`ROOTMEDICALS_SESSION_TTL_SECONDS`）；Round 2 Fix-2 起 `DELETE /auth/session` 會在伺服器端撤銷。
    - 稽核寫不進去時不交出臨床結果（ebm-rag 回 not_evaluable、llmxx-server 回 503），可用 `ROOTMEDICALS_AUDIT_FAIL_CLOSED` 覆寫；
      稽核檔用 `python ebm-rag/rag_core/common/audit_chain.py verify <file>` 檢查。
    - `RAG_RETRIEVAL_LOG_RETENTION_DAYS`（預設 30）、`LLMXX_SESSION_RETENTION_HOURS`（預設 72）、`ROOTMEDICALS_LOG_HMAC_KEY`。
@@ -244,6 +280,23 @@ Round 2 每個修正的「在凍結點 68bdbcd 上因行為錯誤而失敗」的
 26. Windows 上稽核檔的鎖只在同一個 process 內有效（Linux 用 fcntl 跨 process）。
 27. PowerShell `RootMedicals-Control.ps1` 的 LiveSynthetic 模式用 docker compose 啟 ebm-rag 時沒有設 `ROOTMEDICALS_ENV=dev`，所以 ebm-rag 那一側的 synthetic fallback 會是關的（fail closed）；要用的話需要你決定 compose 的 dev 設定方式。
 
+**Rootmedicals Round 2 Fix-2（臨床行為的改變，每一項都要你確認）**
+28. 摘要 `short_comment` 是空的就不給綠燈（ebm-rag 加 `summary_claim_missing` 警告）；llmxx-server 也只顯示 `short_comment`，不再退回模型的 `summary`。
+29. 替代方案（`alternatives`）一律不回傳，並加 `unverified_alternatives_withheld` 警告，因為驗證器沒有驗證它們。目前沒有介面顯示替代方案。
+30. 每則評論的 `evidence_level` 改成被引用 chunk 中最好的 OCEBM 等級，`grade` 用檢索的 grade baseline（沒有就是 `unknown`）；模型自報的等級不再出現。
+31. 評論的 `topic` 和評論內容一起送驗證器（`claim_verify.v0.4` 提示詞）：標題寫了內文沒有的主張，會被判不支持。
+32. 拒答備援 regex 更嚴：「extrapolated from…」「head-to-head … have not」「based on expert opinion (only)」「does not address … population」及中文「外推／專家意見」會讓答案變黃燈（Medpilot 則回證據不足）。
+33. Medpilot 對只有低等級證據的答案**照樣顯示，但標上「低等級證據」**並加 `low_grade_evidence` 警告，而不是拒答；要改成拒答是你的決定。
+34. llmxx-server 的 `evidence_backed` 多一個條件：上游 `evidence_basis.status` 是 `cited_high_grade`，而且用檢索 metadata 重新算出每則評論都引用到高等級證據（6S 的 System／Summaries／Syntheses 或 OCEBM Level_1／Level_2）；不符時原因碼是 `evidence_not_cited_high_grade`。任何 `demo_` 開頭的 warning code 也視為 demo 結果。
+35. 生成模型的名稱只從任務結果的 `model` 欄位取，不從模型輸出取；所以「同一模型自我驗證不給綠燈」在假模型的測試環境也會生效。
+36. llmxx-server 的 ICD／處置硬閘門同時看 LLM 改寫後的 `tx` 和 P 欄原文：P 欄寫了跟 ICD 錯配的處置，就算 LLM 改寫成別的，也會是橘燈。
+37. dev 用的 demo fixture 的 chunk 標成 Summaries／Level_1，並帶 `evidence_basis: cited_high_grade`，讓 dev 的 demo 流程仍走得通（只在 dev）。
+38. **套件漏洞（審查 N7）**：CI run 48792130920 的 pip-audit 在 Python 3.10 解析時找到 pillow 12.3.0（42 個，13.0.0 修好；`requirements-ci.txt`、`ebm-rag/requirements.txt`、`llmxx-server/requirements.txt`）
+    和 filelock 4.1.0（44 個，4.2.1～4.3.0 修好；`ebm-rag/requirements.txt`、`llmxx-server/requirements.txt`，經由 huggingface_hub／torch 間接安裝）；`llmebm/requirements-scan.txt`（只給掃描器）有 orjson 3.13.0 的 4 個，**目前沒有修好的版本**。
+    這次**沒有升級**：pillow 13 和 filelock 4.2 以上已經不支援 Python 3.10，而 Dockerfile 用的是 `python:3.10-slim`，所以在需求檔要求新版本會讓映像建不起來。
+    本機用 Python 3.12 解析同樣四個需求檔，除了 orjson 都沒有已知漏洞，四組測試在 3.12 也全過；建議把 Dockerfile 和 CI 換成 Python 3.12，但這台機器沒有 Docker daemon，映像沒建過，要你決定。
+
+
 ## 6. 最後一次累積重審（四個 repo 都在最終版本重跑）
 
 最終結果見 `PHASE_RESULTS.md` 最後一節「最終累積重審」。
@@ -259,7 +312,10 @@ Round 2 每個修正的「在凍結點 68bdbcd 上因行為錯誤而失敗」的
 - **Rootmedicals 這台機器驗不到的**：
   - venv 沒有 jinja2，llmebm 的 `main_ebm.py` 仍只能用原始碼／AST 檢查；授權與閘門邏輯用直接呼叫的單元測試驗證。
   - PowerShell 腳本（控制台、Start-LLMXX-Server）的改動沒有在 Windows 上實跑；`rootmedicals-control.sh` 有用假的 qdrant 實跑。
-  - pip-audit 只在本機跑過 `requirements-ci.txt` 和 `llmebm/requirements.txt`（都沒有已知漏洞）；其他需求檔要等 CI 的報告。
+  - pip-audit：CI run 48792130920 已經跑完六個需求檔（只報告、不擋）。`llmebm/requirements.txt`、`roothinx/requirements.txt` 沒有已知漏洞；
+    其他四個的結果和處理方式見第 5 節第 38 項（pillow、filelock 要 Python 3.11 以上才有修好的版本，orjson 沒有修好的版本）。
+  - Round 2 Fix-2 的 compose 守門只用 `/bin/sh` 跑過 entrypoint 指令（測試用假的 `./entrypoint.sh`），`docker compose config` 兩份都通過；沒有真的起 Qdrant 容器。
+  - Round 2 Fix-2 的 session 撤銷表只在行程記憶體裡（見第 5 節第 22 項）。
 - **不在 Round 2 範圍（G11，需要擁有者的硬體、資料或帳號）**：用真的供應商跑實驗、真實多語音檔金標準集、臨床醫師參與的真實醫療評估、
   GPU VRAM 實測、壓力／長時間測試、備份還原、完整的使用者帳號／SSO／RBAC（Rootmedicals 目前是具名 client key，不是使用者帳號）。
 - **所有實驗數字**（Roothinks 的 PTSC 框架、Rootmedicals 的 E 組基準）都是假 provider 或合成資料，不代表真實效果或臨床效果。
@@ -269,6 +325,7 @@ Round 2 每個修正的「在凍結點 68bdbcd 上因行為錯誤而失敗」的
 - **每個 repo**：在 GitHub 比較 `claude/commercial-grade-20261211` 和上面表格的「起點」。每個 commit 都對應一個驗收條件編號（R0-x、D2-x、A3-x、M4-x）。
 - **重跑測試的指令在 `HANDOFF.md` 第 3 節。**
 - **Rootmedicals Round 2**：比較凍結點 `68bdbcd` 和分支最新。每個 commit 訊息都有「在凍結點上失敗」的斷言訊息。建議先看 `9b1553a`（F1）、`d21ff32`（F2/F7/F8）、`447c152`（F3）、`36744e7`（F9）。
+- **Rootmedicals Round 2 Fix-2**：比較 `bb1af00` 和分支最新，每個 commit 訊息都有在 `bb1af00` 上失敗的斷言訊息。建議先看 `12d7c60`（N1：模型輸出白名單）和 `e07b477`（llmxx-server 獨立檢查）。
 - **建議看的順序**：
   1. Rootmedicals 的 `f53cd03`（燈號規則）；
   2. Rootmedicals 的 `739d1a4` 和 `38be139`（稽核不含病歷）；

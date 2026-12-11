@@ -94,9 +94,11 @@ Only values the code reads are meaningful:
   /auth/session` exchanges it for an HMAC-signed `HttpOnly`, `SameSite=Strict` cookie
   (`rm_session`, lifetime `ROOTMEDICALS_SESSION_TTL_SECONDS`, default 8 h), and the key is not
   kept in `sessionStorage`, `localStorage` or a JS-readable cookie. Requests other than GET/HEAD
-  under `/outputs/` must also send the `X-RM-Session` header (CSRF). Logout clears the cookie;
-  sessions are stateless, so revoking a client key or rotating the master key is how to cut
-  existing sessions.
+  under `/outputs/` must also send the `X-RM-Session` header (CSRF). Logout
+  (`DELETE /auth/session`, or `window.rootmedicalsSignOut()` on a page) clears the cookie and
+  revokes that session on the server (review N8). The revocation list lives in the service
+  process's memory: a restart, or another worker, does not know about it. Revoking a client key or
+  rotating the master key is still how to cut every existing session at once.
 - **Health checks.** Public `/api/health`, `/api/v1/rag/health` and `/api/lava/health` return only
   `{"ok", "status"}`; an empty database gives `not_ready`, not 500. Readiness, model, version and
   demo flags are at `/api/health/details`, `/api/v1/rag/health/details` and

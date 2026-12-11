@@ -55,6 +55,7 @@ python -m pytest -q -p no:cacheprovider ebm-rag/tests
 ```
 
 Round 2 結束時：tests 31、llmxx-server 54、llmebm 120、ebm-rag 212，共 417 passed（Round 1 是 305）。
+Round 2 Fix-2 結束時：tests 36、llmxx-server 66、llmebm 124、ebm-rag 223，共 449 passed，沒有 skip（本機 Python 3.12）。Round 2 的 bb1af00 在 CI run 48792130920 全綠。
 
 **Rootmedicals Track 1 E 組基準**（合成資料，不是臨床驗證；Round 2 有 16 題，基準數字見 REPORT 第 3 節）：
 ```
@@ -112,6 +113,7 @@ python tools/rootmedicals_client_keys.py --file <path> revoke <client_id>
 
 ## 5. 要小心的地方
 
+- Rootmedicals 的生成模型輸出只能經過 `ebm-rag/rag_core/core4_ragging/model_output.py` 的白名單進流程；**不要再從結果 dict 的 key 判斷要不要跑閘門**，閘門狀態只放在流程的區域變數。新增模型欄位時，要同時加進白名單和 `ebm-rag/tests/test_r2_model_output_injection.py`。
 - Rootmedicals 的 `service_auth.py`、`auth_fetch.js`、`body_limit.py` 各有三份（ebm-rag、llmxx-server、llmebm），`audit_chain.py` 有兩份（ebm-rag、llmxx-server），**內容必須一模一樣**，改一份要全部一起改（有測試檢查）。
 - Rootmedicals 的 venv 沒有 jinja2，llmebm 的 `main_ebm.py` 只能用原始碼和 AST 檢查。這表示作者沒有實際跑過 llmebm 真正 app 的授權；
   獨立審查者把 ML import 換成替身後實跑過，授權成立。Round 2 的 llmebm 行為（topic 授權、Medpilot 閘門、endpoint_auth）用直接呼叫的單元測試驗證，接線仍是 AST 檢查。
@@ -122,7 +124,7 @@ python tools/rootmedicals_client_keys.py --file <path> revoke <client_id>
 
 ## 6. 下一步建議（等擁有者 audit 之後）
 
-1. 擁有者先決定 `REPORT.md` 第 5 節的事項（Rootmedicals 在第 9～12 與 Round 2 的第 13～27 項），尤其是 Rootmedicals 綠燈規則和 Roothinks 的 docker-compose.override.yml。
+1. 擁有者先決定 `REPORT.md` 第 5 節的事項（Rootmedicals 在第 9～12、Round 2 的第 13～27 項、Round 2 Fix-2 的第 28～38 項），尤其是 Rootmedicals 綠燈規則和 Roothinks 的 docker-compose.override.yml。
 2. 合併前，在真機上跑一次：
    - ASR Docker / GPU；
    - Rootmedicals VM 的 TLS 反向代理和 thin client 新網址；
@@ -130,7 +132,7 @@ python tools/rootmedicals_client_keys.py --file <path> revoke <client_id>
 3. **Roothinks**：用真的 provider 跑 EXP-PTSC-T1-001 的 E 組和 A 組，先補齊 prereg 少的兩個指標。
 4. **Rootmedicals**（Round 1 列的三件事 Round 2 已做完：retrieval_logs 不存原文、`evidence_backed` 由正式驗證決定、所有 LLM 呼叫進稽核）：
    - 在 Windows 實跑改過的 PowerShell 控制台與 Start-LLMXX-Server（Round 2 沒有 Windows 機器可跑）；
-   - 看 CI 的 pip-audit 報告，決定要不要升級套件；
+   - 決定要不要把 Dockerfile 和 CI 換成 Python 3.12：pillow、filelock 修好漏洞的版本都不支援 3.10（REPORT 第 5 節第 38 項）；換了之後要真的建一次映像；
    - 把稽核雜湊鏈的最後 `record_hash` 定期匯出到別的系統；
    - 用真的供應商與臨床醫師做評估（G11，範圍外）。
 5. **DTM**：如果要做 Track 1 的 Delayed 組，在 job 層加延遲交付。
