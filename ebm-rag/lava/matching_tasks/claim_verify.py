@@ -17,6 +17,10 @@ import json
 
 from lava.adapter import get_adapter
 from lava.llm_model import LLMModel
+from rag_core.common.untrusted import UNTRUSTED_DATA_RULE, wrap_untrusted
+
+# 稽核紀錄（M4-4）記錄的提示版本；prompt 語意變更時同步改版。
+PROMPT_VERSION = "claim_verify.v0.2"
 
 _ALLOWED_SUPPORT = {"supported", "partially_supported", "unsupported", "contradicted", "not_enough_evidence"}
 
@@ -145,6 +149,7 @@ def _build_prompt(payload: dict) -> list[dict]:
 
     system = """You verify whether generated clinical EBM claims are supported by retrieved evidence chunks.
 Rules:
+0. """ + UNTRUSTED_DATA_RULE + """
 1. Use ONLY the provided chunks. Do not use outside medical knowledge.
 2. Judge each claim against the cited chunks and the chunk text.
 3. Mark support as supported, partially_supported, unsupported, contradicted, or not_enough_evidence.
@@ -171,7 +176,9 @@ Rules:
         "chunks": chunks,
         "claims": claims
     }
-    return [{"role": "user", "content": f"[SYSTEM]\n{system}\n\nPayload:\n{json.dumps(user_payload, ensure_ascii=False)}"}]
+    # 檢索段落、病歷與待驗證主張全部是資料；包進 untrusted 區塊，避免其中文字被當成指令。
+    payload_text = wrap_untrusted("claim_verify_payload", json.dumps(user_payload, ensure_ascii=False))
+    return [{"role": "user", "content": f"[SYSTEM]\n{system}\n\nPayload:\n{payload_text}"}]
 
 
 async def execute_claim_verify(payload: dict) -> dict:

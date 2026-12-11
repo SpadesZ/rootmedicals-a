@@ -31,6 +31,7 @@ from typing import Any
 
 from lava.adapter import get_adapter
 from lava.llm_model import LLMModel
+from rag_core.common.untrusted import UNTRUSTED_DATA_RULE, wrap_untrusted
 
 
 _MAX_COMMENTS = 10
@@ -205,7 +206,8 @@ def _build_prompt(clinical: dict[str, Any], ebm_hits: dict[str, Any]) -> list[di
         "Use only the supplied clinical parse, RAG comments, and retrieved chunks. "
         "Score semantic alignment and evidence support from 0.0 to 1.0. "
         "High conflict_score means the RAG answer conflicts with the case or evidence. "
-        "High risk_score means the answer should require human review. Return only valid JSON."
+        "High risk_score means the answer should require human review. Return only valid JSON. "
+        + UNTRUSTED_DATA_RULE
     )
     payload = {
         "clinical_parse": _clinical_digest(clinical),
@@ -226,7 +228,12 @@ def _build_prompt(clinical: dict[str, Any], ebm_hits: dict[str, Any]) -> list[di
             "reason_codes": ["short_machine_code"],
         },
     }
-    content = f"[SYSTEM]\n{system}\n\nINPUT JSON:\n{json.dumps(payload, ensure_ascii=False)}"
+    # required_json_schema 是指示，其餘（病歷、RAG 回答、檢索段落）是資料，分開放。
+    schema = payload.pop("required_json_schema")
+    content = (
+        f"[SYSTEM]\n{system}\n\nREQUIRED JSON SCHEMA:\n{json.dumps(schema, ensure_ascii=False)}\n\n"
+        f"INPUT JSON:\n{wrap_untrusted('adjudication_input', json.dumps(payload, ensure_ascii=False))}"
+    )
     return [{"role": "user", "content": content}]
 
 

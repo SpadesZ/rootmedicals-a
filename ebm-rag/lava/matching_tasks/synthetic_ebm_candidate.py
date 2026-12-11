@@ -19,6 +19,7 @@ import json
 
 from lava.adapter import get_adapter
 from lava.llm_model import LLMModel
+from rag_core.common.untrusted import UNTRUSTED_DATA_RULE, wrap_untrusted
 from rag_core.core4_ragging.traffic_light import requires_contraindication_hard_gate
 
 
@@ -143,6 +144,7 @@ def _build_prompt(payload: dict) -> list[dict]:
 
     system = """You are creating a DEMO-ONLY EBM candidate for a safety-gated RAG demo.
 Rules:
+0. """ + UNTRUSTED_DATA_RULE + """
 1. Prefer the provided evidence chunks. Do not invent PMID, DOI, chunk_id, journal, or guideline metadata.
 2. If the chunks do not directly support a clinical statement, write "lacking direct evidence" in that comment.
 3. Every source must use only chunk_id values that appear in the provided chunks.
@@ -174,7 +176,8 @@ Rules:
         "case_context": case_context,
         "chunks": chunks
     }
-    return [{"role": "user", "content": f"[SYSTEM]\n{system}\n\nPayload:\n{json.dumps(user_payload, ensure_ascii=False)}"}]
+    payload_text = wrap_untrusted("synthetic_candidate_payload", json.dumps(user_payload, ensure_ascii=False))
+    return [{"role": "user", "content": f"[SYSTEM]\n{system}\n\nPayload:\n{payload_text}"}]
 
 
 async def execute_synthetic_ebm_candidate(payload: dict) -> dict:
