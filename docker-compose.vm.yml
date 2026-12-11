@@ -15,6 +15,22 @@
 #   docker compose -f docker-compose.vm.yml up -d --build
 # 驗證：
 #   docker compose -f docker-compose.vm.yml config --quiet
+#
+# 安全邊界（M0-4，2026-12-11）：
+#   所有對外埠只綁 127.0.0.1，主機外部無法直接連到 uvicorn。對外服務一律經過
+#   同一台主機上的 TLS 反向代理（Caddy / nginx），由代理終結 HTTPS 再轉到
+#   127.0.0.1:<port>。例如 Caddy：
+#       rag.example.org    { reverse_proxy 127.0.0.1:33301 }
+#       intake.example.org { reverse_proxy 127.0.0.1:8000  request_body { max_size 60MB } }
+#       ebm.example.org    { reverse_proxy 127.0.0.1:8001 }
+#   nginx 則需 `client_max_body_size`（上傳上限）與 `proxy_set_header X-Forwarded-Proto $scheme`。
+#   防火牆只開 443（與 ACME 用的 80），不要開 33301/8000/8001。
+#   醫師端 thin client 的 endpoint_url 必須改成代理的 https:// 網址。
+#
+#   API 驗證（M0-1）：ebm-rag 需要 EBM_RAG_API_KEY，llmxx-server 需要
+#   LLMXX_SERVER_API_KEY；llmxx-server 與 llmebm 呼叫 ebm-rag 時也用 EBM_RAG_API_KEY。
+#   這些 secret 放在未進版控的 .env.topic（範本 .env.topic.example），未設定時
+#   受保護端點一律回 503（fail closed）。
 
 services:
   qdrant:
@@ -39,7 +55,7 @@ services:
     container_name: ebm_rag_web_ui
     command: uvicorn main_rag:app --host 0.0.0.0 --port 8000
     ports:
-      - "0.0.0.0:33301:8000"
+      - "127.0.0.1:33301:8000"
     volumes:
       - ./ebm-rag/rag_core:/app/rag_core
       - ./ebm-rag/lava:/app/lava
@@ -73,12 +89,14 @@ services:
     build: ./llmxx-server
     container_name: rootmedicals_llmxx_server
     ports:
-      - "0.0.0.0:8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./shared_data:/shared_data
       - ./llmxx-server/data:/app/data
     env_file:
       - .env
+      # LLMXX_SERVER_API_KEY / EBM_RAG_API_KEY / AES / patient HMAC secrets（未進版控）
+      - .env.topic
     restart: unless-stopped
     depends_on:
       - ebm-rag-engine
@@ -87,7 +105,7 @@ services:
     build: ./llmebm
     container_name: rootmedicals_llmebm
     ports:
-      - "0.0.0.0:8001:8000"
+      - "127.0.0.1:8001:8000"
     volumes:
       - ./shared_data:/shared_data
       - ./llmebm/data:/app/data

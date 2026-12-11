@@ -11,17 +11,18 @@ services:
   llmxx-server:
     build: ./llmxx-server
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./shared_data:/shared_data
       - ./llmxx-server/data:/app/data
     env_file:
       - .env
+      - .env.topic
 
   llmebm:
     build: ./llmebm
     ports:
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"
     volumes:
       - ./shared_data:/shared_data
       - ./llmebm/data:/app/data
@@ -34,7 +35,7 @@ services:
   roothinx:
     build: ./roothinx
     ports:
-      - "8002:8000"
+      - "127.0.0.1:8002:8000"
     volumes:
       - ./shared_data:/shared_data
       - ./roothinx/data:/app/data

@@ -137,6 +137,17 @@ start() {
 
     echo "=== 開始啟動 RootMedicals 服務 (模式: $mode) ==="
 
+    # API 驗證（M0-1）：ebm-rag / llmxx-server 預設拒絕沒有 X-API-Key 的請求，
+    # 金鑰（EBM_RAG_API_KEY、LLMXX_SERVER_API_KEY 等）從未進版控的 .env.topic 載入。
+    if [ -f "$ROOT_DIR/.env.topic" ]; then
+        set -a
+        # shellcheck disable=SC1091
+        . "$ROOT_DIR/.env.topic"
+        set +a
+    else
+        echo "警告：找不到 .env.topic；受保護 API 會回 503（fail closed）。請由 .env.topic.example 建立。"
+    fi
+
     # 1. 啟動 Qdrant (檢查是否已啟動)
     if [ -z "$(is_running "$QDRANT_PID")" ]; then
         if [ -f "$ROOT_DIR/qdrant" ]; then

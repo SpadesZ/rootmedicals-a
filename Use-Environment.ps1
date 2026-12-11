@@ -76,7 +76,9 @@ if (-not (Test-Path -LiteralPath $TopicSecret)) {
     $secretKeys = @(
         "LLMEBM_TOPIC_GENERATION_TOKEN",
         "LLMEBM_REVIEW_ADMIN_TOKEN",
-        "LLMEBM_HIERARCHY_ADMIN_TOKEN"
+        "LLMEBM_HIERARCHY_ADMIN_TOKEN",
+        "EBM_RAG_API_KEY",
+        "LLMXX_SERVER_API_KEY"
     )
     $secretText = [System.IO.File]::ReadAllText($TopicSecret)
     $missingKeys = @($secretKeys | Where-Object {
