@@ -71,7 +71,10 @@ def run(audit_path, gen_result=None, claim_result=None, record=None):
         patch("lava.matching_tasks.ebm_generate.execute_ebm_generate", new=AsyncMock(return_value=copy.deepcopy(gen))),
         patch("lava.matching_tasks.claim_verify.execute_claim_verify", new=AsyncMock(return_value=copy.deepcopy(claim))),
         patch.object(pipeline.sdb, "save_retrieval_log", new=AsyncMock()),
-        patch.dict(os.environ, {query_audit.AUDIT_LOG_ENV: str(audit_path)}),
+        # Round 2 Fix-2: the generator model ref now comes from the task result (gen_result["model"]), so the
+        # F8 same-model check sees that this fixture uses one synthetic model for both tasks (kept that way so the
+        # cost test can price every token with one row). The owner switch allows it; audit is what is tested here.
+        patch.dict(os.environ, {query_audit.AUDIT_LOG_ENV: str(audit_path), "ROOTMEDICALS_ALLOW_SELF_VERIFICATION": "1"}),
     ]
     if record is not None:
         patches.append(patch.object(pipeline, "record_query_audit", new=record))
@@ -107,7 +110,7 @@ class QueryAuditRecordTests(unittest.TestCase):
         self.assertEqual(rec["model"], MODEL)
         self.assertEqual(rec["prompt_version"], "ebm_generate.v0.7")  # Round 2 prompt bump (M5-7)
         self.assertEqual([c["task"] for c in rec["llm_calls"]], ["ebm_generate", "claim_verify"])
-        self.assertEqual(rec["llm_calls"][1]["prompt_version"], "claim_verify.v0.3")  # Round 2 prompt bump (M5-2/M5-3)
+        self.assertEqual(rec["llm_calls"][1]["prompt_version"], "claim_verify.v0.4")  # Round 2 Fix-2 prompt bump (N6 topic)
         self.assertEqual(rec["token_usage"], {"input_tokens": 2000, "output_tokens": 350, "complete": True})
         self.assertIsInstance(rec["latency_ms"], float)
         self.assertIsNone(rec["cost_estimate_usd"])  # no price table configured

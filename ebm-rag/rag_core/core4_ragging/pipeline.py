@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/ebm-rag/rag_core/core4_ragging/pipeline.py
 # 產生時間: 2026-06-17 16:10 +08:00
-# 版本: v0.3-demo 不得放寬驗證（Round 2）
+# 版本: v0.4-模型輸出不能當控制狀態（Round 2 Fix-2）
 # 說明: RAG Core4 查詢/驗證層，負責 retrieval、EBM 生成、ICD gate 與安全燈號。
 # 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
 # 維護筆記:
@@ -11,7 +11,7 @@
 
 # File Path: ebm-rag/rag_core/core4_ragging/pipeline.py
 # Timestamp: 2026-06-17 14:45 +08:00
-# Version: v1.8
+# Version: v1.9
 # Description: Core4 RAG Pipeline 入口。
 #              retrieve → local calculators → ebm_generate → always-on traffic_light hard rules → retrieval_log。
 #              檢索失敗、schema/source validation 失敗時回傳 not_evaluable，避免醫療查詢誤用。
@@ -25,6 +25,16 @@
 #              - M4-3: claim_verify 進入 production 路徑；逐條主張都 supported 才可能綠燈，
 #                驗證器錯誤/未設定一律 fail closed（不綠）。模型自稱缺直接證據的回答不綠；
 #                沒附來源的 alternatives 不輸出。
+#              v1.9 (2026-12-11, Round 2 Fix-2 / 審查 N1、N2、N3、N6):
+#              - 生成模型的 JSON 先經過 model_output.sanitize_generation_output 白名單，才成為 pipeline 狀態；
+#                模型寫的 _production_gates_done / claim_verify / short_comment_claim_support / summary /
+#                display_mode / evidence_basis / demo_* / warning code 全部丟掉。
+#              - 「gates 已跑過」「已經是 demo 守過的結果」「驗證器原始結果」只放在 _run_query_impl 的區域變數
+#                （guarded、gate_state），不再放進模型寫過的 dict，也不再由 warnings code 推斷。
+#              - short_comment_claim_support 每次都由 pipeline 設定（沒有摘要句時是 None）；沒有摘要句不綠。
+#              - rag_comments 的 evidence_level / grade 與 sources 的等級欄位改由 retrieval metadata 覆寫。
+#              - alternatives 從未經主張驗證，一律不輸出（unverified_alternatives_withheld）。
+#              - generator 的 model ref 只取 task 結果層（gen_result["model"]），不取模型 JSON。
 #              v1.8 (2026-12-11, Round 2 M5-8 / 審查 F9): 稽核計入 rag_query_strategy、embedding、
 #                demo_claim_verify 呼叫；稽核寫不進去且 audit_fail_closed() 時回 not_evaluable（不交出臨床結果）。
 #              v1.7 (2026-12-11, Round 2 M5-7 / 審查 F6): 缺直接證據的判斷以 evidence_sufficiency 結構化欄位為主
@@ -59,12 +69,16 @@ from rag_core.core4_ragging.evidence_gate import (
     EVIDENCE_SUFFICIENCY_MISSING,
     EVIDENCE_SUFFICIENT,
     MAX_COMMENT_CLAIMS,
+    best_ocebm_level,
+    best_retrieval_grade,
+    is_high_grade_chunk,
     claim_specs,
     cited_chunk_ids,
     evidence_sufficiency_status,
     reports_no_direct_evidence,
     summarize_claim_verification,
 )
+from rag_core.core4_ragging.model_output import sanitize_generation_output
 from rag_core.core4_ragging.prompts import MAX_PROMPT_CHUNKS, PROMPT_VERSION as EBM_PROMPT_VERSION
 from rag_core.core4_ragging.retriever import retrieve
 from rag_core.core4_ragging.traffic_light import apply_traffic_light
@@ -240,6 +254,48 @@ def _resolve_source_refs(chunks: list, ebm_hits: dict) -> dict:
     return ebm_hits
 
 
+def _task_model_ref(gen_result) -> dict | None:
+    """The generator's model ref as the TASK reported it (gen_result["model"]); the model's own JSON is never used."""
+    model = gen_result.get("model") if isinstance(gen_result, dict) else None
+    if isinstance(model, dict) and str(model.get("model_id") or "").strip():
+        return {"provider": model.get("provider"), "model_id": model.get("model_id")}
+    return None
+
+
+def _trusted_generation(gen_result: dict) -> dict:
+    """Round 2 Fix-2（審查 N1）：模型 JSON → 白名單欄位的新 dict；pipeline 狀態只從這裡開始長。"""
+    ebm_hits = sanitize_generation_output(gen_result.get("ebm_hits"))
+    model_ref = _task_model_ref(gen_result)
+    if model_ref:
+        ebm_hits["model"] = model_ref
+    return ebm_hits
+
+
+def _apply_retrieval_grades(chunks: list, ebm_hits: dict) -> dict:
+    """Evidence level / grade shown per comment come from retrieval metadata of the chunks it cites (審查 N4).
+
+    Source rows get paper_id / six_s_level / ocebm_level from the retrieved chunk as well, so no consumer ever
+    displays a level the model typed. Runs after source validation, so every cited id is a retrieved chunk.
+    """
+    index = {str(chunk.get("chunk_id")): chunk for chunk in chunks if isinstance(chunk, dict) and chunk.get("chunk_id")}
+    comments = ebm_hits.get("rag_comments")
+    for comment in comments if isinstance(comments, list) else []:
+        if not isinstance(comment, dict):
+            continue
+        own = []
+        for source in comment.get("sources") if isinstance(comment.get("sources"), list) else []:
+            chunk = index.get(str(source.get("chunk_id") or "").strip()) if isinstance(source, dict) else None
+            if chunk is None:
+                continue
+            own.append(chunk)
+            for key in ("paper_id", "six_s_level", "ocebm_level"):
+                source[key] = chunk.get(key)
+        comment["evidence_level"] = best_ocebm_level(own)
+        comment["grade"] = best_retrieval_grade(own)
+        comment["cites_high_grade_evidence"] = any(is_high_grade_chunk(chunk) for chunk in own)
+    return ebm_hits
+
+
 def _source_validation_errors(chunks: list, ebm_hits: dict) -> list[str]:
     available_chunks = {
         str(chunk.get("chunk_id")): chunk
@@ -394,21 +450,6 @@ def _finalize_display_mode(ebm_hits: dict) -> dict:
     return ebm_hits
 
 
-def _demo_candidate_already_guarded(ebm_hits: dict) -> bool:
-    if not isinstance(ebm_hits, dict):
-        return False
-    if ebm_hits.get("demo_candidate_kind") == "synthetic_ebm_candidate":
-        return True
-    warnings = ebm_hits.get("warnings")
-    if not isinstance(warnings, list):
-        return False
-    guarded_codes = {
-        "demo_synthetic_candidate_rejected",
-        "demo_synthetic_candidate_failed"
-    }
-    return any(isinstance(warning, dict) and warning.get("code") in guarded_codes for warning in warnings)
-
-
 def _attach_query_context(
     ebm_hits: dict,
     query_id: str,
@@ -458,8 +499,15 @@ async def _run_synthetic_demo_candidate(
     _record_llm_call(llm_calls, "synthetic_ebm_candidate", gen_result, None)
 
     if gen_result.get("status") == "ok" and isinstance(gen_result.get("ebm_hits"), dict):
+        # Round 2 Fix-2（審查 N1）：synthetic 候選同樣先過模型欄位白名單；demo 標記由 pipeline 自己加。
+        candidate = _trusted_generation(gen_result)
+        if gen_result.get("deterministic_fallback") is True:
+            candidate = _append_warning(candidate, {
+                "code": "deterministic_demo_candidate_used",
+                "message": "LLM demo candidate generation failed; deterministic candidate used retrieved source metadata only.",
+            })
         candidate = _attach_query_context(
-            gen_result["ebm_hits"],
+            candidate,
             query_id,
             retrieval_payload,
             safe_filters,
@@ -476,14 +524,15 @@ async def _run_synthetic_demo_candidate(
         schema_errors = _schema_validation_errors(candidate)
         source_errors = _source_validation_errors(chunks, candidate)
         validation_errors = schema_errors + source_errors
-        claim_raw = None
+        gate_state: dict = {}
         if not validation_errors:
+            candidate = _apply_retrieval_grades(chunks, candidate)
             candidate = _apply_score_light_mapping(candidate)
             candidate = apply_traffic_light(chunks, candidate, safe_case_context)
             # M5-1：synthetic 候選也要過 production claim gate（只降不升），demo 不能比正式流程寬鬆。
-            candidate = await _apply_production_claim_gates(dx_summary, safe_case_context, chunks, candidate, llm_calls)
-            claim_raw = candidate.pop("_claim_verify_raw", None)
-            candidate["_production_gates_done"] = True
+            candidate = await _apply_production_claim_gates(dx_summary, safe_case_context, chunks, candidate, llm_calls,
+                                                            gate_state=gate_state)
+        claim_raw = gate_state.get("claim_raw")
 
         demo_verifier = await score_candidate(
             dx_summary=dx_summary,
@@ -608,18 +657,6 @@ async def _apply_demo_verifier_gate(
     return apply_traffic_light(chunks, baseline, safe_case_context)
 
 
-def _strip_private_keys(ebm_hits) -> None:
-    """移除 pipeline 內部傳遞用的私有欄位（含被包在 demo_candidate 裡的候選）。"""
-    if not isinstance(ebm_hits, dict):
-        return
-    for key in ("_claim_verify_raw", "_production_gates_done"):
-        ebm_hits.pop(key, None)
-    nested = ebm_hits.get("demo_candidate")
-    if isinstance(nested, dict):
-        _strip_private_keys(nested)
-        _strip_private_keys(nested.get("ebm_hits"))
-
-
 def _downgrade_green(ebm_hits: dict, warning: dict) -> dict:
     if str(ebm_hits.get("light_color") or "").lower() == "green":
         ebm_hits["light_color"] = "yellow"
@@ -627,26 +664,20 @@ def _downgrade_green(ebm_hits: dict, warning: dict) -> dict:
     return _append_warning(ebm_hits, warning)
 
 
-def _withhold_unsourced_alternatives(ebm_hits: dict) -> dict:
-    """alternatives 是模型的建議；沒有能追到本次引用 chunk 的來源就不輸出（M4-3 沒附來源的意見一律拒絕）。"""
+def _withhold_alternatives(ebm_hits: dict) -> dict:
+    """alternatives 是模型的建議，從未經主張驗證（審查 N6），所以一律不輸出，只留數量在 warning 裡。
+
+    M4-3 時沒附來源的才不輸出；Round 2 Fix-2 起，有來源也不輸出，因為驗證器只檢查 rag_comments 與摘要句。
+    """
     alternatives = ebm_hits.get("alternatives")
-    if not isinstance(alternatives, list) or not alternatives:
-        return ebm_hits
-    cited = set(cited_chunk_ids(ebm_hits))
-    kept = []
-    for item in alternatives:
-        sources = item.get("sources") if isinstance(item, dict) else None
-        ids = {str(source.get("chunk_id") or "").strip() for source in sources if isinstance(source, dict)} if isinstance(sources, list) else set()
-        if ids and ids.issubset(cited):
-            kept.append(item)
-    withheld = len(alternatives) - len(kept)
-    ebm_hits["alternatives"] = kept
-    if withheld:
+    count = len(alternatives) if isinstance(alternatives, list) else 0
+    ebm_hits["alternatives"] = []
+    if count:
         ebm_hits = _append_warning(ebm_hits, {
-            "code": "unsourced_alternatives_withheld",
+            "code": "unverified_alternatives_withheld",
             "type": "insufficient_evidence",
-            "count": withheld,
-            "message": "Model-suggested alternatives without a cited evidence source were not returned",
+            "count": count,
+            "message": "Model-suggested alternatives are not claim-verified and were not returned",
         })
     return ebm_hits
 
@@ -666,9 +697,12 @@ async def _run_claim_verifier(dx_summary: str, case_context: dict, chunks: list,
         return {"status": "failed", "error": f"claim_verify raised {type(exc).__name__}"}
 
 
-async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chunks: list, ebm_hits: dict, llm_calls: list | None = None) -> dict:
-    # 這三道只會降級：沒附來源的建議不輸出、模型自稱缺直接證據不綠、主張驗證不通過或出錯不綠。
-    ebm_hits = _withhold_unsourced_alternatives(ebm_hits)
+async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chunks: list, ebm_hits: dict,
+                                        llm_calls: list | None = None, gate_state: dict | None = None) -> dict:
+    """Downgrade-only production gates. gate_state is the CALLER's local dict: the raw verifier result is put there
+    (key "claim_raw"), never into ebm_hits, so nothing the model wrote can stand in for it (審查 N1)."""
+    # 這幾道只會降級：未驗證的建議不輸出、模型自稱缺直接證據不綠、沒有摘要句不綠、主張驗證不通過或出錯不綠。
+    ebm_hits = _withhold_alternatives(ebm_hits)
 
     # M5-7（審查 F6）：主要依據是模型的結構化欄位 evidence_sufficiency；文字 regex 只當備援。
     sufficiency = evidence_sufficiency_status(ebm_hits)
@@ -716,16 +750,24 @@ async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chu
         if isinstance(raw.get("usage"), dict):
             summary["usage"] = raw["usage"]
     ebm_hits["claim_verify"] = summary
-    # 給 demo 驗證器重用（避免第二次 LLM 呼叫）；_run_query_impl 會在回傳前移除這個私有欄位。
-    ebm_hits["_claim_verify_raw"] = raw
+    # 給 demo 驗證器重用（避免第二次 LLM 呼叫）；放在呼叫端的區域 dict，不放進 ebm_hits。
+    if gate_state is not None:
+        gate_state["claim_raw"] = raw
 
     label_by_index = dict(zip(summary.get("claim_indices") or [], summary.get("claim_labels") or []))
     comments = ebm_hits.get("rag_comments") if isinstance(ebm_hits.get("rag_comments"), list) else []
     for index, comment in enumerate(comments):
         if isinstance(comment, dict):
             comment["claim_support"] = label_by_index.get(index, "not_verified")
-    if summary.get("summary_claim_label") is not None:
-        ebm_hits["short_comment_claim_support"] = summary.get("summary_claim_label")
+    # 審查 N3：一律由 pipeline 設定（沒有摘要句或沒有驗證時是 None），模型給的值不可能留下來。
+    ebm_hits["short_comment_claim_support"] = summary.get("summary_claim_label")
+    if not str(ebm_hits.get("short_comment") or "").strip():
+        # 醫師第一眼看到的摘要句是綠燈的一部分：沒有摘要句就沒有可驗證的 headline，不綠（Round 2 Fix-2）。
+        ebm_hits = _downgrade_green(ebm_hits, {
+            "code": "summary_claim_missing",
+            "type": "claim_verification",
+            "message": "The answer has no headline summary to verify; green is not allowed",
+        })
 
     if summary.get("verdict") == CLAIM_PASS and _same_model(ebm_hits.get("model"), raw.get("model") if isinstance(raw, dict) else None):
         # F8：同一個模型驗證自己的輸出不算獨立驗證。擁有者可用 ROOTMEDICALS_ALLOW_SELF_VERIFICATION=1 明確放行。
@@ -827,7 +869,6 @@ async def run_query(dx_summary: str, case_context: dict = None, filters: dict = 
     started = time.monotonic()
     llm_calls: list = []
     ebm_hits = await _run_query_impl(dx_summary, case_context, filters, top_k, llm_calls)
-    _strip_private_keys(ebm_hits)
     ebm_hits = _finalize_display_mode(ebm_hits)
     retrieval = ebm_hits.get("retrieval") if isinstance(ebm_hits.get("retrieval"), dict) else {}
     chunk_count = len(retrieval.get("chunks") or []) if isinstance(retrieval.get("chunks"), list) else 0
@@ -966,8 +1007,11 @@ async def _run_query_impl(dx_summary: str, case_context: dict, filters: dict, to
     })
     _record_llm_call(llm_calls, "ebm_generate", gen_result, EBM_PROMPT_VERSION)
 
+    # Round 2 Fix-2（審查 N1 / N2）：pipeline 的控制狀態只放在這些區域變數，不放進模型寫過的 dict。
+    #   guarded: 結果來自 demo synthetic 路徑（它自己已跑過 traffic light 與 production claim gate）。
+    guarded = False
     if gen_result.get("status") == "ok" and isinstance(gen_result.get("ebm_hits"), dict):
-        ebm_hits = gen_result["ebm_hits"]
+        ebm_hits = _trusted_generation(gen_result)
         ebm_hits = _attach_query_context(ebm_hits, query_id, retrieval_payload, safe_filters, calculator_results)
         ebm_hits = _resolve_source_refs(chunks, ebm_hits)
         schema_errors = _schema_validation_errors(ebm_hits)
@@ -987,6 +1031,7 @@ async def _run_query_impl(dx_summary: str, case_context: dict, filters: dict, to
                     failure_reason=f"EBM validation failed: {'; '.join(validation_errors[:4])}",
                     llm_calls=llm_calls
                 )
+                guarded = True
             else:
                 ebm_hits = _baseline_ebm_hits(
                     query_id=query_id,
@@ -1002,6 +1047,7 @@ async def _run_query_impl(dx_summary: str, case_context: dict, filters: dict, to
                     "errors": validation_errors
                 })
         else:
+            ebm_hits = _apply_retrieval_grades(chunks, ebm_hits)
             ebm_hits = _apply_score_light_mapping(ebm_hits)
     else:
         generation_status = gen_result.get("status", "failed") if isinstance(gen_result, dict) else "failed"
@@ -1019,6 +1065,7 @@ async def _run_query_impl(dx_summary: str, case_context: dict, filters: dict, to
                 failure_reason=generation_error or generation_status,
                 llm_calls=llm_calls
             )
+            guarded = True
         else:
             ebm_hits = _baseline_ebm_hits(
                 query_id=query_id,
@@ -1048,14 +1095,15 @@ async def _run_query_impl(dx_summary: str, case_context: dict, filters: dict, to
             reason=ebm_hits.get("error") or ebm_hits.get("status")
         )
 
-    if not _demo_candidate_already_guarded(ebm_hits):
+    if not guarded:
         ebm_hits = apply_traffic_light(chunks, ebm_hits, safe_case_context)
     # M5-1：production claim gate 不分模式一律執行（demo 只會「多一道」，不會少一道）。
-    claim_raw = None
-    if ebm_hits.get("status") == "ok" and not ebm_hits.pop("_production_gates_done", False):
-        ebm_hits = await _apply_production_claim_gates(dx_summary, safe_case_context, chunks, ebm_hits, llm_calls)
-        claim_raw = ebm_hits.pop("_claim_verify_raw", None)
-    if demo_fallback_enabled and ebm_hits.get("status") == "ok" and ebm_hits.get("demo_candidate_kind") != "synthetic_ebm_candidate":
+    gate_state: dict = {}
+    if ebm_hits.get("status") == "ok" and not guarded:
+        ebm_hits = await _apply_production_claim_gates(dx_summary, safe_case_context, chunks, ebm_hits, llm_calls,
+                                                       gate_state=gate_state)
+    claim_raw = gate_state.get("claim_raw")
+    if demo_fallback_enabled and ebm_hits.get("status") == "ok" and not guarded:
         verified_hits = await _apply_demo_verifier_gate(
             query_id=query_id,
             dx_summary=dx_summary,
@@ -1087,7 +1135,6 @@ async def _run_query_impl(dx_summary: str, case_context: dict, filters: dict, to
                 llm_calls=llm_calls
             )
 
-    _strip_private_keys(ebm_hits)
     ebm_hits = _finalize_display_mode(ebm_hits)
     await sdb.save_retrieval_log(
         query_id,

@@ -210,13 +210,15 @@ class ProductionClaimGateTests(unittest.TestCase):
         self.assertIn("ebm_hits_validation_failed", codes(result))
         claim_mock.assert_not_awaited()
 
-    def test_unsourced_alternatives_are_withheld(self):
+    def test_unverified_alternatives_are_withheld(self):
+        # Round 2 Fix-2（審查 N6）：以前「有來源」的 alternative 會留下來，但它從未經主張驗證，卻跟著綠燈輸出。
+        # 這個測試原本鎖住「留 1 條」的行為；現在有來源也不輸出，數量記在 warning。
         hits = generated()
         hits["alternatives"] = ["Synthetic unsourced suggestion.",
                                 {"text": "Synthetic sourced suggestion.", "sources": [{"chunk_id": HIGH["chunk_id"]}]}]
         result, _ = run(hits, verified("supported"))
-        self.assertEqual(len(result["alternatives"]), 1)
-        self.assertIn("unsourced_alternatives_withheld", codes(result))
+        self.assertEqual(result["alternatives"], [])
+        self.assertIn("unverified_alternatives_withheld", codes(result))
 
     def test_orange_hard_gate_is_kept_regardless_of_claims(self):
         case_hits = generated(light="orange", score=30)

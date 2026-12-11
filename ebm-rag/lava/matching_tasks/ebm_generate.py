@@ -7,12 +7,16 @@
 
 # File Path: ebm-rag/lava/matching_tasks/ebm_generate.py
 # Timestamp: 2026-06-16 16:55 +08:00
-# Version: v0.4
+# Version: v0.5
 # Description: LAVA matching task — EBM Generation。
 #              讀取 ebm_generate binding，以 Top-K chunks 作為唯一證據來源呼叫 LLM。
 #              binding 必須連到 verified active connection；支援從 LLM 文字中
 #              擷取第一個 JSON object，避免 code fence/前後說明造成假失敗。
 # Change Notes:
+#              - v0.5 (2026-12-11, Round 2 Fix-2 / 審查 N1): 回傳的 ebm_hits 只含模型欄位白名單
+#                （model_output.sanitize_generation_output）；模型多寫的 key（_production_gates_done、
+#                claim_verify、short_comment_claim_support、summary、display_mode、demo_* ...）在這裡就丟掉。
+#                pipeline 會再做一次（主要防線），這裡是第二道。
 #              - v0.4: Add balanced JSON object extraction shared style with
 #                optional LAVA verifier tasks. No evidence or scoring logic changed.
 # ----------------------------------------------------------------------------------------------------
@@ -21,6 +25,7 @@ import json
 import os
 from lava.llm_model import LLMModel
 from lava.adapter import get_adapter
+from rag_core.core4_ragging.model_output import sanitize_generation_output
 from rag_core.core4_ragging.prompts import build_ebm_prompt
 
 # 原本硬編 4096。實測在 Top-K=10（約 19K 字元證據）時對 gemini-2.5-flash 不夠：
@@ -128,6 +133,7 @@ async def execute_ebm_generate(payload: dict) -> dict:
                 "model": model_ref,
             }
 
+        ebm_hits = sanitize_generation_output(ebm_hits)
         ebm_hits["model"] = dict(model_ref)
         return {"status": "ok", "ebm_hits": ebm_hits, "error": None, "usage": result.get("usage"), "model": model_ref}
     except json.JSONDecodeError as e:

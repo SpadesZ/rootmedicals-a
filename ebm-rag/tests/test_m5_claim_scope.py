@@ -81,8 +81,11 @@ def run(generation, verifier, chunks=(HIGH, LOW), env=None):
         patch.dict(os.environ, environ),
         patch.object(pipeline, "retrieve", new=AsyncMock(return_value={"status": "ok", "hits": [dict(c) for c in chunks]})),
         patch.object(pipeline, "summarize_chunk_quality", return_value={"query_safe": True}),
+        # Round 2 Fix-2: the generator's model ref is read from the TASK result, never from the model's JSON, so the
+        # fixture's model goes where execute_ebm_generate really puts it (gen_result["model"]).
         patch("lava.matching_tasks.ebm_generate.execute_ebm_generate",
-              new=AsyncMock(return_value={"status": "ok", "ebm_hits": copy.deepcopy(generation)})),
+              new=AsyncMock(return_value={"status": "ok", "ebm_hits": copy.deepcopy(generation),
+                                          **({"model": generation["model"]} if generation.get("model") else {})})),
         patch("lava.matching_tasks.claim_verify.execute_claim_verify", new=claim_mock),
         patch.object(pipeline.sdb, "save_retrieval_log", new=AsyncMock()),
         patch.object(pipeline, "record_query_audit", create=True),

@@ -18,6 +18,9 @@
 #     與判定 verdict 用的是同一份，claim_index 不會錯位；結果依 claim_index 對回，不依位置。
 #   - chunk 文字上限 1400 → 4000 字元（品質閘門限制 chunk ≤500 token），避免截掉反駁句。
 #   - 不再採用模型自報的彙總數字（overall_claim_support / unsupported_claim_count）。
+# Version: v0.4 (2026-12-11, Round 2 Fix-2 / 審查 N6)
+#   - rag_comments[].topic 也顯示給醫師，所以 comment 主張的文字改成「topic: comment」一起驗證
+#     （evidence_gate.claim_specs），規則 5b 說明標題也必須是中性標籤或被支持。
 # ----------------------------------------------------------------------------------------------------
 
 import json
@@ -28,7 +31,7 @@ from rag_core.common.untrusted import UNTRUSTED_DATA_RULE, wrap_untrusted
 from rag_core.core4_ragging.evidence_gate import claim_specs, cited_chunk_ids
 
 # 稽核紀錄（M4-4）記錄的提示版本；prompt 語意變更時同步改版。
-PROMPT_VERSION = "claim_verify.v0.3"
+PROMPT_VERSION = "claim_verify.v0.4"
 MAX_CHUNK_TEXT_CHARS = 4000
 
 _ALLOWED_SUPPORT = {"supported", "partially_supported", "unsupported", "contradicted", "not_enough_evidence"}
@@ -166,6 +169,9 @@ Rules:
    "recommended") is contradicted.
 5. A claim with kind "summary" is the headline summary shown first to the clinician: it is supported only
    if every statement in it is supported by the listed chunks.
+5b. For a claim with kind "comment", the text before the first ": " is the heading (topic) shown above that
+   comment. The claim is supported only if that heading is a neutral label or is itself supported by the
+   listed chunks; a heading that states its own clinical advice is judged like the rest of the claim.
 6. For every supported claim, list in supporting_chunk_ids the chunk ids that support it; they must come
    from that claim's cited_chunk_ids. Echo each claim_index exactly; return one row per claim.
 7. Return ONLY valid JSON with this schema:

@@ -7,12 +7,15 @@
 
 # File Path: ebm-rag/lava/matching_tasks/synthetic_ebm_candidate.py
 # Timestamp: 2026-06-17 14:35 +08:00
-# Version: v0.2
+# Version: v0.3
 # Description: Demo-only LAVA matching task — synthetic EBM candidate generation.
 #              This task may draft a candidate when normal generation fails, but it is not evidence.
 #              The candidate must still pass schema, source validation, claim verification, and deterministic gate.
 #              v0.2 adds a deterministic candidate only when the LLM path fails,
 #              using retrieved chunk metadata as the sole evidence source.
+#              v0.3 (2026-12-11, Round 2 Fix-2 / 審查 N1): 回傳結構化的 model ref，並以
+#              deterministic_fallback 旗標標示 deterministic 候選；pipeline 只讀這兩個 task 層欄位，
+#              候選 JSON 本身會先經過 model_output.sanitize_generation_output 白名單。
 # ----------------------------------------------------------------------------------------------------
 
 import json
@@ -21,6 +24,8 @@ from lava.adapter import get_adapter
 from lava.llm_model import LLMModel
 from rag_core.common.untrusted import UNTRUSTED_DATA_RULE, wrap_untrusted
 from rag_core.core4_ragging.traffic_light import requires_contraindication_hard_gate
+
+_DETERMINISTIC_MODEL = {"provider": "deterministic", "model_id": "retrieved_chunk_fallback"}
 
 
 def _strip_json_fences(raw: str) -> str:
@@ -204,9 +209,10 @@ async def execute_synthetic_ebm_candidate(payload: dict) -> dict:
         if not isinstance(ebm_hits, dict):
             fallback = _deterministic_candidate(payload, "synthetic_ebm_candidate returned non-object JSON")
             if fallback:
-                fallback["model"] = {"provider": "deterministic", "model_id": "retrieved_chunk_fallback"}
+                fallback["model"] = dict(_DETERMINISTIC_MODEL)
                 fallback["demo_candidate_kind"] = "synthetic_ebm_candidate"
-                return {"status": "ok", "error": None, "ebm_hits": fallback, "connection_id": None, "model": "retrieved_chunk_fallback"}
+                return {"status": "ok", "error": None, "ebm_hits": fallback, "connection_id": None,
+                        "model": dict(_DETERMINISTIC_MODEL), "deterministic_fallback": True}
             return {"status": "failed", "error": "synthetic_ebm_candidate returned non-object JSON", "ebm_hits": None}
         ebm_hits["model"] = {"provider": conn["provider"], "model_id": conn["model_id"]}
         ebm_hits["demo_candidate_kind"] = "synthetic_ebm_candidate"
@@ -215,14 +221,16 @@ async def execute_synthetic_ebm_candidate(payload: dict) -> dict:
             "error": None,
             "ebm_hits": ebm_hits,
             "connection_id": conn.get("id"),
-            "model": conn.get("model_id")
+            # Round 2 Fix-2: structured model ref (audit + pipeline read it from here, never from the model's JSON).
+            "model": {"provider": conn["provider"], "model_id": conn["model_id"]}
         }
     except json.JSONDecodeError as e:
         fallback = _deterministic_candidate(payload, f"synthetic_ebm_candidate returned invalid JSON: {e}")
         if fallback:
-            fallback["model"] = {"provider": "deterministic", "model_id": "retrieved_chunk_fallback"}
+            fallback["model"] = dict(_DETERMINISTIC_MODEL)
             fallback["demo_candidate_kind"] = "synthetic_ebm_candidate"
-            return {"status": "ok", "error": None, "ebm_hits": fallback, "connection_id": None, "model": "retrieved_chunk_fallback"}
+            return {"status": "ok", "error": None, "ebm_hits": fallback, "connection_id": None,
+                        "model": dict(_DETERMINISTIC_MODEL), "deterministic_fallback": True}
         return {
             "status": "failed",
             "error": f"synthetic_ebm_candidate returned invalid JSON: {e}",
@@ -232,9 +240,10 @@ async def execute_synthetic_ebm_candidate(payload: dict) -> dict:
         safe_error = adapter.safe_error(e, conn.get("api_key", ""))
         fallback = _deterministic_candidate(payload, safe_error)
         if fallback:
-            fallback["model"] = {"provider": "deterministic", "model_id": "retrieved_chunk_fallback"}
+            fallback["model"] = dict(_DETERMINISTIC_MODEL)
             fallback["demo_candidate_kind"] = "synthetic_ebm_candidate"
-            return {"status": "ok", "error": None, "ebm_hits": fallback, "connection_id": None, "model": "retrieved_chunk_fallback"}
+            return {"status": "ok", "error": None, "ebm_hits": fallback, "connection_id": None,
+                        "model": dict(_DETERMINISTIC_MODEL), "deterministic_fallback": True}
         return {
             "status": "failed",
             "error": safe_error,

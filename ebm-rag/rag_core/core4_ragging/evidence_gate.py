@@ -10,6 +10,11 @@
 # 輸出契約: 純函式，回傳 dict/list/bool；不呼叫模型、不寫資料庫。
 # 安全邊界: 只能讓燈號「降級」；任何判斷不明確（沒有引用、metadata 缺漏、驗證器錯誤）一律視為不足。
 # 維護提醒: 綠燈門檻（GREEN_SIX_S / GREEN_OCEBM）與 prompts.py 規則 7 的文字必須一致。
+# 版本: v1.2（2026-12-11, Round 2 Fix-2）
+#   - 審查 N4 / N1：best_ocebm_level / best_retrieval_grade 讓 pipeline 用 retrieval metadata 覆寫模型自報的
+#     evidence_level / grade。
+#   - 審查 N6：regex 備援再涵蓋「extrapolated from …」「head-to-head comparisons have not been performed」
+#     「based on expert opinion (only)」「does not specifically address …」。
 # 版本: v1.1（2026-12-11, Round 2）
 #   - M5-3 / F7：綠燈要求「每一條」主張都引用到至少一個高等級 chunk（不再是整份回答有一個就夠）。
 #   - M5-2 / F2：short_comment（摘要句）也是一條主張（kind=summary），引用範圍是所有被引用的 chunk。
@@ -53,6 +58,27 @@ def is_high_grade_chunk(chunk: dict) -> bool:
     if not isinstance(chunk, dict):
         return False
     return _chunk_value(chunk, "six_s_level") in GREEN_SIX_S or _chunk_value(chunk, "ocebm_level") in GREEN_OCEBM
+
+
+_OCEBM_ORDER = ("Level_1", "Level_2", "Level_3", "Level_4", "Level_5")
+_GRADE_ORDER = ("Grade_A", "Grade_B", "Grade_C")
+
+
+def best_ocebm_level(chunks: list) -> str:
+    """Strongest OCEBM level among the given retrieved chunks, read from retrieval metadata ("unknown" if none)."""
+    levels = {_chunk_value(chunk, "ocebm_level") for chunk in chunks if isinstance(chunk, dict)}
+    return next((level for level in _OCEBM_ORDER if level in levels), "unknown")
+
+
+def best_retrieval_grade(chunks: list) -> str:
+    """Strongest recommendation grade from retrieval metadata (grade_baseline A/B/C or Grade_X); else "unknown"."""
+    grades = set()
+    for chunk in chunks:
+        if not isinstance(chunk, dict):
+            continue
+        raw = str(_chunk_value(chunk, "grade_baseline") or "").strip()
+        grades.add(raw if raw in _GRADE_ORDER else f"Grade_{raw}" if raw in {"A", "B", "C"} else "unknown")
+    return next((grade for grade in _GRADE_ORDER if grade in grades), "unknown")
 
 
 def cited_chunk_ids(ebm_hits: dict) -> list[str]:
@@ -134,7 +160,8 @@ def evidence_basis(chunks: list, ebm_hits: dict) -> dict:
 def claim_specs(ebm_hits: dict) -> list[dict]:
     """Every statement shown to the clinician that must be verified, with the chunk ids it may rely on.
 
-    - one "comment" claim per rag_comment (claim_index = its position), limited to its own citations;
+    - one "comment" claim per rag_comment (claim_index = its position), limited to its own citations; the
+      displayed topic heading is part of the claim text ("topic: comment");
     - one "summary" claim for a non-empty short_comment (M5-2), limited to all chunks the answer cites.
     The same list drives the claim_verify prompt and the verdict, so indices cannot drift apart.
     """
@@ -146,11 +173,14 @@ def claim_specs(ebm_hits: dict) -> list[dict]:
     for position, comment in enumerate(comments):
         if not isinstance(comment, dict):
             continue
+        topic = str(comment.get("topic") or "").strip()
+        text = str(comment.get("comment") or "")
         specs.append({
             "claim_index": position,
             "kind": COMMENT_CLAIM_KIND,
-            "topic": str(comment.get("topic") or ""),
-            "claim": str(comment.get("comment") or ""),
+            "topic": topic,
+            # 審查 N6：topic 也顯示給醫師，所以跟 comment 一起當成要驗證的主張文字。
+            "claim": f"{topic}: {text}" if topic else text,
             "cited_chunk_ids": _comment_cited_ids(comment),
         })
     summary = str(ebm_hits.get("short_comment") or "").strip()
@@ -187,7 +217,15 @@ _NO_DIRECT_EVIDENCE_RE = re.compile(
     r"|(?:缺乏|缺少|沒有|没有|無|无|尚無|尚无|未有)[^。；;\n]{0,8}直接(?:證據|证据|研究|資料|资料)"
     r"|直接(?:證據|证据|研究|資料|资料)[^。；;\n]{0,8}(?:不足|缺乏|缺少|闕如|阙如|不存在|有限|很少|稀少)"
     r"|(?:證據|证据)[^。；;\n]{0,4}(?:不足|缺乏|有限|薄弱|不夠|不够)"
-    r"|(?:沒有|没有|缺乏|尚無|尚无|未有|無|无)[^。；;\n]{0,10}(?:隨機|随机)?(?:對照|对照)?(?:試驗|试验|研究)",
+    r"|(?:沒有|没有|缺乏|尚無|尚无|未有|無|无)[^。；;\n]{0,10}(?:隨機|随机)?(?:對照|对照)?(?:試驗|试验|研究)"
+    # Round 2 Fix-2（審查 N6）：間接證據與專家意見的常見說法。
+    r"|\bextrapolat(?:ed|es|ing|ion)\s+(?:from|to)\b"
+    r"|\bhead[-\s]to[-\s]head\s+(?:comparisons?|trials?|studies|data)(?:\s+[A-Za-z]+){0,3}\s+(?:have|has|were|was|are|is)\s+(?:not|never)\b"
+    r"|\bno\s+head[-\s]to[-\s]head\b"
+    r"|\b(?:based|relies|relying|rests|resting)\s+(?:only\s+|solely\s+|mainly\s+|largely\s+|primarily\s+)?on\s+expert\s+opinion"
+    r"|\bexpert\s+opinion\s+(?:only|alone)\b"
+    r"|\bdoes\s+not\s+(?:specifically\s+|directly\s+)?address(?:\s+[A-Za-z]+){0,2}\s+(?:population|patients?|group|setting|question)"
+    r"|(?:外推|專家意見|专家意见)",
     re.IGNORECASE,
 )
 

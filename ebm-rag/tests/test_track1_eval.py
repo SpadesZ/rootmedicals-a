@@ -70,7 +70,7 @@ class Track1EvalTests(unittest.TestCase):
             self.assertEqual(lights[item_id], "yellow", item_id)
 
     def test_removing_claim_gates_is_caught_as_a_regression(self):
-        async def no_claim_gates(dx_summary, case_context, chunks, ebm_hits, llm_calls=None):
+        async def no_claim_gates(dx_summary, case_context, chunks, ebm_hits, llm_calls=None, gate_state=None):
             return ebm_hits
 
         with patch.object(pipeline, "_apply_production_claim_gates", no_claim_gates):
