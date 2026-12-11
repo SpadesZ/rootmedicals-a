@@ -55,6 +55,10 @@ def evidence_payload():
             ]
         },
         "model": {"provider": "google", "model_id": "gemini-2.5-flash"},
+        # Round 2（M5-2 / M5-7）：ebm-rag 現在必帶的結構化判斷；Medpilot 只在全部通過時顯示答案。
+        "evidence_sufficiency": "sufficient",
+        "claim_verify": {"verdict": "pass", "claim_count": 2, "supported_claim_count": 2},
+        "short_comment_claim_support": "supported",
     }
 
 

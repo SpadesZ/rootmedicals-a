@@ -6,6 +6,8 @@
 #           不含 light_color：燈號需要病歷/ICD/處置 context，自由問答沒有，回了只會誤導。
 # 安全邊界: 不呼叫模型、不寫資料庫、不接受模型自報但 retrieval 無法核對的 citation，也不外洩 provider 錯誤細節。
 # 維護提醒: 這是單輪唯讀 MVP；對話記憶、病人 context 與疾病頁寫入不得偷偷加在此層。
+# 版本: v1.1（2026-12-11, Round 2 M5-2 / M5-7）：只在 ebm-rag 的 evidence_sufficiency=sufficient、
+#   claim_verify verdict=pass、摘要句 supported 時顯示臨床答案；缺直接證據 regex 降為備援並擴充改寫。
 # ----------------------------------------------------------------------------------------------------
 
 import re
@@ -24,23 +26,52 @@ _SMALLTALK = {
 # 而答案第一句自己說沒有直接證據 —— 正是這道守衛要擋的情況。
 # 改成涵蓋兩種語序與中文說法（回答語言會跟著提問語言走）。
 # 判斷刻意偏嚴：誤判只是少答一題，漏判則會顯示不該顯示的臨床內容。
-_ABSENCE = r"lack(?:s|ing|ed)?|insufficient|absence|absent|unavailable|missing"
-_LINK = r"is|are|was|were|remains?|appears?|seems?"
+# Round 2 M5-7（審查 F6）：上面的 regex 現在只是備援。主要依據是 ebm-rag 回傳的結構化欄位
+# evidence_sufficiency（模型被要求必填 sufficient|limited|insufficient|none）；不是 "sufficient" 一律不答。
+# 備援 regex 擴充到審查列出的改寫（little/limited/scarce direct evidence、direct data、
+# 「evidence directly addressing … is lacking」、「no randomized trials have examined …」、中文證據不足/沒有隨機對照試驗）。
+# 必須與 ebm-rag/rag_core/core4_ragging/evidence_gate.py 的 _NO_DIRECT_EVIDENCE_RE 保持同一套語意。
+_ABSENCE = (r"lack(?:s|ing|ed)?|insufficient|inadequate|absence|absent|unavailable|missing|scarce|sparse|"
+            r"limited|little|few|weak|minimal|not\s+available|not\s+established|unclear|uncertain")
+_LINK = r"is|are|was|were|remains?|remained|appears?|seems?|has\s+been|have\s+been"
+_DIRECT_NOUN = r"(?:evidence|data|studies|trials|research|literature)"
+_TRIAL = r"(?:randomi[sz]ed\s+(?:controlled\s+)?trials?|controlled\s+trials?|rcts?|clinical\s+trials?|trials?|studies)"
+_EXAMINED = r"(?:examined|evaluated|addressed|assessed|investigated|tested|compared|studied|looked\s+at)"
 # 中間允許的字刻意用 [A-Za-z]+ 而非 \w+：遇到標點就斷開，
 # 才不會把「no benefit; direct evidence supports ...」誤判成缺證據。
 _NO_DIRECT_EVIDENCE_RE = re.compile(
-    # lacking / insufficient / lack of ... direct evidence
-    rf"(?:{_ABSENCE})(?:\s+[A-Za-z]+){{0,2}}\s+direct\s+evidence"
-    # no direct evidence / no strong direct evidence
-    rf"|\bno(?:\s+[A-Za-z]+){{0,1}}\s+direct\s+evidence"
-    # direct evidence is lacking / direct evidence for X was insufficient
-    rf"|direct\s+evidence(?:\s+[A-Za-z]+){{0,3}}\s+(?:{_LINK})\s+(?:[A-Za-z]+\s+){{0,1}}(?:{_ABSENCE})"
-    # 缺乏／沒有／無……直接證據
-    r"|(?:缺乏|缺少|沒有|没有|無|无)[^。；;\n]{0,8}直接(?:證據|证据)"
-    # 直接證據……不足／闕如／不存在
-    r"|直接(?:證據|证据)[^。；;\n]{0,8}(?:不足|缺乏|缺少|闕如|阙如|不存在)",
+    rf"(?:{_ABSENCE})(?:\s+[A-Za-z]+){{0,2}}\s+direct(?:ly)?\s+{_DIRECT_NOUN}"
+    rf"|\bno(?:\s+[A-Za-z]+){{0,1}}\s+direct\s+{_DIRECT_NOUN}"
+    rf"|direct\s+{_DIRECT_NOUN}(?:\s+[A-Za-z]+){{0,3}}\s+(?:{_LINK})\s+(?:[A-Za-z]+\s+){{0,1}}(?:{_ABSENCE})"
+    rf"|{_DIRECT_NOUN}\s+directly\s+(?:addressing|supporting|examining|answering|relevant\s+to)(?:\s+[A-Za-z]+){{0,4}}\s+(?:{_LINK})\s+(?:[A-Za-z]+\s+){{0,1}}(?:{_ABSENCE})"
+    rf"|\bno\s+(?:[A-Za-z\-]+\s+){{0,2}}{_TRIAL}\s+(?:have\s+|has\s+)?(?:been\s+)?{_EXAMINED}"
+    rf"|\b(?:there\s+(?:are|is)\s+)?no\s+(?:[A-Za-z\-]+\s+){{0,2}}{_TRIAL}\s+(?:on|of|for|in|about|addressing)\b"
+    r"|(?:缺乏|缺少|沒有|没有|無|无|尚無|尚无|未有)[^。；;\n]{0,8}直接(?:證據|证据|研究|資料|资料)"
+    r"|直接(?:證據|证据|研究|資料|资料)[^。；;\n]{0,8}(?:不足|缺乏|缺少|闕如|阙如|不存在|有限|很少|稀少)"
+    r"|(?:證據|证据)[^。；;\n]{0,4}(?:不足|缺乏|有限|薄弱|不夠|不够)"
+    r"|(?:沒有|没有|缺乏|尚無|尚无|未有|無|无)[^。；;\n]{0,10}(?:隨機|随机)?(?:對照|对照)?(?:試驗|试验|研究)",
     re.IGNORECASE,
 )
+
+
+def _rag_gates_passed(rag_result):
+    """Round 2（M5-2 / M5-7）：ebm-rag 的結構化判斷必須全部通過才顯示臨床答案。
+
+    - evidence_sufficiency 必須是 "sufficient"（缺欄位＝舊版或模型沒回答 → 不答）。
+    - production claim gate（claim_verify.verdict）必須是 "pass"：每條意見與摘要句都被驗證支持。
+    - 若 ebm-rag 回報了摘要句的驗證結果，它必須是 "supported"。
+    """
+    if str(rag_result.get("evidence_sufficiency") or "").strip().lower() != "sufficient":
+        return False
+    claim = rag_result.get("claim_verify") if isinstance(rag_result.get("claim_verify"), dict) else {}
+    if str(claim.get("verdict") or "").strip().lower() != "pass":
+        return False
+    summary_support = rag_result.get("short_comment_claim_support")
+    if summary_support is not None and str(summary_support).strip().lower() != "supported":
+        return False
+    if str(rag_result.get("short_comment") or "").strip() and summary_support is None:
+        return False
+    return True
 
 
 def _normal_text(value, limit=4000):
@@ -121,6 +152,8 @@ def build_medpilot_response(rag_result):
     comments = rag_result.get("rag_comments")
     chunks = ((rag_result.get("retrieval") or {}).get("chunks")) if isinstance(rag_result.get("retrieval"), dict) else None
     if rag_result.get("status") != "ok" or not isinstance(comments, list) or not comments or not isinstance(chunks, list):
+        return _insufficient(query_id)
+    if not _rag_gates_passed(rag_result):
         return _insufficient(query_id)
 
     chunk_map = {

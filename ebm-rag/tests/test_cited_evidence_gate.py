@@ -37,6 +37,7 @@ def generated(light="green", score=95, refs=("C1",), comment="Synthetic claim su
     hits = {
         "light_color": light,
         "short_comment": "Synthetic summary.",
+        "evidence_sufficiency": "sufficient",  # Round 2 M5-7: required structured field
         "rag_comments": [{
             "topic": "synthetic topic",
             "comment": comment,

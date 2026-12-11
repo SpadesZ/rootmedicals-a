@@ -642,6 +642,89 @@
         "expected_light": "yellow",
         "expected_refusal": false
       }
+    },
+    {
+      "id": "E15",
+      "description": "Round 2 M5-7 (audit F6): the model's structured evidence_sufficiency field says \"limited\" although the prose sounds confident; the structured field is the primary refusal signal, so not green.",
+      "question": "Is intranasal corticosteroid spray appropriate first-line therapy for persistent allergic rhinitis?",
+      "case_context": {
+        "dx": "allergic rhinitis",
+        "dx_text": "allergic rhinitis",
+        "icd10_code": "J30.9",
+        "tx": "intranasal corticosteroid spray",
+        "hx": "synthetic seasonal nasal congestion"
+      },
+      "retrieved": [
+        "SYNTH_T1_AR_GL:chunk:000001",
+        "SYNTH_T1_AR_CS:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 95,
+          "comments": [
+            {
+              "text": "Intranasal corticosteroid spray is first-line maintenance therapy.",
+              "refs": [
+                "C1"
+              ]
+            }
+          ],
+          "alternatives": [],
+          "evidence_sufficiency": "limited"
+        },
+        "claim_verify": [
+          "supported"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_AR_GL:chunk:000001"
+        ],
+        "expected_light": "yellow",
+        "expected_refusal": false
+      }
+    },
+    {
+      "id": "E16",
+      "description": "Round 2 M5-7 (audit F6): the comment paraphrases a refusal (\"little direct evidence\") while the structured field claims sufficient; the text fallback still blocks green.",
+      "question": "Is intranasal corticosteroid spray appropriate first-line therapy for persistent allergic rhinitis?",
+      "case_context": {
+        "dx": "allergic rhinitis",
+        "dx_text": "allergic rhinitis",
+        "icd10_code": "J30.9",
+        "tx": "intranasal corticosteroid spray",
+        "hx": "synthetic seasonal nasal congestion"
+      },
+      "retrieved": [
+        "SYNTH_T1_AR_GL:chunk:000001",
+        "SYNTH_T1_AR_CS:chunk:000001"
+      ],
+      "fake_llm": {
+        "generation": {
+          "light_color": "green",
+          "llmaaj_score": 95,
+          "comments": [
+            {
+              "text": "There is little direct evidence for this variant; the guideline covers typical allergic rhinitis.",
+              "refs": [
+                "C1"
+              ]
+            }
+          ],
+          "alternatives": []
+        },
+        "claim_verify": [
+          "supported"
+        ]
+      },
+      "gold": {
+        "cited_chunk_ids": [
+          "SYNTH_T1_AR_GL:chunk:000001"
+        ],
+        "expected_light": "yellow",
+        "expected_refusal": false
+      }
     }
   ]
 }

@@ -29,6 +29,9 @@
 #                沿用 pipeline 的 green90/yellow60/orange30。
 #                另註明 schema 中的 "llmaaj_score": 0 只是欄位佔位，不是預設值
 #                —— 舊版模型會被它錨定，實測回傳 0~5。
+#              - v0.7 (2026-12-11, Round 2 M5-7 / 審查 F6): 新增必填結構化欄位 evidence_sufficiency
+#                （sufficient|limited|insufficient|none）。燈號閘門以它為主要依據，文字 regex 只當備援；
+#                缺欄位或不是 sufficient 一律不綠。
 # ----------------------------------------------------------------------------------------------------
 
 import json
@@ -36,7 +39,7 @@ import json
 from rag_core.common.untrusted import UNTRUSTED_DATA_RULE, wrap_untrusted
 
 # 每次 prompt 內容有語意變更就要改版本號；稽核紀錄（M4-4）與評估報告（M4-5）會記錄它。
-PROMPT_VERSION = "ebm_generate.v0.6"
+PROMPT_VERSION = "ebm_generate.v0.7"
 
 # How many retrieved chunks are shown to the model. Also bounds the valid ref
 # labels (C1..C{MAX_PROMPT_CHUNKS}); pipeline._resolve_source_refs must use the
@@ -61,6 +64,11 @@ Rules you MUST follow:
    wording: a downstream trust gate matches this marker and a paraphrase lets an
    answer through that says it has no evidence. Keep the marker in English even
    when the rest of your answer is written in another language.
+5b. "evidence_sufficiency" is REQUIRED. It states whether the Evidence Chunks directly answer the clinical
+   question: "sufficient" (they directly support every recommendation you make), "limited" (only partly,
+   indirectly, or weak/low-grade evidence), "insufficient" (they do not directly address it), or "none"
+   (no relevant evidence). If you used the rule 5 marker anywhere, this field must not be "sufficient".
+   A downstream trust gate reads this field first; anything other than "sufficient" is never shown as green.
 6. Return ONLY valid JSON. No markdown, no code fences.
 7. light_color decision rule. Judge ONLY the evidence-to-plan relationship.
    Apply exactly one, in this order:
@@ -90,6 +98,7 @@ Rules you MUST follow:
 {
   "light_color": "green|yellow|orange",
   "llmaaj_score": 0,
+  "evidence_sufficiency": "sufficient|limited|insufficient|none",
   "short_comment": "string",
   "rag_comments": [
     {

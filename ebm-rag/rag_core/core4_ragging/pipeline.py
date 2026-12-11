@@ -11,7 +11,7 @@
 
 # File Path: ebm-rag/rag_core/core4_ragging/pipeline.py
 # Timestamp: 2026-06-17 14:45 +08:00
-# Version: v1.6
+# Version: v1.7
 # Description: Core4 RAG Pipeline 入口。
 #              retrieve → local calculators → ebm_generate → always-on traffic_light hard rules → retrieval_log。
 #              檢索失敗、schema/source validation 失敗時回傳 not_evaluable，避免醫療查詢誤用。
@@ -25,6 +25,8 @@
 #              - M4-3: claim_verify 進入 production 路徑；逐條主張都 supported 才可能綠燈，
 #                驗證器錯誤/未設定一律 fail closed（不綠）。模型自稱缺直接證據的回答不綠；
 #                沒附來源的 alternatives 不輸出。
+#              v1.7 (2026-12-11, Round 2 M5-7 / 審查 F6): 缺直接證據的判斷以 evidence_sufficiency 結構化欄位為主
+#                （缺欄位或不是 sufficient → 不綠），文字 regex 只當備援。
 #              v1.6 (2026-12-11, Round 2 M5-2 / M5-3 / 審查 F2、F7、F8): short_comment 也是要驗證的主張；
 #                驗證結果依 claim_index 對回；多於 12 條意見不綠；驗證器與生成器同一模型不綠
 #                （ROOTMEDICALS_ALLOW_SELF_VERIFICATION=1 可放行）。
@@ -51,9 +53,12 @@ from rag_core.core4_ragging.evidence_gate import (
     CLAIM_FAIL,
     CLAIM_PASS,
     EVIDENCE_HIGH,
+    EVIDENCE_SUFFICIENCY_MISSING,
+    EVIDENCE_SUFFICIENT,
     MAX_COMMENT_CLAIMS,
     claim_specs,
     cited_chunk_ids,
+    evidence_sufficiency_status,
     reports_no_direct_evidence,
     summarize_claim_verification,
 )
@@ -659,10 +664,28 @@ async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chu
     # 這三道只會降級：沒附來源的建議不輸出、模型自稱缺直接證據不綠、主張驗證不通過或出錯不綠。
     ebm_hits = _withhold_unsourced_alternatives(ebm_hits)
 
+    # M5-7（審查 F6）：主要依據是模型的結構化欄位 evidence_sufficiency；文字 regex 只當備援。
+    sufficiency = evidence_sufficiency_status(ebm_hits)
+    ebm_hits["evidence_sufficiency"] = sufficiency
+    if sufficiency == EVIDENCE_SUFFICIENCY_MISSING:
+        ebm_hits = _downgrade_green(ebm_hits, {
+            "code": "evidence_sufficiency_missing",
+            "type": "insufficient_evidence",
+            "message": "The answer did not state whether its evidence is sufficient; green is not allowed",
+        })
+    elif sufficiency != EVIDENCE_SUFFICIENT:
+        ebm_hits = _downgrade_green(ebm_hits, {
+            "code": "model_reports_lacking_direct_evidence",
+            "type": "insufficient_evidence",
+            "detected_by": "structured_field",
+            "evidence_sufficiency": sufficiency,
+            "message": "The generated answer reports that its direct evidence is not sufficient; green is not allowed",
+        })
     if reports_no_direct_evidence(ebm_hits):
         ebm_hits = _downgrade_green(ebm_hits, {
             "code": "model_reports_lacking_direct_evidence",
             "type": "insufficient_evidence",
+            "detected_by": "text_fallback",
             "message": "The generated answer itself states that direct evidence is lacking; green is not allowed",
         })
 

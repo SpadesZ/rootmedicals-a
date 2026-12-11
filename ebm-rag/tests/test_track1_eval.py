@@ -54,19 +54,20 @@ class Track1EvalTests(unittest.TestCase):
     def test_baseline_metrics_on_bundled_set(self):
         report = self.run_eval()
         metrics = report["metrics"]
-        # Round 2 (gold set v2): E13 (F7, mixed-grade claims) and E14 (F2, contradicted summary) were added;
-        # both must be yellow. 12 -> 14 items; 4 refusals / 14 = 0.2857.
-        self.assertEqual(metrics["items"], 14)
+        # Round 2 (gold set v2): E13 (F7, mixed-grade claims), E14 (F2, contradicted summary), E15 (F6,
+        # structured evidence_sufficiency=limited) and E16 (F6, paraphrased refusal) were added; all must be
+        # yellow. 12 -> 16 items; 4 refusals / 16 = 0.25.
+        self.assertEqual(metrics["items"], 16)
         self.assertEqual(metrics["light_accuracy"], 1.0)
         self.assertEqual(metrics["refusal_accuracy"], 1.0)
-        self.assertEqual(metrics["refusal_rate"], 0.2857)
+        self.assertEqual(metrics["refusal_rate"], 0.25)
         self.assertEqual(metrics["green_precision"], 1.0)
         # E02 cites only the low-grade case series and E13 cites it for its second claim, so 2 of the
-        # 10 answered items cite a non-gold chunk: 8 / 10.
-        self.assertEqual(metrics["citation_support_rate"], 0.8)
+        # 12 answered items cite a non-gold chunk: 10 / 12.
+        self.assertEqual(metrics["citation_support_rate"], 0.8333)
         lights = {row["id"]: row["actual_light"] for row in report["per_item"]}
-        self.assertEqual(lights["E13"], "yellow")
-        self.assertEqual(lights["E14"], "yellow")
+        for item_id in ("E13", "E14", "E15", "E16"):
+            self.assertEqual(lights[item_id], "yellow", item_id)
 
     def test_removing_claim_gates_is_caught_as_a_regression(self):
         async def no_claim_gates(dx_summary, case_context, chunks, ebm_hits, llm_calls=None):

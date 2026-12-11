@@ -15,6 +15,7 @@
 #   - M5-2 / F2：short_comment（摘要句）也是一條主張（kind=summary），引用範圍是所有被引用的 chunk。
 #   - M5-3 / F8：驗證結果依 claim_index 對回（不再依位置）；supported 必須附 supporting_chunk_ids，
 #     而且全部落在該主張自己引用的 chunk 裡，否則改判 unsupported。
+#   - M5-7 / F6：拒答以結構化欄位 evidence_sufficiency 為主；regex 只當備援，並涵蓋常見改寫。
 # ----------------------------------------------------------------------------------------------------
 
 import re
@@ -165,17 +166,41 @@ def claim_specs(ebm_hits: dict) -> list[dict]:
 
 
 # 與 llmebm/app/medpilot.py 的守衛同一套語意（各服務獨立部署，不跨服務 import）。
+# M5-7（審查 F6）：這個 regex 現在只是「備援」；主要依據是模型結構化輸出的 evidence_sufficiency
+# （evidence_sufficiency_status）。備援仍然擴充到審查列出的常見改寫：little / limited / scarce /
+# sparse direct evidence、直接 data/studies/trials、「evidence directly addressing … is lacking」、
+# 「no randomized trials have examined …」、中文「證據不足以…」「沒有相關的隨機對照試驗」。
 # 判斷刻意偏嚴：誤判只是少一個綠燈，漏判則會把模型自己說沒證據的回答顯示成綠燈。
-_ABSENCE = r"lack(?:s|ing|ed)?|insufficient|absence|absent|unavailable|missing"
-_LINK = r"is|are|was|were|remains?|appears?|seems?"
+_ABSENCE = (r"lack(?:s|ing|ed)?|insufficient|inadequate|absence|absent|unavailable|missing|scarce|sparse|"
+            r"limited|little|few|weak|minimal|not\s+available|not\s+established|unclear|uncertain")
+_LINK = r"is|are|was|were|remains?|remained|appears?|seems?|has\s+been|have\s+been"
+_DIRECT_NOUN = r"(?:evidence|data|studies|trials|research|literature)"
+_TRIAL = r"(?:randomi[sz]ed\s+(?:controlled\s+)?trials?|controlled\s+trials?|rcts?|clinical\s+trials?|trials?|studies)"
+_EXAMINED = r"(?:examined|evaluated|addressed|assessed|investigated|tested|compared|studied|looked\s+at)"
 _NO_DIRECT_EVIDENCE_RE = re.compile(
-    rf"(?:{_ABSENCE})(?:\s+[A-Za-z]+){{0,2}}\s+direct\s+evidence"
-    rf"|\bno(?:\s+[A-Za-z]+){{0,1}}\s+direct\s+evidence"
-    rf"|direct\s+evidence(?:\s+[A-Za-z]+){{0,3}}\s+(?:{_LINK})\s+(?:[A-Za-z]+\s+){{0,1}}(?:{_ABSENCE})"
-    r"|(?:缺乏|缺少|沒有|没有|無|无)[^。；;\n]{0,8}直接(?:證據|证据)"
-    r"|直接(?:證據|证据)[^。；;\n]{0,8}(?:不足|缺乏|缺少|闕如|阙如|不存在)",
+    rf"(?:{_ABSENCE})(?:\s+[A-Za-z]+){{0,2}}\s+direct(?:ly)?\s+{_DIRECT_NOUN}"
+    rf"|\bno(?:\s+[A-Za-z]+){{0,1}}\s+direct\s+{_DIRECT_NOUN}"
+    rf"|direct\s+{_DIRECT_NOUN}(?:\s+[A-Za-z]+){{0,3}}\s+(?:{_LINK})\s+(?:[A-Za-z]+\s+){{0,1}}(?:{_ABSENCE})"
+    rf"|{_DIRECT_NOUN}\s+directly\s+(?:addressing|supporting|examining|answering|relevant\s+to)(?:\s+[A-Za-z]+){{0,4}}\s+(?:{_LINK})\s+(?:[A-Za-z]+\s+){{0,1}}(?:{_ABSENCE})"
+    rf"|\bno\s+(?:[A-Za-z\-]+\s+){{0,2}}{_TRIAL}\s+(?:have\s+|has\s+)?(?:been\s+)?{_EXAMINED}"
+    rf"|\b(?:there\s+(?:are|is)\s+)?no\s+(?:[A-Za-z\-]+\s+){{0,2}}{_TRIAL}\s+(?:on|of|for|in|about|addressing)\b"
+    r"|(?:缺乏|缺少|沒有|没有|無|无|尚無|尚无|未有)[^。；;\n]{0,8}直接(?:證據|证据|研究|資料|资料)"
+    r"|直接(?:證據|证据|研究|資料|资料)[^。；;\n]{0,8}(?:不足|缺乏|缺少|闕如|阙如|不存在|有限|很少|稀少)"
+    r"|(?:證據|证据)[^。；;\n]{0,4}(?:不足|缺乏|有限|薄弱|不夠|不够)"
+    r"|(?:沒有|没有|缺乏|尚無|尚无|未有|無|无)[^。；;\n]{0,10}(?:隨機|随机)?(?:對照|对照)?(?:試驗|试验|研究)",
     re.IGNORECASE,
 )
+
+EVIDENCE_SUFFICIENT = "sufficient"
+EVIDENCE_SUFFICIENCY_VALUES = frozenset({"sufficient", "limited", "insufficient", "none"})
+EVIDENCE_SUFFICIENCY_MISSING = "missing"
+
+
+def evidence_sufficiency_status(ebm_hits: dict) -> str:
+    """The model's structured self-assessment (primary refusal signal, M5-7). Unknown or absent -> "missing"."""
+    value = ebm_hits.get("evidence_sufficiency") if isinstance(ebm_hits, dict) else None
+    text = str(value or "").strip().lower()
+    return text if text in EVIDENCE_SUFFICIENCY_VALUES else EVIDENCE_SUFFICIENCY_MISSING
 
 
 def reports_no_direct_evidence(ebm_hits: dict) -> bool:

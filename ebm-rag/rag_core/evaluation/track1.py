@@ -69,6 +69,7 @@ class FakeEvalAdapter:
             return json.dumps({
                 "light_color": generation["light_color"],
                 "llmaaj_score": generation["llmaaj_score"],
+                "evidence_sufficiency": generation.get("evidence_sufficiency", "sufficient"),
                 "short_comment": generation.get("short_comment", "Scripted synthetic answer."),
                 "rag_comments": [{
                     "topic": "synthetic",

@@ -48,6 +48,7 @@ def generated(refs=("C1",)):
         "light_color": "green",
         "llmaaj_score": 95,
         "short_comment": "SYNTHPHI-SHORT-r3 summary.",
+        "evidence_sufficiency": "sufficient",  # Round 2 M5-7: required structured field
         "rag_comments": [{"topic": "t", "comment": COMMENT_MARKER, "evidence_level": "Level_1", "grade": "Grade_A",
                           "sources": [{"chunk_id": ref} for ref in refs]}],
         "alternatives": [],
@@ -104,7 +105,7 @@ class QueryAuditRecordTests(unittest.TestCase):
         self.assertEqual(rec["schema"], query_audit.AUDIT_SCHEMA)
         self.assertEqual(rec["request_id"], result["query_id"])
         self.assertEqual(rec["model"], MODEL)
-        self.assertEqual(rec["prompt_version"], "ebm_generate.v0.6")
+        self.assertEqual(rec["prompt_version"], "ebm_generate.v0.7")  # Round 2 prompt bump (M5-7)
         self.assertEqual([c["task"] for c in rec["llm_calls"]], ["ebm_generate", "claim_verify"])
         self.assertEqual(rec["llm_calls"][1]["prompt_version"], "claim_verify.v0.3")  # Round 2 prompt bump (M5-2/M5-3)
         self.assertEqual(rec["token_usage"], {"input_tokens": 2000, "output_tokens": 350, "complete": True})
