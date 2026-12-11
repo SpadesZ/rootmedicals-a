@@ -74,6 +74,12 @@ class VmClientConfigTests(unittest.TestCase):
         endpoint = json.loads(VM_CONFIG.read_text(encoding="utf-8"))["network"]["endpoint_url"]
         self.assertIsNone(re.match(r"^https?://(127\.|localhost|\[::1\])", endpoint))
 
+    def test_vm_config_endpoint_is_https_and_not_the_dead_vm(self):
+        # Round 2（審查 §8：REPORT §4.2 說 M4-1 已修，但 VM 設定仍指向已無機器的明文 http IP）。
+        endpoint = json.loads(VM_CONFIG.read_text(encoding="utf-8"))["network"]["endpoint_url"]
+        self.assertTrue(endpoint.startswith("https://"), endpoint)
+        self.assertNotIn("34.81.209.251", endpoint)
+
 
 if __name__ == "__main__":
     unittest.main()
