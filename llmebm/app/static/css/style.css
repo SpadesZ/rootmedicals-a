@@ -11,7 +11,8 @@
 
 /*
 # 路徑: rootmedicals-a/llmebm/app/static/css/style.css
-# 版本: v1.2
+# 版本: v1.3（2026-12-11 Round 3 Fix-3：字級至少 14px、科別/樹狀按鈕樣式、Medpilot 結論與來源樣式）
+# 前版: v1.2
 # 更版時間: 2026-05-07 16:15
 # 說明: 
 #   1. 絕對遵守第二定律：100% 保留 v1.0 全部的樣式碼、變數宣告與防呆排版，不刪除任何一字元。
@@ -24,9 +25,10 @@
     --theme-dark-green: #006e82; --theme-light-teal: #008fa0; --btn-orange: #f39c12;
     --bg-light-gray: #f9f9f9; --border-color: #ddd; --evidence-blue: #0056b3; --highlight-yellow: #ffff00;
     --text-scale: 1.15;
-    --font-lg: calc(14px * var(--text-scale)); --font-base: calc(12px * var(--text-scale));     
-    --font-md: calc(10.5px * var(--text-scale)); --font-sm: calc(10px * var(--text-scale));       
-    --font-sm-alt: calc(9.75px * var(--text-scale)); --font-xs: calc(9px * var(--text-scale));        
+    /* Round 3 Fix-3：正文至少 14px（預設 scale 1.15 時 base ≈ 15.5px、最小的 xs ≈ 14px）。舊值 9–12px。 */
+    --font-lg: calc(15px * var(--text-scale)); --font-base: calc(13.5px * var(--text-scale));
+    --font-md: calc(12.6px * var(--text-scale)); --font-sm: calc(12.2px * var(--text-scale));
+    --font-sm-alt: calc(12.2px * var(--text-scale)); --font-xs: calc(12.2px * var(--text-scale));
 }
 
 body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #333; background-color: #fff; font-size: var(--font-base); }
@@ -69,7 +71,7 @@ body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #333; backgr
 .is-minimized .panel-inner-content { display: none !important; }
 .is-minimized .panel-header-ctrl h3 { display: none !important; }
 
-.nav-title { font-size: 10.5px; color: #666; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; }
+.nav-title { font-size: var(--font-sm); color: #666; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; }
 .nav-category-title { font-size: var(--font-xs); color: var(--theme-dark-green); margin-top: 15px; margin-bottom: 8px; border-left: 3px solid var(--btn-orange); padding-left: 6px; font-weight: bold; }
 .chapter-list { list-style: none !important; padding-left: 0 !important; margin: 0; }
 .chapter-list li { padding: 6px 0; font-size: var(--font-md); cursor: pointer; color: #333; display: flex; align-items: center; }
@@ -320,4 +322,36 @@ mark.highlight.active { background-color: #ff9900; color: white; }
         flex: 0 0 auto;
         white-space: nowrap;
     }
+}
+
+
+/* ==================================================
+   Round 3 Fix-3：可鍵盤操作的科別與樹狀節點、Medpilot 結論與引用、共用燈號
+   ================================================== */
+.specialty-link { appearance: none; background: transparent; border: 0; padding: 4px 0; font: inherit; font-size: calc(14px * var(--text-scale)); text-align: left; }
+.tree-root { list-style: none; margin: 0; padding: 0; }
+.tree-root > li, .tree-item-list > li { list-style: none; }
+.tree-indent { margin-left: 18px; }
+button.tree-group-title { appearance: none; background: transparent; border: 0; padding: 4px 0; cursor: pointer; text-align: left; width: 100%; font-family: inherit; }
+.tree-node-title { display: inline-block; padding: 6px 0; color: var(--evidence-blue); font-size: calc(14px * var(--text-scale)); }
+.bread-sep { margin: 0 6px; color: #4b5563; }
+.bread-current { color: var(--theme-dark-green); }
+.bread-link { font-size: inherit; }
+.top-bar { font-size: var(--font-base); }
+.font-btn { min-width: 32px; min-height: 28px; }
+.btn-fab:focus-visible, .specialty-link:focus-visible, button.tree-group-title:focus-visible, .tree-node-title:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+.medpilot-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.medpilot-conclusion { margin: 6px 0; font-size: var(--font-lg); font-weight: 600; line-height: 1.5; white-space: normal; }
+.chat-msg.rm-panel { border-left-width: 6px; }
+.medpilot-source { text-align: left; font-weight: 600; min-height: 28px; }
+.chat-pending.rm-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chat-pending .chat-retry { display: inline-block; margin-top: 0; }
+.chat-retry { min-height: 32px; font-size: var(--font-md); }
+.chat-meta { color: #4b5563; }
+#llm-chat-input-float[aria-invalid="true"] { outline: 2px solid #b91c1c; }
+@media (max-width: 650px) {
+    .specialties-grid { grid-template-columns: 1fr; }
+    .specialty-tree-container { column-count: 1; }
+    .floating-widget { left: 8px !important; right: 8px !important; top: auto !important; bottom: 76px !important; width: auto !important; max-width: none; height: min(560px, calc(100vh - 100px)); }
+    .btn-fab { right: 12px; bottom: 12px; }
 }

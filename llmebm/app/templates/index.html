@@ -6,6 +6,8 @@
   輸出契約: 導向動態 Topic Page；Medpilot 只顯示 /api/v1/medpilot/query 的可追溯 answer/citation contract。
   安全邊界: 動態文字以 textContent 渲染；不得加入假 DOI、traffic light、寫死臨床判斷或把問答寫回 Topic。
   維護提醒: Medpilot 目前是單輪 Beta；病人 context 或 conversation memory 必須另立受審 contract。
+  版本: Round 3 Fix-3（2026-12-11）：inline script 移到 static/js/home_page.js（CSP）；拿掉停用的導覽項目與沒有作用的 Follow；
+        科別與樹狀節點改用 button / a；Medpilot 文字改中文並說明證據不足時的行為；載入共用 rm_ui。
   ----------------------------------------------------------------------------------------------------
 -->
 
@@ -15,7 +17,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RootMedicals-EBMDx Workspace</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=20260718-medpilot-1">
+    <link rel="stylesheet" href="/static/css/rm_ui.css?v=0.1">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261211-r3">
     <link rel="stylesheet" href="/static/css/allfont.css">
     
     <style>
@@ -73,13 +76,9 @@
     {% include '_header.html' %}
     {% include 'search.html' %}
 
-    <nav class="global-nav-bar">
+    <nav class="global-nav-bar" aria-label="主要導覽">
         <ul>
-            <li><a href="/" class="active">Specialties</a></li>
-            <li><span class="global-nav-disabled" aria-disabled="true">Latest Publications</span></li>
-            <li><span class="global-nav-disabled" aria-disabled="true">Drug Library</span></li>
-            <li><span class="global-nav-disabled" aria-disabled="true">Chemo Regimens</span></li>
-            <li><span class="global-nav-disabled" aria-disabled="true">RootMed-Evaluators</span></li>
+            <li><a href="/" class="active" aria-current="page">Specialties</a></li>
         </ul>
     </nav>
 
@@ -124,13 +123,14 @@
 
                 <div id="specialties-dashboard" class="specialties-dashboard">
                     <h2 style="font-size: 24px; color: #333; margin-top: 5px; margin-bottom: 15px;">Specialties</h2>
+                    <p class="rm-muted" style="margin-top: -8px;">選一個科別，再展開主題。</p>
                     
                     <div class="specialties-grid" id="specialties-grid-container">
-                        <div style="text-align:center; padding: 40px; color: #999;">Loading specialties database...</div>
+                        <div class="rm-status" role="status"><span class="rm-spinner" aria-hidden="true"></span><span>正在載入科別…</span></div>
                     </div>
                 </div>
 
-                <div id="specialty-detail-view" style="display: none;">
+                <div id="specialty-detail-view" hidden>
                     
                     <div class="content-header" style="border-bottom:2px solid #ddd; padding-bottom:5px; margin-bottom:10px; margin-top: 5px;">
                         <div style="width: 100%;">
@@ -139,8 +139,7 @@
                                 <span id="bread-trail"></span>
                             </div>
                             <div style="display: flex; justify-content: space-between; align-items: flex-end;">
-                                <h2 id="detail-topic-title" style="margin: 0; font-size: 28px; color: #333;">Loading...</h2>
-                                <div class="specialty-follow" style="font-size: var(--font-md);">Follow</div>
+                                <h2 id="detail-topic-title" tabindex="-1" style="margin: 0; font-size: 28px; color: #333;">Loading...</h2>
                             </div>
                         </div>
                     </div>
@@ -156,231 +155,31 @@
         <aside class="chat-panel split-panel" id="panel-right" style="display: none; width: 0;"></aside>
     </div>
 
-    <footer style="text-align: center; padding: 15px; font-size: var(--font-xs); color: #777; border-top: 1px solid #ddd; margin-top: 30px;">
+    <footer style="text-align: center; padding: 15px; font-size: var(--font-xs); color: #4b5563; border-top: 1px solid #ddd; margin-top: 30px;">
         <p>Copyright © 2026 RootMedicals-EBMDx. All Rights Reserved.</p>
     </footer>
 
-    <button id="medpilot-fab" class="btn-fab" title="Open Medpilot" aria-haspopup="dialog">💬 Medpilot</button>
-    <div id="llm_qa_window" class="floating-widget" role="dialog" aria-label="Medpilot evidence question and answer">
+    <button id="medpilot-fab" class="btn-fab" type="button" aria-haspopup="dialog" aria-controls="llm_qa_window"><span aria-hidden="true">💬</span> Medpilot 證據問答</button>
+    <div id="llm_qa_window" class="floating-widget" role="dialog" aria-labelledby="medpilot-title">
         <div class="chat-header drag-handle" id="chat-widget-header">
-            <h3 style="margin: 0; font-size: 12px; white-space: nowrap;">Medpilot · EBM Beta</h3>
-            <button id="btn-close-widget" aria-label="Close Medpilot" style="cursor:pointer; background:none; border:none; color:white; font-weight:bold; font-size: 14px;">×</button>
+            <h3 id="medpilot-title" style="margin: 0; font-size: var(--font-base); white-space: nowrap;">Medpilot 證據問答（Beta）</h3>
+            <button id="btn-close-widget" type="button" aria-label="關閉 Medpilot" style="cursor:pointer; background:none; border:none; color:white; font-weight:bold; font-size: 22px; min-width: 32px; min-height: 32px;">×</button>
         </div>
         <div class="chat-history" id="chat-history-float" aria-live="polite">
-            <div class="chat-msg system-msg" style="padding: 9px; font-size: var(--font-md);"><strong>Medpilot:</strong> Ask one clinical EBM question. I answer only when the local index provides traceable evidence and citations.</div>
+            <div class="chat-msg system-msg" style="padding: 9px; font-size: var(--font-md);"><strong>Medpilot：</strong>問一個臨床證據問題。只有本地文獻庫有可追溯的證據時才回答，每句都附可點開的來源；證據不夠時會直接說「證據不足」。</div>
         </div>
         <div class="chat-input-area" style="padding: 11px; background-color: #eee; border-top: 1px solid #ddd;">
-            <label for="llm-chat-input-float" class="visually-hidden">Clinical EBM question</label>
-            <textarea id="llm-chat-input-float" rows="2" maxlength="2000" placeholder="Ask a clinical EBM question…" style="width: 100%; box-sizing: border-box; font-size: var(--font-md); padding: 8px; resize: none;"></textarea>
-            <button id="btn-send-chat-float" style="width: 100%; margin-top: 8px; padding: 6px 11px; font-size: var(--font-md); background-color: #006e82; color: white; border: none; border-radius: 4px; cursor: pointer;">Send Query</button>
+            <label for="llm-chat-input-float" class="visually-hidden">臨床證據問題</label>
+            <textarea id="llm-chat-input-float" rows="2" maxlength="2000" placeholder="例如：allergic rhinitis maintenance therapy（Enter 送出，Shift+Enter 換行）" style="width: 100%; box-sizing: border-box; font-size: var(--font-md); padding: 8px; resize: none;"></textarea>
+            <button id="btn-send-chat-float" type="button" style="width: 100%; margin-top: 8px; padding: 6px 11px; font-size: var(--font-md); background-color: #006e82; color: white; border: none; border-radius: 4px; cursor: pointer;">送出問題</button>
         </div>
     </div>
 
-    <script src="/static/js/auth_fetch.js?v=20261211-m5-6"></script>
-    <script src="/static/js/panels_split.js?v=20260718-medpilot-1"></script>
+    <script src="/static/js/auth_fetch.js?v=0.4"></script>
+    <script src="/static/js/rm_ui.js?v=0.1"></script>
+    <script src="/static/js/panels_split.js?v=20261211-r3"></script>
     <script src="/static/js/app.js?v=20260717-about-1"></script>
+    <script src="/static/js/home_page.js?v=0.1"></script>
 
-    <script>
-        document.addEventListener('DOMContentLoaded', async () => {
-            const dashboardView = document.getElementById('specialties-dashboard');
-            const detailView = document.getElementById('specialty-detail-view');
-            const gridContainer = document.getElementById('specialties-grid-container');
-            const treeContainer = document.getElementById('specialty-tree-container');
-            const detailTitle = document.getElementById('detail-topic-title');
-            const breadTrail = document.getElementById('bread-trail'); 
-
-            // 麵包屑超連結點擊事件監聽器
-            document.getElementById('dynamic-breadcrumb').addEventListener('click', (e) => {
-                if (e.target.classList.contains('bread-link')) {
-                    e.preventDefault();
-                    const level = e.target.getAttribute('data-level');
-                    const nodeId = e.target.getAttribute('data-id');
-                    
-                    if (level === "0") {
-                        dashboardView.style.display = 'block';
-                        detailView.style.display = 'none';
-                        
-                        // [v1.10 互動優化] 點擊回總表時，清空麵包屑尾巴
-                        breadTrail.innerHTML = '';
-                    } else if (nodeId === "root") {
-                        detailView.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    } else {
-                        const targetNode = document.getElementById(`tree-node-${nodeId}`);
-                        if (targetNode) {
-                            targetNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                            const titleDiv = targetNode.querySelector('.tree-group-title') || targetNode.querySelector('.tree-node-title');
-                            if(titleDiv) {
-                                titleDiv.style.backgroundColor = '#e8f4f8';
-                                setTimeout(() => { titleDiv.style.backgroundColor = 'transparent'; }, 1500);
-                            }
-                        }
-                    }
-                }
-            });
-
-            try {
-                const res = await fetch('/api/v1/specialties');
-                const json = await res.json();
-                if (json.status === 'success') {
-                    gridContainer.innerHTML = ''; 
-                    json.data.forEach(sp => {
-                        const div = document.createElement('div');
-                        div.className = 'specialty-item';
-                        div.innerHTML = `<a class="specialty-link" data-name="${sp.name}">${sp.name}</a><span class="specialty-follow">Follow</span>`;
-                        gridContainer.appendChild(div);
-                    });
-
-                    document.querySelectorAll('.specialty-link').forEach(link => {
-                        link.addEventListener('click', async (e) => {
-                            const spName = e.target.getAttribute('data-name');
-                            await loadSpecialtyTree(spName);
-                        });
-                    });
-                }
-            } catch (err) {
-                console.error("Failed to load specialties:", err);
-            }
-
-            // 徹底廢除手刻的醜陋 ▶/▼ 與內聯樣式！
-            // 校正回歸：全面採用原生的 `.tree-group`, `.tree-group-title`, `.tree-item-list`, `.hidden`
-            function renderTreeLevel(nodes, container, currentPath = []) {
-                nodes.forEach(node => {
-                    const nodeDiv = document.createElement('div');
-                    const isGroup = node.children && node.children.length > 0;
-                    
-                    // 根據是否有子節點，決定要掛載的 CSS Class
-                    nodeDiv.className = isGroup ? 'tree-group' : 'tree-item-wrapper';
-                    nodeDiv.id = `tree-node-${node.id}`; 
-                    
-                    // 讓 3、4、5 層自動縮進，產生階層感
-                    if (node.layer > 2) {
-                        nodeDiv.style.marginLeft = "18px";
-                    }
-
-                    const title = document.createElement('div');
-                    // 原生奧義：掛上 tree-group-title 與 collapsed，原生 CSS 就會自動加上漂亮的箭頭與底線！
-                    title.className = isGroup ? 'tree-group-title collapsed' : 'tree-node-title';
-                    title.style.cursor = 'pointer'; 
-                    title.style.transition = "background-color 0.3s";
-                    
-                    // [v1.13 新增] 渲染極小化的階層式 UID
-                    const uidBadge = node.uid ? `<span style="font-size: 10px; color: #aaa; margin-left: 8px; font-family: monospace; border: 1px solid #eee; padding: 1px 4px; border-radius: 3px; background: #fff;">${node.uid}</span>` : '';
-
-                    if (isGroup) {
-                        title.innerHTML = `<span>${node.name}</span> ${uidBadge}`;
-                    } else {
-                        // 不再使用 a href，純文字顯示，並交由下方的 Event Listener 處理跳轉
-                        title.innerHTML = `• <span style="color:#0056b3; font-weight: 500;">${node.name}</span> ${uidBadge}`;
-                    }
-                    
-                    const myPath = [...currentPath, {id: node.id, name: node.name}];
-                    
-                    const childrenUl = document.createElement('ul');
-                    if (isGroup) {
-                        // 原生奧義：掛上 tree-item-list，自動繼承完美的清單排版與子層距！
-                        childrenUl.className = 'tree-item-list hidden'; 
-                        // 遞迴呼叫
-                        renderTreeLevel(node.children, childrenUl, myPath);
-                    }
-
-                    // 點擊互動引擎
-                    title.addEventListener('click', (e) => {
-                        e.preventDefault(); 
-                        e.stopPropagation();
-                        
-                        if(!isGroup) {
-                            // [v1.13 核心修復] 直接針對整個點擊區塊執行 window.location.href 跳轉
-                            window.location.href = `/topic/${encodeURIComponent(node.name)}`;
-                            return;
-                        }
-                        
-                        // 1. 動態更新上方麵包屑路徑
-                        breadTrail.innerHTML = '';
-                        myPath.forEach(item => {
-                            breadTrail.innerHTML += ` <span style="margin: 0 5px; color: #999;">&raquo;</span> <button type="button" class="bread-link" data-id="${item.id}">${item.name}</button>`;
-                        });
-                        
-                        // 2. 原生收合邏輯 (只切換 class，完全讓 CSS 接管動畫與顯示)
-                        childrenUl.classList.toggle('hidden');
-                        title.classList.toggle('collapsed');
-                    });
-                    
-                    nodeDiv.appendChild(title);
-                    if (isGroup) {
-                        nodeDiv.appendChild(childrenUl);
-                    }
-                    container.appendChild(nodeDiv);
-                });
-            }
-
-            async function loadSpecialtyTree(spName) {
-                try {
-                    dashboardView.style.display = 'none';
-                    detailView.style.display = 'block';
-                    detailTitle.textContent = spName;
-                    treeContainer.innerHTML = '<div style="color:#999;">Loading clinical pathways...</div>';
-                    
-                    // 初始化根節點麵包屑
-                    breadTrail.innerHTML = ` <span style="margin: 0 5px; color: #999;">&raquo;</span> <button type="button" class="bread-link" data-id="root">${spName}</button>`;
-
-                    const res = await fetch(`/api/v1/specialties/${encodeURIComponent(spName)}/tree`);
-                    if (!res.ok) throw new Error("No detailed data for this specialty yet.");
-                    const json = await res.json();
-
-                    if (json.status === 'success') {
-                        treeContainer.innerHTML = '';
-                        
-                        const rootPath = [{id: 'root', name: spName}];
-                        
-                        // 修復空陣列邏輯
-                        if (json.tree.length === 0) {
-                            treeContainer.innerHTML = '<div style="padding:15px; color:#666; font-style:italic;">No detailed layers configured for this specialty yet. Please use the Admin Taxonomy Builder to add sub-topics.</div>';
-                        } else if (json.tree[0].children !== undefined) {
-                            // 執行新版無損遞迴渲染
-                            renderTreeLevel(json.tree, treeContainer, rootPath);
-                        } else {
-                            // 絕對保留舊版渲染邏輯，一字不刪
-                            json.tree.forEach(group => {
-                                const groupDiv = document.createElement('div');
-                                groupDiv.className = 'tree-group';
-                                
-                                const groupTitle = document.createElement('div');
-                                groupTitle.className = 'tree-group-title';
-                                groupTitle.style.cursor = 'pointer';
-                                groupTitle.textContent = group.group_name;
-                                groupDiv.appendChild(groupTitle);
-
-                                const ul = document.createElement('ul');
-                                ul.className = 'tree-item-list';
-                                group.topics.forEach(topic => {
-                                    const li = document.createElement('li');
-                                    const topicButton = document.createElement('button');
-                                    topicButton.type = 'button';
-                                    topicButton.className = 'tree-item-link';
-                                    topicButton.textContent = topic.name;
-                                    topicButton.addEventListener('click', () => {
-                                        window.location.href = `/topic/${encodeURIComponent(topic.name)}`;
-                                    });
-                                    li.appendChild(topicButton);
-                                    ul.appendChild(li);
-                                });
-                                groupDiv.appendChild(ul);
-                                
-                                groupTitle.addEventListener('click', () => {
-                                    ul.classList.toggle('hidden');
-                                    groupTitle.classList.toggle('collapsed');
-                                    breadTrail.innerHTML = ` <span style="margin: 0 5px; color: #999;">&raquo;</span> <button type="button" class="bread-link" data-id="root">${spName}</button> <span style="margin: 0 5px; color: #999;">&raquo;</span> <span style="color: #006e82;">${group.group_name}</span>`;
-                                });
-
-                                treeContainer.appendChild(groupDiv);
-                            });
-                        }
-                    }
-                } catch (err) {
-                    treeContainer.innerHTML = `<div style="color:red; font-size:var(--font-base);">System Notice: Detailed tree for <b>${spName}</b> is currently being ingested from the EBM pipeline.</div>`;
-                }
-            }
-        });
-    </script>
 </body>
 </html>

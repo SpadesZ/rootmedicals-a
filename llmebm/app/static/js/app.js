@@ -6,8 +6,14 @@
  * 輸出契約: About 使用原生 modal dialog；搜尋結果只導向 canonical Topic deep link；未完成入口不得偽裝成可用連結。
  * 安全邊界: 搜尋結果只以 textContent 建立；不得把 query 或 API 文字拼成可執行 HTML。
  * 維護提醒: 共用檔變更須驗 index/topic/admin 三個載入面，並同步 asset cache key。
+ * 版本: Round 3 Fix-3（2026-12-11）：taxonomy 管理的 prompt/confirm 改用頁內 RMUI 對話框；節點名稱放進 innerHTML 前跳脫。
  * ----------------------------------------------------------------------------------------------------
  */
+
+// Round 3 Fix-3：管理員輸入的節點名稱放進 innerHTML 前一律跳脫（舊版直接拼字串）。
+function escHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
 
 document.addEventListener("DOMContentLoaded", () => {
     
@@ -458,13 +464,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 breadcrumbHint.innerHTML = `⚠️ <strong>Layer 5 (Max Depth) Reached.</strong><br>Cannot batch import further sub-nodes here.`;
                 breadcrumbHint.style.borderLeftColor = "#dc3545";
             } else {
-                breadcrumbHint.innerHTML = `準備建立 <strong>Layer ${nextLayerNum}</strong> 節點<br>所屬父節點：<strong>[${parentName}]</strong>`;
+                breadcrumbHint.innerHTML = `準備建立 <strong>Layer ${nextLayerNum}</strong> 節點<br>所屬父節點：<strong>[${escHtml(parentName)}]</strong>`;
                 breadcrumbHint.style.borderLeftColor = "var(--theme-light-teal)";
             }
         }
 
         function populateDropdown(dropdown, data, defaultText) {
-            dropdown.innerHTML = `<option value="null">${defaultText}</option>`;
+            dropdown.innerHTML = `<option value="null">${escHtml(defaultText)}</option>`;
             data.forEach(node => {
                 const opt = document.createElement("option");
                 opt.value = node.id;
@@ -477,7 +483,7 @@ document.addEventListener("DOMContentLoaded", () => {
         function resetDropdownsAndBtns(startIndex, message) {
             for (let i = startIndex; i < layers.length; i++) {
                 if (layers[i].sel) {
-                    layers[i].sel.innerHTML = `<option value="null">${message}</option>`;
+                    layers[i].sel.innerHTML = `<option value="null">${escHtml(message)}</option>`;
                     layers[i].sel.disabled = true;
                     if(layers[i].add) layers[i].add.disabled = true;
                     if(layers[i].edit) layers[i].edit.disabled = true;
@@ -543,7 +549,8 @@ document.addEventListener("DOMContentLoaded", () => {
             if(layerObj.add) {
                 layerObj.add.addEventListener('click', async () => {
                     const p_id = (idx === 0) ? "null" : layers[idx-1].sel.value;
-                    const nodeName = prompt(`Enter new name for Layer ${idx+1}:\n(You can enter multiple names separated by commas ',')`);
+                    const nodeName = await window.RMUI.promptText({ title: `新增第 ${idx+1} 層節點`, label: "節點名稱",
+                        hint: "可一次新增多個，用逗號 , 分隔。", confirmLabel: "新增" });
                     if(!nodeName) return;
                     try {
                         const resData = await apiCrudNode('POST', '/api/v1/admin/taxonomy/node', { parent_id: p_id === "null" ? null : parseInt(p_id), name: nodeName });
@@ -563,7 +570,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if(layerObj.edit) {
                 layerObj.edit.addEventListener('click', async () => {
                     const selOpt = layerObj.sel.options[layerObj.sel.selectedIndex];
-                    const newName = prompt(`Rename node "${selOpt.text}":`, selOpt.text);
+                    const newName = await window.RMUI.promptText({ title: "重新命名節點", label: "新名稱", value: selOpt.text, confirmLabel: "儲存" });
                     if(!newName || newName === selOpt.text) return;
                     try {
                         await apiCrudNode('PUT', `/api/v1/admin/taxonomy/node/${selOpt.value}`, { name: newName });
@@ -576,7 +583,9 @@ document.addEventListener("DOMContentLoaded", () => {
             if(layerObj.del) {
                 layerObj.del.addEventListener('click', async () => {
                     const selOpt = layerObj.sel.options[layerObj.sel.selectedIndex];
-                    if(!confirm(`Are you sure you want to delete "${selOpt.text}"? This will be rejected if it has child nodes.`)) return;
+                    const okDelete = await window.RMUI.confirm({ title: "刪除節點？", message: `要刪除「${selOpt.text}」嗎？`,
+                        detail: "有子節點的節點不能刪除；刪除後無法復原，已連到這個節點的主題頁導覽也會消失。", confirmLabel: "刪除", danger: true });
+                    if(!okDelete) return;
                     try {
                         await apiCrudNode('DELETE', `/api/v1/admin/taxonomy/node/${selOpt.value}`);
                         showTaxMsg("Node deleted successfully!");
@@ -662,7 +671,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 const isGroup = node.children && node.children.length > 0;
                 
                 if (isGroup) {
-                    li.innerHTML = `<strong>${node.name}</strong>`;
+                    li.innerHTML = `<strong>${escHtml(node.name)}</strong>`;
                     renderTaxonomyTreeForSb(node.children, li);
                 } else {
                     const a = document.createElement('a');
@@ -694,15 +703,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
         // 渲染右側樹狀結構 (通用渲染器)
         function renderSbTreeHTML(nodes, isCustom) {
-            if(!nodes || nodes.length === 0) return `<div style="color:#aaa;">No nodes configured.</div>`;
+            if(!nodes || nodes.length === 0) return `<div style="color:#4b5563;">No nodes configured.</div>`;
             let html = `<ul style="list-style-type:none; padding-left:0; margin:0;">`;
             nodes.forEach(node => {
                 html += `<li style="margin-top:8px; padding-left:${(node.layer-1)*15}px;">`;
-                if(node.layer === 1) html += `<strong>${node.name}</strong>`;
-                else html += `• ${node.name}`;
+                if(node.layer === 1) html += `<strong>${escHtml(node.name)}</strong>`;
+                else html += `• ${escHtml(node.name)}`;
                 
                 if(isCustom) {
-                    html += ` <button class="btn-del-sb-node" data-id="${node.id}" style="border:none; background:none; color:red; cursor:pointer; font-size:10px;">[x]</button>`;
+                    html += ` <button type="button" class="btn-del-sb-node" data-id="${escHtml(node.id)}" aria-label="刪除 ${escHtml(node.name)}" style="border:1px solid #b91c1c; background:#fff; color:#b91c1c; cursor:pointer; font-size:14px; min-width:28px; min-height:28px; border-radius:4px;">×</button>`;
                 }
                 if(node.children && node.children.length > 0) html += renderSbTreeHTML(node.children, isCustom);
                 html += `</li>`;
@@ -727,7 +736,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.querySelectorAll('.btn-del-sb-node').forEach(btn => {
                     btn.addEventListener('click', async (e) => {
                         const nid = e.target.getAttribute('data-id');
-                        if(confirm("Delete this custom node?")) {
+                        if(await window.RMUI.confirm({ title: "刪除自訂節點？", message: "要刪除這個自訂節點嗎？", detail: "刪除後無法復原。", confirmLabel: "刪除", danger: true })) {
                             const dRes = await fetch(`/api/v1/topic/sidebar/node/${nid}`, {method: 'DELETE'});
                             if(dRes.ok) { showSbMsg("Deleted."); loadSidebarEditor(); }
                             else { const dJson = await dRes.json(); showSbMsg(dJson.detail || "Error", true); }

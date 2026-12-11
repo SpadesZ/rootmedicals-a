@@ -25,7 +25,7 @@
     <div class="search-box-container">
         <div class="input-wrapper">
             <!-- 提示文字更替 -->
-            <input type="text" id="global-search-input" placeholder="Search RootMedicals-EBMDx..." autocomplete="off">
+            <input type="search" id="global-search-input" aria-label="搜尋主題" placeholder="Search RootMedicals-EBMDx..." autocomplete="off">
             <!-- 自動補全下拉選單 (供前端 JS 動態寫入) -->
             <div id="autocomplete-dropdown" class="dropdown-content hidden">
                 <div class="dropdown-section">
@@ -38,6 +38,6 @@
                 </div>
             </div>
         </div>
-        <button id="global-search-btn" class="btn-search">Search</button>
+        <button id="global-search-btn" class="btn-search" type="button">Search</button>
     </div>
 </div>

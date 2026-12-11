@@ -6,6 +6,7 @@
   輸出契約: About 必須是可鍵盤操作的按鈕，並開啟具名稱的原生 modal dialog。
   安全邊界: 僅呈現自有靜態產品說明；不載入外部內容、不執行管理操作。
   維護提醒: 變更共用控制時須同步驗證 Home、Topic、Admin 與窄 viewport。
+  Round 3 Fix-3（2026-12-11）：拿掉沒有作用的 Calculators；字級按鈕加 aria-label。
   ----------------------------------------------------------------------------------------------------
 -->
 <header class="top-bar">
@@ -15,8 +16,6 @@
         
         <!-- 動態引入切割出來的品牌區塊，已具備首頁跳轉功能 -->
         {% include '_brand.html' %}
-        
-        <span class="top-link">Calculators</span>
     
     </div>
     
@@ -49,9 +48,9 @@
         
         <!-- 字體縮放控制區塊 (A-/A/A+) 移至最右側 -->
         <div class="font-control-group">
-            <button id="btn-font-decrease" class="font-btn" title="縮小字體">A-</button>
-            <button id="btn-font-reset" class="font-btn" title="重設字體">A</button>
-            <button id="btn-font-increase" class="font-btn" title="放大字體">A+</button>
+            <button id="btn-font-decrease" class="font-btn" type="button" title="縮小字體" aria-label="縮小字體">A-</button>
+            <button id="btn-font-reset" class="font-btn" type="button" title="重設字體" aria-label="重設字體">A</button>
+            <button id="btn-font-increase" class="font-btn" type="button" title="放大字體" aria-label="放大字體">A+</button>
         </div>
 
     </div>

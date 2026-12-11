@@ -4,8 +4,9 @@
  * 呼叫來源: app/templates/admin.html 的 Medical Review tab。
  * 輸入契約: topic slug、actor、comment、單一候選 slot、manual token 或 dev HttpOnly session 與 server-validated JSON。
  * 輸出契約: 純 DOM review/generation 工作台；所有 mutation 仍由後端 scope/revision/transition gates 決定。
- * 安全邊界: 不使用 HTML 字串注入；dev token 不進 JS，manual token 只寫 localStorage，generation token 永不進瀏覽器。
+ * 安全邊界: 不使用 HTML 字串注入；dev token 不進 JS，manual token 只留在本頁的密碼欄位（不寫任何 storage），generation token 永不進瀏覽器。
  * 維護提醒: 新增 workflow action 時同步後端狀態機、contract tests、ARIA 與 browser user-flow gate。
+ * 版本: v1.1（2026-12-11, Round 3 Fix-3 / U6）：重新產生與核准對應改用頁內 RMUI.confirm，移除 window.confirm；manual review token 不再寫 localStorage（F7），載入時清掉舊版留下的副本。
  * ----------------------------------------------------------------------------------------------------
  */
 (function () {
@@ -63,20 +64,13 @@
         surface.dataset.state = statusState || 'neutral';
     }
 
-    function loadSavedReviewToken() {
+    function clearLegacyReviewToken() {
+        // F7: the review token is a credential, so it stays only in the password field for this page
+        // and is never persisted where any script can read it later. Remove copies left by older builds.
         try {
-            return localStorage.getItem(REVIEW_TOKEN_STORAGE_KEY) || '';
+            localStorage.removeItem(REVIEW_TOKEN_STORAGE_KEY);
         } catch (_error) {
-            return '';
-        }
-    }
-
-    function saveReviewToken(token) {
-        try {
-            // ponytail: localStorage is a local-development shortcut; production replaces it with an HttpOnly RBAC session.
-            localStorage.setItem(REVIEW_TOKEN_STORAGE_KEY, token);
-        } catch (_error) {
-            // Storage denial must not break an otherwise authorized review request.
+            // Storage denial is harmless: nothing is read back from storage any more.
         }
     }
 
@@ -509,7 +503,6 @@
                 apiJson(`/api/v1/topic/${encodeURIComponent(topic)}/content/status`),
                 apiJson(`/api/v1/topic/${encodeURIComponent(topic)}/automation/status`),
             ]);
-            if (reviewToken) saveReviewToken(reviewToken);
             state.items = Array.isArray(payload.items) ? payload.items : [];
             state.selectedSlotId = '';
             state.detail = null;
@@ -560,7 +553,13 @@
             if (!candidate.currentApproved) {
                 throw new Error('Current source-to-slot mapping review is required before generation.');
             }
-            if (!window.confirm(`Regenerate only ${candidate.heading}? This action calls the configured LLM pipeline.`)) {
+            const goGenerate = await window.RMUI.confirm({
+                title: `只重新產生「${candidate.heading}」？`,
+                message: '這會呼叫已設定的 LLM 流程產生新草稿，可能產生費用；原本已核准的內容不會被直接覆蓋，新草稿仍要經過審核。',
+                confirmLabel: '重新產生這一段',
+                cancelLabel: '取消',
+            });
+            if (!goGenerate) {
                 return;
             }
             const topic = topicSlug();
@@ -597,9 +596,14 @@
             const actor = actorName();
             const reason = byId('review-generation-reason').value.trim();
             if (!reason) throw new Error('A mapping review reason is required.');
-            if (!window.confirm(
-                `Approve only the current mapping for ${candidate.heading}?\nSources: ${candidate.currentSourceIds.join(', ')}`,
-            )) return;
+            const goApprove = await window.RMUI.confirm({
+                title: `核准「${candidate.heading}」目前的文獻對應？`,
+                message: '只核准這一段目前的文獻對應，之後才能重新產生內容。核准會記在稽核紀錄裡。',
+                detail: `文獻：${candidate.currentSourceIds.join(', ')}`,
+                confirmLabel: '核准這個對應',
+                cancelLabel: '取消',
+            });
+            if (!goApprove) return;
             const topic = topicSlug();
             setGenerationJob(`Recording mapping approval for ${candidate.heading}…`);
             await apiJson(
@@ -657,19 +661,11 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        const reviewToken = loadSavedReviewToken();
+        clearLegacyReviewToken();
         const topic = sessionStorage.getItem('llmebm.review.topic');
         const actor = sessionStorage.getItem('llmebm.review.actor');
         if (devReviewSessionEnabled()) {
             byId('review-token-input').value = '';
-            try {
-                // ponytail: the HttpOnly dev cookie replaces the browser-readable token, so remove any legacy copy.
-                localStorage.removeItem(REVIEW_TOKEN_STORAGE_KEY);
-            } catch (_error) {
-                // Storage denial is harmless because the disabled input remains empty.
-            }
-        } else if (reviewToken) {
-            byId('review-token-input').value = reviewToken;
         }
         if (topic) byId('review-topic-input').value = topic;
         if (actor) byId('review-actor-input').value = actor;

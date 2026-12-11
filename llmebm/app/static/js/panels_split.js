@@ -1,7 +1,9 @@
 /*
  * 檔案路徑: rootmedicals-a/llmebm/app/static/js/panels_split.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.2-Medpilot 顯示檢索端證據等級與低等級證據標示（Round 2 Fix-2 / 審查 N4）
+ * 版本: v0.3（2026-12-11 Round 3 Fix-3）：結論先行、共用燈號、[n] 引用開來源卡（原文段落）、證據強度白話、
+ *   證據不足獨立狀態＋下一步、分階段等待＋取消、中文錯誤訊息與登入重試。
+ * 前版: v0.2-Medpilot 顯示檢索端證據等級與低等級證據標示（Round 2 Fix-2 / 審查 N4）
  * 說明: llmebm 分欄互動與 Medpilot 唯讀單輪 EBM 問答 UI。
  * 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
  * ----------------------------------------------------------------------------------------------------
@@ -195,42 +197,109 @@ document.addEventListener('DOMContentLoaded', function() {
             return message;
         };
 
+        const RM = window.RMUI;
+        let answerCount = 0;
+
+        // Round 3 Fix-3：結論先行；證據強度用白話（不顯示 Level_x）；每段的 [n] 可點開來源卡看原文；
+        // 證據不足是獨立狀態（灰色＋下一步）；警示只顯示伺服器給的固定文字。
+        const strengthLight = (payload) => {
+            if (payload.kind !== 'evidence_answer') return 'gray';
+            return payload.evidence_grade === 'high_grade' ? 'green' : 'yellow';
+        };
+
         const appendEvidenceAnswer = (payload) => {
+            answerCount += 1;
+            const light = strengthLight(payload);
             const message = document.createElement('div');
-            message.className = `chat-msg system-msg medpilot-${payload.kind || 'answer'}`;
-            const label = document.createElement('strong');
-            label.textContent = 'Medpilot: ';
-            message.appendChild(label);
-            message.appendChild(document.createTextNode(payload.answer || 'No answer was returned.'));
+            message.className = `chat-msg system-msg medpilot-${payload.kind || 'answer'} rm-panel rm-panel--${light}`;
+            const head = document.createElement('div');
+            head.className = 'medpilot-head';
+            const badge = RM.lightBadge(light);
+            if (payload.kind !== 'evidence_answer') {
+                badge.lastChild.textContent = '證據不足';
+            }
+            head.appendChild(badge);
+            message.appendChild(head);
+            const conclusion = document.createElement('p');
+            conclusion.className = 'medpilot-conclusion';
+            conclusion.textContent = payload.answer || '沒有收到回答。';
+            message.appendChild(conclusion);
+
+            const citations = payload.citations || [];
+            const citeKey = (index) => `mp-${answerCount}-${index}`;
+            citations.forEach((citation, i) => {
+                const index = citation.index || i + 1;
+                RM.registerCitation(citeKey(index), Object.assign({}, citation, { index }));
+            });
+            const citeFor = (index, claim) => {
+                const citation = citations.find((c, i) => (c.index || i + 1) === index);
+                if (!citation) return null;
+                RM.registerCitation(citeKey(index) + '-' + claim.length, Object.assign({}, citation, { index, claim }));
+                return RM.citeButton(index, citeKey(index) + '-' + claim.length, citation.title || citation.paper_id);
+            };
 
             (payload.sections || []).forEach(section => {
                 const heading = document.createElement('h4');
-                heading.textContent = section.topic || 'Evidence summary';
+                heading.textContent = section.topic || '證據摘要';
                 const body = document.createElement('p');
-                body.textContent = section.text || '';
+                body.textContent = `${section.text || ''} `;
+                const indexes = (section.supporting_citation_indexes && section.supporting_citation_indexes.length)
+                    ? section.supporting_citation_indexes : (section.citation_indexes || []);
+                indexes.forEach(index => {
+                    const button = citeFor(index, section.text || '');
+                    if (button) body.appendChild(button);
+                });
                 const meta = document.createElement('div');
                 meta.className = 'chat-meta';
-                const refs = (section.citation_indexes || []).map(index => `[${index}]`).join(' ');
-                // 審查 N4：等級來自檢索資料（server 端已計算），只引用低等級證據的段落明確標示。
-                const strength = section.evidence_strength === 'high_grade' ? '' : ' · 低等級證據 (low-grade evidence)';
-                meta.textContent = `${section.evidence_level || 'unknown'} · ${section.grade || 'unknown'}${strength} ${refs}`.trim();
+                meta.textContent = RM.strengthText(section.evidence_level)
+                    + (section.evidence_strength === 'high_grade' ? '' : ' · 只有低等級證據支持');
                 message.append(heading, body, meta);
             });
 
-            if ((payload.citations || []).length) {
+            if ((payload.warnings || []).length) {
+                const list = document.createElement('ul');
+                list.className = 'rm-reasons medpilot-warnings';
+                payload.warnings.forEach(warning => {
+                    const item = document.createElement('li');
+                    item.textContent = warning.message || RM.reasonText(warning.code);
+                    list.appendChild(item);
+                });
+                const title = document.createElement('h4');
+                title.textContent = '請注意';
+                message.append(title, list);
+            }
+
+            if (payload.kind !== 'evidence_answer') {
+                const title = document.createElement('h4');
+                title.textContent = '你可以這樣做';
+                const steps = document.createElement('ul');
+                steps.className = 'rm-reasons';
+                ['把問題寫得更具體：加上診斷與想確認的處置（例如「心房顫動 抗凝血 出血風險」）。',
+                 '換成英文醫學名詞再問一次。',
+                 '如果這個主題應該有指引，請管理員把文獻加入索引。'].forEach(text => {
+                    const item = document.createElement('li');
+                    item.textContent = text;
+                    steps.appendChild(item);
+                });
+                message.append(title, steps);
+            }
+
+            if (citations.length) {
                 const citationHeading = document.createElement('h4');
-                citationHeading.textContent = 'Sources';
+                citationHeading.textContent = `來源（${citations.length}）`;
                 const list = document.createElement('ol');
                 list.className = 'chat-citations';
-                payload.citations.forEach(citation => {
+                citations.forEach((citation, i) => {
+                    const index = citation.index || i + 1;
                     const item = document.createElement('li');
-                    const identifiers = [
-                        citation.paper_id,
-                        citation.chunk_id,
-                        citation.doi ? `DOI ${citation.doi}` : '',
-                        citation.pmid ? `PMID ${citation.pmid}` : '',
-                    ].filter(Boolean).join(' · ');
-                    item.textContent = `${citation.title || citation.paper_id} — ${identifiers}`;
+                    const open = document.createElement('button');
+                    open.type = 'button';
+                    open.className = 'rm-cite medpilot-source';
+                    open.setAttribute('data-cite', citeKey(index));
+                    open.textContent = citation.title || citation.paper_id;
+                    item.appendChild(open);
+                    const meta = [citation.year, citation.journal].filter(Boolean).join(' · ');
+                    if (meta) item.appendChild(document.createTextNode(` ${meta}`));
                     list.appendChild(item);
                 });
                 message.append(citationHeading, list);
@@ -239,37 +308,74 @@ document.addEventListener('DOMContentLoaded', function() {
             if (payload.query_id) {
                 const queryMeta = document.createElement('div');
                 queryMeta.className = 'chat-meta';
-                queryMeta.textContent = `Retrieval ID: ${payload.query_id}`;
+                queryMeta.textContent = `查詢編號（回報問題時提供）：${payload.query_id}`;
                 message.appendChild(queryMeta);
             }
             historyFloat.appendChild(message);
             scrollHistory();
         };
 
-        const appendRetryableError = (text, query) => {
+        const appendRetryableError = (text, query, action) => {
             const message = appendMessage('Medpilot', text, 'system-msg chat-error');
             const retry = document.createElement('button');
             retry.type = 'button';
             retry.className = 'chat-retry';
-            retry.textContent = 'Retry';
+            retry.textContent = action ? action.label : '再試一次';
             retry.addEventListener('click', () => {
-                inputFloat.value = query;
-                submitQuery();
+                const run = () => { inputFloat.value = query; submitQuery(); };
+                if (action) action.run().then(ok => { if (ok) run(); });
+                else run();
             });
             message.appendChild(retry);
         };
 
+        let activeController = null;
+
+        const showPending = () => {
+            const pending = document.createElement('div');
+            pending.className = 'chat-msg system-msg chat-pending rm-status';
+            pending.setAttribute('role', 'status');
+            const spinner = document.createElement('span');
+            spinner.className = 'rm-spinner';
+            spinner.setAttribute('aria-hidden', 'true');
+            const label = document.createElement('span');
+            label.textContent = '第 1 步／共 3 步：搜尋本地文獻…';
+            const cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.className = 'chat-retry';
+            cancel.id = 'medpilot-cancel';
+            cancel.textContent = '取消';
+            cancel.addEventListener('click', () => { if (activeController) activeController.abort('cancelled'); });
+            pending.append(spinner, label, cancel);
+            historyFloat.appendChild(pending);
+            scrollHistory();
+            const timers = [
+                window.setTimeout(() => { label.textContent = '第 2 步／共 3 步：產生回答…'; }, 2500),
+                window.setTimeout(() => { label.textContent = '第 3 步／共 3 步：逐句核對引用的證據…'; }, 8000),
+                window.setTimeout(() => { label.textContent = '還在核對證據，最長約 2 分鐘；可以按「取消」。'; }, 25000),
+            ];
+            return { remove: () => { timers.forEach(window.clearTimeout); pending.remove(); } };
+        };
+
         const submitQuery = async () => {
             const text = inputFloat.value.trim();
-            if (!text || btnSendFloat.disabled) return;
+            if (btnSendFloat.disabled) return;
+            if (!text) {
+                inputFloat.setAttribute('aria-invalid', 'true');
+                inputFloat.focus();
+                return;
+            }
+            inputFloat.removeAttribute('aria-invalid');
 
-            appendMessage('You', text, 'user-msg');
+            appendMessage('你', text, 'user-msg');
             inputFloat.value = '';
             btnSendFloat.disabled = true;
             inputFloat.disabled = true;
-            const pending = appendMessage('Medpilot', 'Retrieving and verifying local evidence…', 'system-msg chat-pending');
+            const pending = showPending();
             const controller = new AbortController();
-            const timeoutId = window.setTimeout(() => controller.abort(), 125000);
+            activeController = controller;
+            let timedOut = false;
+            const timeoutId = window.setTimeout(() => { timedOut = true; controller.abort('timeout'); }, 125000);
 
             try {
                 const response = await fetch('/api/v1/medpilot/query', {
@@ -280,28 +386,41 @@ document.addEventListener('DOMContentLoaded', function() {
                 });
                 const payload = await response.json().catch(() => ({}));
                 if (response.status === 401 || response.status === 503) {
-                    // M4-6: Medpilot needs the RootMedicals API key (auth_fetch.js asks once per tab).
+                    // M4-6: Medpilot needs a RootMedicals session (auth_fetch.js opens the sign-in form).
                     const authError = new Error('auth');
                     authError.authStatus = response.status;
                     throw authError;
                 }
-                if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
+                if (!response.ok) {
+                    const httpError = new Error('http');
+                    httpError.httpStatus = response.status;
+                    throw httpError;
+                }
                 pending.remove();
                 appendEvidenceAnswer(payload);
             } catch (error) {
                 pending.remove();
-                const unavailable = !navigator.onLine
-                    ? 'The browser is offline. Reconnect before retrying.'
-                    : error.authStatus === 401
-                        ? 'Evidence queries need a valid RootMedicals API key. Reload the page to enter it.'
-                    : error.authStatus === 503
-                        ? 'Evidence queries are disabled until the server API key is configured.'
-                    : error.name === 'AbortError'
-                        ? 'The evidence query timed out. Please retry.'
-                        : 'Evidence retrieval is temporarily unavailable. Please retry.';
-                appendRetryableError(unavailable, text);
+                const aborted = error && error.name === 'AbortError' || controller.signal.aborted;
+                if (aborted && !timedOut) {
+                    appendRetryableError('已取消這次查詢。', text);
+                } else if (!navigator.onLine) {
+                    appendRetryableError('瀏覽器目前離線。請連上網路後再試一次。', text);
+                } else if (error.authStatus === 401) {
+                    appendRetryableError('查詢證據需要先登入。', text, { label: '登入後重試', run: () => window.rootmedicalsSignIn() });
+                } else if (error.authStatus === 503) {
+                    appendRetryableError('伺服器尚未設定金鑰，暫時不能查詢。請聯絡系統管理員。', text);
+                } else if (timedOut) {
+                    appendRetryableError('查詢超過 2 分鐘沒有完成。請再試一次，或把問題寫得更具體。', text);
+                } else if (error.httpStatus === 422) {
+                    appendRetryableError('問題格式不正確：請輸入 1 到 2000 字的文字。', text);
+                } else if (error.httpStatus === 429) {
+                    appendRetryableError('查詢太頻繁，請等一分鐘後再試。', text);
+                } else {
+                    appendRetryableError('證據服務暫時無法使用。請稍後再試；若持續發生請聯絡管理員。', text);
+                }
             } finally {
                 window.clearTimeout(timeoutId);
+                activeController = null;
                 btnSendFloat.disabled = false;
                 inputFloat.disabled = false;
                 inputFloat.focus();

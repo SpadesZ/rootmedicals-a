@@ -4,8 +4,9 @@
   呼叫來源: main_ebm.py 的 /admin route 與受權 Admin/Reviewer 使用者。
   輸入契約: 人工輸入 topic、actor、comment 與本機開發瀏覽器保存的 review token。
   輸出契約: 只透過受權 API generate/preview/submit/decision/publish/rollback，不直接改 SQLite。
-  安全邊界: review token 僅寫本機 localStorage；生成 token 不進瀏覽器，clinical body 只用安全 DOM text renderer 顯示。
+  安全邊界: review token 只留在本頁密碼欄位、不寫 storage；生成 token 不進瀏覽器，clinical body 只用安全 DOM text renderer 顯示。
   維護提醒: 正式登入/RBAC 上線後移除手動 token UX，但保留 server-side workflow/source gates。
+  版本: Round 3 Fix-3（2026-12-11）：載入共用 rm_ui（頁內確認框）與 auth_fetch v0.4；review token 不再記在瀏覽器（F7）。
   ----------------------------------------------------------------------------------------------------
 -->
 
@@ -15,6 +16,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EBMDx - Admin Panel</title>
+    <link rel="stylesheet" href="/static/css/rm_ui.css?v=0.1">
     <link rel="stylesheet" href="/static/css/style.css?v=20260717-about-1">
     <link rel="stylesheet" href="/static/css/admin.css?v=20260717-scope-approval-1">
 </head>
@@ -153,7 +155,7 @@
                 {% if dev_review_session %}
                 Local development review session is active through a scoped HttpOnly cookie. The token is not exposed to JavaScript.
                 {% else %}
-                Review token is remembered on this local development browser. Publishing stays blocked until the cited sources pass the commercial-use gate.
+                Review token is kept only on this page and is not saved in the browser; enter it again after reloading. Publishing stays blocked until the cited sources pass the commercial-use gate.
                 {% endif %}
             </p>
             <div class="review-toolbar" aria-label="Medical review controls">
@@ -288,8 +290,9 @@
         </div>
     </div>
 
-    <script src="/static/js/auth_fetch.js?v=20261211-m5-6"></script>
+    <script src="/static/js/auth_fetch.js?v=0.4"></script>
+    <script src="/static/js/rm_ui.js?v=0.1"></script>
     <script src="/static/js/app.js?v=20260717-about-1"></script>
-    <script src="/static/js/admin_review.js?v=20260717-dev-review-session-1"></script>
+    <script src="/static/js/admin_review.js?v=20261211-r3"></script>
 </body>
 </html>

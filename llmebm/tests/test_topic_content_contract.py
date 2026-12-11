@@ -1247,9 +1247,11 @@ class RendererContractTests(unittest.TestCase):
 
     def test_topic_page_keeps_body_readable_at_narrow_viewports(self):
         template = (LLMEBM_ROOT / "app" / "templates" / "specialty.html").read_text(encoding="utf-8")
+        page_script = (LLMEBM_ROOT / "app" / "static" / "js" / "topic_page.js").read_text(encoding="utf-8")
         self.assertIn("@media (max-width: 900px)", template)
         self.assertIn("#pane-left:not(.pane-hidden)", template)
-        self.assertIn("window.matchMedia('(max-width: 900px)')", template)
+        # Round 3 Fix-3 (F7 CSP): the page controller moved out of an inline <script> into topic_page.js.
+        self.assertIn("window.matchMedia('(max-width: 900px)')", page_script)
         self.assertIn("min-width: 0", template)
         self.assertIn("overflow-wrap: anywhere", template)
         self.assertNotIn('<span class="topic-uid"', template)
@@ -1259,10 +1261,11 @@ class RendererContractTests(unittest.TestCase):
         topic = (LLMEBM_ROOT / "app" / "templates" / "specialty.html").read_text(encoding="utf-8")
         self.assertNotIn('href="#"', index)
         self.assertNotIn('href="#"', topic)
-        self.assertIn('class="global-nav-disabled" aria-disabled="true"', index)
-        self.assertIn('class="global-nav-disabled" aria-disabled="true"', topic)
-        self.assertIn('<a href="/" class="active">Specialties</a>', index)
-        self.assertIn('<a href="/" class="active">Specialties</a>', topic)
+        # Round 3 Fix-3 (UX benchmark P0): dead, disabled nav placeholders are removed instead of shown greyed out.
+        self.assertNotIn('global-nav-disabled" aria-disabled', index)
+        self.assertNotIn('global-nav-disabled" aria-disabled', topic)
+        self.assertIn('<a href="/" class="active"', index)
+        self.assertIn('<a href="/" class="active"', topic)
 
     def test_home_search_uses_owned_search_api_and_real_deep_links(self):
         index = (LLMEBM_ROOT / "app" / "templates" / "index.html").read_text(encoding="utf-8")
@@ -1338,8 +1341,10 @@ class RendererContractTests(unittest.TestCase):
         self.assertNotIn("setAttribute('role', 'listitem')", script)
         self.assertIn("X-LLMEBM-Review-Token", script)
         self.assertIn("sessionStorage", script)
-        self.assertIn("localStorage.getItem(REVIEW_TOKEN_STORAGE_KEY)", script)
-        self.assertIn("localStorage.setItem(REVIEW_TOKEN_STORAGE_KEY, token)", script)
+        # Round 3 Fix-3 (F7): the manual review token is a credential; it must not be persisted where JS can read it later.
+        self.assertNotIn("localStorage.getItem(REVIEW_TOKEN_STORAGE_KEY)", script)
+        self.assertNotIn("localStorage.setItem", script)
+        self.assertIn("localStorage.removeItem(REVIEW_TOKEN_STORAGE_KEY)", script)
         self.assertIn('data-dev-review-session=', template)
         self.assertIn('placeholder="Development session active"', template)
         self.assertIn("function devReviewSessionEnabled", script)

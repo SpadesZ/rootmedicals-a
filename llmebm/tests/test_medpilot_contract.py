@@ -72,7 +72,7 @@ class MedpilotContractTests(unittest.TestCase):
         self.assertIn('@app.post("/api/v1/medpilot/query", dependencies=API_KEY_REQUIRED)', server)
         self.assertIn('"/api/v1/rag/query"', server)
         self.assertIn("fetch('/api/v1/medpilot/query'", script)
-        self.assertIn('/static/css/style.css?v=20260718-medpilot-1', (
+        self.assertIn('/static/css/style.css?v=20261211-r3', (  # cache-buster bumped by Round 3 Fix-3 style.css v1.3
             LLMEBM_ROOT / "app" / "templates" / "index.html"
         ).read_text(encoding="utf-8"))
         self.assertNotIn("Parsing current clinical guidelines from the EBM database", script)
