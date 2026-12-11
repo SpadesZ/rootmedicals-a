@@ -23,12 +23,11 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 import re
 from typing import Any
 
 from .errors import get_error
-from .settings import settings
+from .settings import aes_key_b64, patient_hmac_key
 
 
 FORBIDDEN_KEYS = {
@@ -101,7 +100,7 @@ def patient_uid_ref(patient_uid: str) -> str | None:
     uid = str(patient_uid or "").strip()
     if not uid or uid == "[REDACTED]":
         return "[REDACTED]"
-    key = os.environ.get(settings.patient_hmac_key_env_var, "")
+    key = patient_hmac_key()
     if not key:
         # 沒有 HMAC key 時寧可完全遮蔽，也不要把 patient_uid 明文落進狀態 DB。
         return "[REDACTED]"
@@ -117,7 +116,7 @@ def decrypt_envelope(payload: dict[str, Any]) -> dict[str, Any]:
     ciphertext_b64 = str(payload.get("ciphertext_b64") or "")
     if not nonce_b64 or not ciphertext_b64:
         raise SafeIntakeError("aes_envelope_malformed")
-    key_b64 = os.environ.get(settings.aes_key_env_var, "")
+    key_b64 = aes_key_b64()
     if not key_b64:
         raise SafeIntakeError("aes_key_unavailable")
     try:

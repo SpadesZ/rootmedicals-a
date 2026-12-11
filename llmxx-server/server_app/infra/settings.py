@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -52,6 +53,19 @@ def _float_from_env(name: str, default: float) -> float:
         return default
 
 
+AES_KEY_ENV_DEFAULT = "LLMXX_SERVER_AES256_KEY_B64"
+PATIENT_HMAC_KEY_ENV_DEFAULT = "LLMXX_PATIENT_HMAC_KEY"
+_ENV_VAR_NAME_PATTERN = re.compile(r"^[A-Z_][A-Z0-9_]{0,127}$")
+
+
+def _env_var_name(indirection_env: str, default: str) -> str:
+    """Return an env var NAME. Only a well-formed name is accepted, so a secret can never be mistaken for one."""
+    candidate = str(os.environ.get(indirection_env, "") or "").strip()
+    if candidate and _ENV_VAR_NAME_PATTERN.fullmatch(candidate):
+        return candidate
+    return default
+
+
 @dataclass(frozen=True)
 class Settings:
     # RAG 與 LAVA endpoint 預設都指向本機 ebm-rag stack；正式部署時用 env 覆蓋。
@@ -68,8 +82,15 @@ class Settings:
     default_top_k: int = 10
     payload_archive_enabled: bool = _bool_from_env("LLMXX_PAYLOAD_ARCHIVE_ENABLED", False)
     redacted_archive_dir: Path = DEFAULT_REDACTED_ARCHIVE_DIR
-    aes_key_env_var: str = os.environ.get("LLMXX_SERVER_AES256_KEY_B64", "LLMXX_SERVER_AES256_KEY_B64")
-    patient_hmac_key_env_var: str = os.environ.get("LLMXX_PATIENT_HMAC_KEY", "LLMXX_PATIENT_HMAC_KEY")
+    # 這兩個欄位存的是「環境變數名稱」，不是金鑰值（M0-3）。舊版誤寫成
+    # os.environ.get("LLMXX_SERVER_AES256_KEY_B64", ...)，金鑰一設定就把「值」當名稱再查一次，
+    # 結果永遠查不到 → AES 解密回 aes_key_unavailable、patient HMAC 一律 [REDACTED]。
+    # 金鑰值仍放在 LLMXX_SERVER_AES256_KEY_B64 / LLMXX_PATIENT_HMAC_KEY（相容既有部署）；
+    # 若要改用別的變數名，設定 *_ENV_VAR 指向它。實際讀取請用 aes_key_b64() / patient_hmac_key()。
+    aes_key_env_var: str = _env_var_name("LLMXX_SERVER_AES256_KEY_ENV_VAR", AES_KEY_ENV_DEFAULT)
+    patient_hmac_key_env_var: str = _env_var_name("LLMXX_PATIENT_HMAC_KEY_ENV_VAR", PATIENT_HMAC_KEY_ENV_DEFAULT)
+    # llmxx-server 呼叫 ebm-rag（/api/v1/rag/check、/api/lava/tasks/*/invoke）時帶的 X-API-Key 來源。
+    ebm_rag_api_key_env: str = "EBM_RAG_API_KEY"
     allow_localhost_http: bool = _bool_from_env("LLMXX_ALLOW_LOCALHOST_HTTP", True)
     # Demo Fixture 只用新的環境變數控制，避免舊命名混進交付文件與維運腳本。
     demo_fixture_mode: bool = _bool_from_env("LLMXX_DEMO_FIXTURE_MODE", False)
@@ -78,6 +99,18 @@ class Settings:
 
 
 settings = Settings()
+
+
+def aes_key_b64(environ=None) -> str:
+    """The AES-256 key VALUE (base64), read at call time from the configured env var name."""
+    env = os.environ if environ is None else environ
+    return str(env.get(settings.aes_key_env_var, "") or "").strip()
+
+
+def patient_hmac_key(environ=None) -> str:
+    """The patient UID HMAC key VALUE, read at call time from the configured env var name."""
+    env = os.environ if environ is None else environ
+    return str(env.get(settings.patient_hmac_key_env_var, "") or "").strip()
 
 
 def ensure_runtime_dirs() -> None:
