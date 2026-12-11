@@ -19,6 +19,12 @@
 #              not-ready retrieval baselines before returning.
 #              v1.2: In explicit demo fallback mode, allow verifier-pass output
 #              to become green/evidence-backed after source validation.
+#              v1.3 (2026-12-11, Phase 4):
+#              - M4-2: 缺 llmaaj_score 時不再用模型自報燈號反推分數；模型的燈號與分數只能
+#                當「上限」（只降不升），綠燈另外必須有被引用的高等級證據（traffic_light）。
+#              - M4-3: claim_verify 進入 production 路徑；逐條主張都 supported 才可能綠燈，
+#                驗證器錯誤/未設定一律 fail closed（不綠）。模型自稱缺直接證據的回答不綠；
+#                沒附來源的 alternatives 不輸出。
 # ----------------------------------------------------------------------------------------------------
 
 import uuid
@@ -27,6 +33,16 @@ from rag_core.common import state_db as sdb
 from rag_core.common.chunk_quality import summarize_chunk_quality
 from rag_core.core4_ragging.calculators import run_requested_calculators
 from rag_core.core4_ragging.demo_verifier import demo_synthetic_fallback_enabled, score_candidate
+from rag_core.core4_ragging.evidence_gate import (
+    CLAIM_ERROR,
+    CLAIM_FAIL,
+    CLAIM_PASS,
+    EVIDENCE_HIGH,
+    claim_count,
+    cited_chunk_ids,
+    reports_no_direct_evidence,
+    summarize_claim_verification,
+)
 from rag_core.core4_ragging.prompts import MAX_PROMPT_CHUNKS
 from rag_core.core4_ragging.retriever import retrieve
 from rag_core.core4_ragging.traffic_light import apply_traffic_light
@@ -91,11 +107,12 @@ def _schema_validation_errors(ebm_hits: dict) -> list[str]:
         warnings = []
     score = ebm_hits.get("llmaaj_score")
     if score is None:
-        inferred_score = {"green": 90, "yellow": 60, "orange": 30}.get(light_color, 60)
-        ebm_hits["llmaaj_score"] = inferred_score
+        # M4-2：以前這裡用模型自報的燈號反推分數（green→90），等於讓模型自評決定綠燈。
+        # 現在缺分數就是缺分數：保留 None，_apply_score_light_mapping 會把它當成「不支持綠燈」。
+        ebm_hits["llmaaj_score"] = None
         warnings.append({
-            "code": "llmaaj_score_inferred",
-            "message": "LLM output omitted llmaaj_score; deterministic fallback score was applied"
+            "code": "llmaaj_score_missing",
+            "message": "LLM output omitted llmaaj_score; green is not allowed without it"
         })
         ebm_hits["warnings"] = warnings
     elif isinstance(score, bool) or not isinstance(score, (int, float)):
@@ -143,6 +160,12 @@ def _schema_validation_errors(ebm_hits: dict) -> list[str]:
 
 
 def _apply_score_light_mapping(ebm_hits: dict) -> dict:
+    """Model self-report (light_color + llmaaj_score) is a ceiling only: it can lower, never raise.
+
+    Green survives here only when the model said green AND scored itself >= 90. It is then still
+    only a candidate: traffic_light requires cited high-grade evidence and the claim gate requires
+    every claim to verify. A missing or non-numeric score can never keep green.
+    """
     if not isinstance(ebm_hits, dict):
         return {}
     current_light = str(ebm_hits.get("light_color", "yellow")).lower()
@@ -151,14 +174,11 @@ def _apply_score_light_mapping(ebm_hits: dict) -> dict:
         return ebm_hits
     score = ebm_hits.get("llmaaj_score")
     if isinstance(score, bool) or not isinstance(score, (int, float)):
+        ebm_hits["light_color"] = "yellow"
         return ebm_hits
     safe_score = max(0, min(int(round(float(score))), 100))
     ebm_hits["llmaaj_score"] = safe_score
-    if safe_score < 60:
-        ebm_hits["light_color"] = "yellow"
-    elif safe_score >= 90:
-        ebm_hits["light_color"] = "green"
-    else:
+    if current_light != "green" or safe_score < 90:
         ebm_hits["light_color"] = "yellow"
     return ebm_hits
 
@@ -317,6 +337,10 @@ def _promote_demo_verifier_pass_to_green(ebm_hits: dict, demo_verifier: dict) ->
     if not _demo_verifier_passed(demo_verifier):
         return ebm_hits
     if not _has_traceable_comment_source(ebm_hits):
+        return ebm_hits
+    # M4-2：demo 路徑也一樣，綠燈只能來自被引用的高等級證據（traffic_light 已算好 evidence_basis）。
+    basis = ebm_hits.get("evidence_basis") if isinstance(ebm_hits.get("evidence_basis"), dict) else {}
+    if basis.get("status") != EVIDENCE_HIGH:
         return ebm_hits
     icd_gate = ebm_hits.get("icd_gate") if isinstance(ebm_hits.get("icd_gate"), dict) else {}
     if str(icd_gate.get("status") or "").lower() != "pass":
@@ -538,6 +562,103 @@ async def _apply_demo_verifier_gate(
     return apply_traffic_light(chunks, baseline, safe_case_context)
 
 
+def _downgrade_green(ebm_hits: dict, warning: dict) -> dict:
+    if str(ebm_hits.get("light_color") or "").lower() == "green":
+        ebm_hits["light_color"] = "yellow"
+        warning = dict(warning, downgraded_light=True)
+    return _append_warning(ebm_hits, warning)
+
+
+def _withhold_unsourced_alternatives(ebm_hits: dict) -> dict:
+    """alternatives 是模型的建議；沒有能追到本次引用 chunk 的來源就不輸出（M4-3 沒附來源的意見一律拒絕）。"""
+    alternatives = ebm_hits.get("alternatives")
+    if not isinstance(alternatives, list) or not alternatives:
+        return ebm_hits
+    cited = set(cited_chunk_ids(ebm_hits))
+    kept = []
+    for item in alternatives:
+        sources = item.get("sources") if isinstance(item, dict) else None
+        ids = {str(source.get("chunk_id") or "").strip() for source in sources if isinstance(source, dict)} if isinstance(sources, list) else set()
+        if ids and ids.issubset(cited):
+            kept.append(item)
+    withheld = len(alternatives) - len(kept)
+    ebm_hits["alternatives"] = kept
+    if withheld:
+        ebm_hits = _append_warning(ebm_hits, {
+            "code": "unsourced_alternatives_withheld",
+            "type": "insufficient_evidence",
+            "count": withheld,
+            "message": "Model-suggested alternatives without a cited evidence source were not returned",
+        })
+    return ebm_hits
+
+
+async def _run_claim_verifier(dx_summary: str, case_context: dict, chunks: list, ebm_hits: dict) -> dict:
+    """Production claim verification. Any exception is an error result, never a pass."""
+    try:
+        from lava.matching_tasks.claim_verify import execute_claim_verify
+        return await execute_claim_verify({
+            "dx_summary": dx_summary,
+            "case_context": case_context,
+            "chunks": chunks,
+            "ebm_hits": ebm_hits,
+            "candidate_kind": "retrieved_ebm_generation",
+        })
+    except Exception as exc:  # noqa: BLE001 - fail closed, detail is not exposed to clinicians
+        return {"status": "failed", "error": f"claim_verify raised {type(exc).__name__}"}
+
+
+async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chunks: list, ebm_hits: dict) -> dict:
+    # 這三道只會降級：沒附來源的建議不輸出、模型自稱缺直接證據不綠、主張驗證不通過或出錯不綠。
+    ebm_hits = _withhold_unsourced_alternatives(ebm_hits)
+
+    if reports_no_direct_evidence(ebm_hits):
+        ebm_hits = _downgrade_green(ebm_hits, {
+            "code": "model_reports_lacking_direct_evidence",
+            "type": "insufficient_evidence",
+            "message": "The generated answer itself states that direct evidence is lacking; green is not allowed",
+        })
+
+    expected = claim_count(ebm_hits)
+    raw = await _run_claim_verifier(dx_summary, case_context, chunks, ebm_hits) if expected else None
+    summary = summarize_claim_verification(raw, expected)
+    if isinstance(raw, dict):
+        if isinstance(raw.get("model"), dict):
+            summary["model"] = raw["model"]
+        if isinstance(raw.get("usage"), dict):
+            summary["usage"] = raw["usage"]
+    ebm_hits["claim_verify"] = summary
+
+    labels = summary.get("claim_labels") or []
+    comments = ebm_hits.get("rag_comments") if isinstance(ebm_hits.get("rag_comments"), list) else []
+    for index, comment in enumerate(comments[:12]):
+        if isinstance(comment, dict):
+            comment["claim_support"] = labels[index] if index < len(labels) else "not_verified"
+
+    verdict = summary.get("verdict")
+    if verdict == CLAIM_ERROR:
+        ebm_hits = _downgrade_green(ebm_hits, {
+            "code": "claim_verifier_unavailable",
+            "type": "claim_verification",
+            "message": "Claim verification could not run; green is not allowed until every claim is verified",
+        })
+    elif verdict == CLAIM_FAIL:
+        ebm_hits = _downgrade_green(ebm_hits, {
+            "code": "claim_verification_failed",
+            "type": "claim_verification",
+            "unsupported_claim_count": summary.get("unsupported_claim_count"),
+            "contradiction_count": summary.get("contradiction_count"),
+            "message": "At least one generated claim is not supported by its cited evidence",
+        })
+    elif verdict != CLAIM_PASS:
+        ebm_hits = _downgrade_green(ebm_hits, {
+            "code": "no_verifiable_claims",
+            "type": "insufficient_evidence",
+            "message": "The answer has no evidence-backed claims to verify; green is not allowed",
+        })
+    return ebm_hits
+
+
 async def run_query(dx_summary: str, case_context: dict = None, filters: dict = None, top_k: int = 10) -> dict:
     query_id = str(uuid.uuid4())
     safe_case_context = dict(case_context or {})
@@ -712,6 +833,8 @@ async def run_query(dx_summary: str, case_context: dict = None, filters: dict = 
 
     if not _demo_candidate_already_guarded(ebm_hits):
         ebm_hits = apply_traffic_light(chunks, ebm_hits, safe_case_context)
+    if not demo_fallback_enabled and ebm_hits.get("status") == "ok":
+        ebm_hits = await _apply_production_claim_gates(dx_summary, safe_case_context, chunks, ebm_hits)
     if demo_fallback_enabled and ebm_hits.get("status") == "ok" and ebm_hits.get("demo_candidate_kind") != "synthetic_ebm_candidate":
         verified_hits = await _apply_demo_verifier_gate(
             query_id=query_id,

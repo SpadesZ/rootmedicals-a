@@ -7,16 +7,21 @@
 
 # File Path: ebm-rag/rag_core/core4_ragging/traffic_light.py
 # Timestamp: 2026-06-16
-# Version: v0.6
+# Version: v0.7
 # Description: Core4 紅綠燈規則引擎（rule-based hard guard）。
 #              explicit hard contraindications force orange; guideline cautions are preserved as warnings.
 #              v0.6 adds conservative ICD-10 gate: missing/malformed ICD
 #              downgrades to review, obvious ICD-vs-A mismatch forces orange.
+#              v0.7 (2026-12-11, M4-2): green 只看「被引用」的證據。以前只要任一檢索結果是
+#              高等級證據就放行綠燈，即使回答根本沒引用它；現在改用 evidence_gate.evidence_basis，
+#              沒有有效引用 → yellow（no_cited_evidence），引用的都不是高等級 → yellow。
+#              禁忌症 hard gate 仍看全部檢索結果（只會更保守）。
 # ----------------------------------------------------------------------------------------------------
 
 import re
 from typing import Any
 
+from rag_core.core4_ragging.evidence_gate import EVIDENCE_HIGH, EVIDENCE_NONE, evidence_basis
 from rag_core.core4_ragging.icd_gate import evaluate_icd_gate
 
 _CONTRAINDICATION_CAUTION_KEYWORDS = {
@@ -81,8 +86,6 @@ _PATIENT_CONTEXT_CAUTION_KEYWORDS = {
     "anticoagulant intolerance"
 }
 
-_GREEN_SIX_S = {"System", "Summaries", "Syntheses"}
-_GREEN_OCEBM = {"Level_1", "Level_2"}
 _VALID_LIGHTS = {"green", "yellow", "orange"}
 
 
@@ -235,17 +238,6 @@ def requires_contraindication_hard_gate(chunks: list, case_context: dict | None 
     return contraindication_hard_gate_reason(chunks, case_context) is not None
 
 
-def _has_strong_evidence(chunks: list) -> bool:
-    for chunk in chunks:
-        six_s_level = chunk.get("six_s_level")
-        ocebm_level = chunk.get("ocebm_level")
-        if six_s_level in _GREEN_SIX_S:
-            return True
-        if ocebm_level in _GREEN_OCEBM:
-            return True
-    return False
-
-
 def _has_warning_code(warnings: list, code: str) -> bool:
     return any(isinstance(warning, dict) and warning.get("code") == code for warning in warnings)
 
@@ -260,6 +252,11 @@ def apply_traffic_light(chunks: list, ebm_result: dict, case_context: dict | Non
         current_light = "yellow"
     ebm_result["light_color"] = current_light
     ebm_result["warnings"] = _ensure_list(ebm_result.get("warnings"))
+    # M4-2：證據等級只算回答真正引用、且存在於本次 retrieval 的 chunk；
+    # 等級讀 retrieval 端 metadata，不採信模型在 sources 裡自報的 six_s/ocebm。
+    # 先算好放進結果，讓 ICD/hard gate 提早 return 的路徑也帶得出引用清單。
+    basis = evidence_basis(safe_chunks, ebm_result)
+    ebm_result["evidence_basis"] = basis
 
     icd_gate = evaluate_icd_gate(case_context)
     ebm_result["icd_gate"] = icd_gate
@@ -323,15 +320,21 @@ def apply_traffic_light(chunks: list, ebm_result: dict, case_context: dict | Non
                 "message": "Retrieved evidence discusses contraindications or bleeding-risk precautions; review patient-specific risk before treatment decisions"
             })
 
-    has_strong = _has_strong_evidence(safe_chunks)
-    if ebm_result["light_color"] == "green" and not has_strong:
+    if ebm_result["light_color"] == "green" and basis["status"] == EVIDENCE_NONE:
         ebm_result["light_color"] = "yellow"
-        ebm_result["warnings"].append({
-            "code": "low_evidence_downgrade",
-            "type": "low_evidence_downgrade",
-            "message": "Green light downgraded because retrieved evidence lacks high-level support"
-        })
-    elif ebm_result["light_color"] not in {"orange", "yellow"} and has_strong:
-        ebm_result["light_color"] = "green"
+        if not _has_warning_code(ebm_result["warnings"], "no_cited_evidence"):
+            ebm_result["warnings"].append({
+                "code": "no_cited_evidence",
+                "type": "insufficient_evidence",
+                "message": "Green light downgraded: the answer cites no retrieved evidence chunk"
+            })
+    elif ebm_result["light_color"] == "green" and basis["status"] != EVIDENCE_HIGH:
+        ebm_result["light_color"] = "yellow"
+        if not _has_warning_code(ebm_result["warnings"], "low_evidence_downgrade"):
+            ebm_result["warnings"].append({
+                "code": "low_evidence_downgrade",
+                "type": "low_evidence_downgrade",
+                "message": "Green light downgraded because the cited evidence lacks high-level support"
+            })
 
     return ebm_result
