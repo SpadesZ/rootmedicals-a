@@ -2,7 +2,8 @@
   "_version_history": [
     "VM delivery config - client 送到雲端 VM (34.81.209.251:8000)。交付版把這份複製成 default_config.json。",
     "v0.1 20260617-2135 - thin capture client 設定：client 只截圖與送出，OCR/normalization 統一由 llmxx-server 執行。",
-    "v0.2 20260617-2135 - 移除 client OCR、preprocess、normalizer、anonymizer 與 server_payload 設定面。"
+    "v0.2 20260617-2135 - 移除 client OCR、preprocess、normalizer、anonymizer 與 server_payload 設定面。",
+    "20261211 - 待更新：rootmedicals-a fix/client-endpoint-and-stale-paths 記錄 34.81.209.251 已無機器、存活的 llmxx-server 在 34.81.52.76；但 Phase 0 M0-4 後 VM 只綁 127.0.0.1、對外走 TLS 反向代理，正確 endpoint 是代理的 https:// 網址，故此處不填明文 http IP。Build-ClientDelivery.ps1 預設拒絕非 https endpoint，打包時請以 -BackendUrl 指定。"
   ],
   "app": {
     "name": "llmxx-client-thin-capture",
