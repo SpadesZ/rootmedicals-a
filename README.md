@@ -146,7 +146,7 @@ cd rootmedicals
 控制台將自動啟動：
 - `llmxx-server` (Port `8017`)
 - `ClinicalGuard Mock HIS`
-- `LocalOCR 輕量截圖客戶端`
+- `thin-capture-client 輕量截圖客戶端`（只截圖與送出，OCR 由 llmxx-server 執行）
 - `LLMEBM 知識庫 UI` (Port `33300`)
 
 ---
