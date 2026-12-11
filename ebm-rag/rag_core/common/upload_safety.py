@@ -4,7 +4,7 @@
 # 輸入契約: 使用者提供的檔名、paper_id 與上傳串流一律視為不可信。
 # 輸出契約: 通過時回傳安全檔名/已解析路徑/寫入位元組數；不通過時拋 UploadRejected(status_code, error_code)。
 # 安全邊界: 寫檔使用 O_EXCL（不覆寫、不跟隨既有 symlink）；超限或檔頭錯誤時刪除半成品。
-# 維護提醒: EBM_RAG_MAX_UPLOAD_MB 調整上限；反向代理仍須設定 request body 上限（multipart 會先落暫存）。
+# 維護提醒: EBM_RAG_MAX_UPLOAD_MB 調整上限；main_rag.py 的 BodySizeLimitMiddleware 在串流時就擋超限 body（M5-10），反向代理仍建議設 body 上限。
 # ----------------------------------------------------------------------------------------------------
 
 from __future__ import annotations

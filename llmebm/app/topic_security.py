@@ -3,12 +3,12 @@
 # 呼叫來源: main_ebm.py 的 Topic content generate route 與 contract tests。
 # 輸入契約: client host、request token、slot/status 與可選 configured token，皆視為不可信輸入。
 # 輸出契約: 僅回傳布林授權結果，不回傳或記錄 secret。
-# 安全邊界: 遠端請求不可利用空 token；dev session 只允許明確 local/dev 環境且仍須 configured token。
+# 安全邊界: 生成一律要 configured token（M5-10 / 審查 F12：不再信任 loopback，同機反向代理會讓所有人看起來都是 loopback）；
+#           dev session 只允許明確 local/dev 環境且仍須 configured token。
 # 維護提醒: 若改成多 instance/公開服務，應改用正式 identity gateway，不在此擴充 ACL。
 # ----------------------------------------------------------------------------------------------------
 
 import hmac
-import ipaddress
 import os
 import threading
 import time
@@ -18,14 +18,23 @@ _RATE_LOCK = threading.Lock()
 _MUTATION_WINDOWS = {}
 
 
+def _configured_secret(value):
+    text = str(value or "").strip()
+    # .env.topic.example 的佔位值不算設定，避免照抄範例就開放生成。
+    if not text or text.lower().startswith("replace-with"):
+        return ""
+    return text
+
+
 def generation_request_authorized(client_host, provided_token, configured_token=None):
-    configured = os.getenv("LLMEBM_TOPIC_GENERATION_TOKEN", "") if configured_token is None else configured_token
-    if configured:
-        return bool(provided_token) and hmac.compare_digest(provided_token, configured)
-    try:
-        return ipaddress.ip_address(client_host or "").is_loopback
-    except ValueError:
+    """Topic generation needs the configured operator token; client_host is ignored (no loopback trust)."""
+    del client_host  # 保留參數相容既有呼叫端；來源位址不能當身分。
+    configured = _configured_secret(
+        os.getenv("LLMEBM_TOPIC_GENERATION_TOKEN", "") if configured_token is None else configured_token
+    )
+    if not configured:
         return False
+    return bool(provided_token) and hmac.compare_digest(str(provided_token), configured)
 
 
 def review_request_authorized(provided_token, configured_token=None):

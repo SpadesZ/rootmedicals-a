@@ -42,6 +42,7 @@ from app.model.topic_content_model import (
     topic_content_db,
     validate_evidence_revision,
 )
+from app.body_limit import BodyLimitRule, BodySizeLimitMiddleware
 from app.endpoint_auth import install_api_key_error_handler, install_session_route, require_llmebm_api_key
 from app.medpilot import build_medpilot_response, smalltalk_response
 from app.topic_security import (
@@ -75,6 +76,11 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+)
+# M5-10（審查 F12）：CSV 上傳在串流時就限制大小（1 MiB 檔案 + 64 KiB multipart 開銷）。
+app.add_middleware(
+    BodySizeLimitMiddleware,
+    rules=(BodyLimitRule("POST", "/api/v1/admin/taxonomy/upload", 1024 * 1024 + 64 * 1024),),
 )
 
 
@@ -1175,14 +1181,9 @@ async def generate_topic_content(topic_name: str, payload: TopicGenerateRequest,
 @app.get("/api/health")
 async def health_check():
     """
-    模組健康度與架構檢查 API
+    公開健康檢查：只回 ok/status（M5-10，審查 F12：不揭露模組、架構或入口資訊）。
     """
-    return {
-        "status": "ok", 
-        "module": "llmebm", 
-        "architecture": "lava DDD namespace",
-        "entrypoint": "main_ebm.py"
-    }
+    return {"ok": True, "status": "ok"}
 
 # ==========================================
 # Admin 全域設定 API 區塊 (新增)

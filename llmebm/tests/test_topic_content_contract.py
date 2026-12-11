@@ -1446,9 +1446,12 @@ class GenerationAuthorizationTests(unittest.TestCase):
         self.assertIn("- ../.env.topic", compose)
         self.assertNotIn("LLMEBM_REVIEW_ADMIN_TOKEN=", compose)
 
-    def test_default_policy_rejects_remote_and_allows_loopback(self):
+    def test_default_policy_rejects_remote_and_loopback_without_token(self):
+        # M5-10（審查 F12）：舊測試鎖住「未設 token 時 loopback 放行」；同機反向代理後所有人都是 loopback，改為拒絕。
         self.assertFalse(generation_request_authorized("203.0.113.10", None, configured_token=""))
-        self.assertTrue(generation_request_authorized("127.0.0.1", None, configured_token=""))
+        self.assertFalse(generation_request_authorized("127.0.0.1", None, configured_token=""))
+        self.assertFalse(generation_request_authorized("127.0.0.1", "replace-with-a-long-random-local-secret",
+                                                       configured_token="replace-with-a-long-random-local-secret"))
 
     def test_configured_token_is_required_and_compared(self):
         self.assertFalse(generation_request_authorized("127.0.0.1", None, configured_token="secret"))

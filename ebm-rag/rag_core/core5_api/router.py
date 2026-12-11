@@ -1,9 +1,10 @@
 # 模組定位: ebm-rag Core5 HTTP API 與 readiness gate。
 # 主要責任: 驗證請求、檢查 LAVA/SQLite/Qdrant readiness、公開 RAG、Topic content 與 mapping review endpoints。
 # 呼叫來源: llmebm、llmxx-server、管理 UI 與本機 smoke/contract checks。
-# 輸入契約: Pydantic request models、loopback/token 授權、active embedding index。
+# 輸入契約: Pydantic request models、token 授權、active embedding index。
 # 輸出契約: fail-closed HTTP JSON、Topic sections、global/scoped evidence revisions 與可診斷 readiness。
-# 安全邊界: Topic generation 限 loopback 或 shared token；未通過 readiness 不執行臨床檢索。
+# 安全邊界: Topic generation 一律要 shared token（不信任 loopback，M5-10）；未通過 readiness 不執行臨床檢索；
+#           公開 /health 只回 ok/status，細節在需驗證的 /health/details。
 # 維護提醒: generate section 必須帶自己的 scoped revision；global revision 僅供舊 caller fallback。
 # ----------------------------------------------------------------------------------------------------
 
@@ -231,8 +232,16 @@ async def _rag_readiness(require_indexed_chunks: bool = True) -> dict:
     db_ok = os.path.exists(RAG_DB_PATH)
     qdrant = qdrant_health()
     lava = _task_readiness()
-    indexed_chunk_count = await sdb.get_indexed_chunk_count()
-    embedding_signatures = await sdb.get_indexed_embedding_signatures()
+    # M5-10（審查 F12）：空資料庫或沒有 schema 時，讀取失敗視為 not_ready，而不是讓例外變 500。
+    db_readable = db_ok
+    indexed_chunk_count = 0
+    embedding_signatures = []
+    if db_ok:
+        try:
+            indexed_chunk_count = await sdb.get_indexed_chunk_count()
+            embedding_signatures = await sdb.get_indexed_embedding_signatures()
+        except Exception:  # noqa: BLE001
+            db_readable = False
     embedding_conn = LLMModel.get_connection_for_task("embedding_dense")
     active_embedding_index = {
         "provider": None,
@@ -265,12 +274,14 @@ async def _rag_readiness(require_indexed_chunks: bool = True) -> dict:
             "indexed_chunk_count": sum(int(signature.get("indexed_chunk_count") or 0) for signature in active_signatures),
             "signatures": active_signatures,
             "collections": active_collections,
-            "quality": await sdb.get_indexed_chunk_quality_summary(active_provider, active_model),
+            "quality": (await sdb.get_indexed_chunk_quality_summary(active_provider, active_model)) if db_readable else None,
             "evidence_revision": _combined_evidence_revision(active_signatures),
         }
 
     if not db_ok:
         reasons.append("sqlite_state_db_missing")
+    elif not db_readable:
+        reasons.append("sqlite_state_db_unreadable")
     if not qdrant.get("ok", False):
         reasons.append("qdrant_unavailable")
     if not lava.get("ready", False):
@@ -298,6 +309,19 @@ async def _rag_readiness(require_indexed_chunks: bool = True) -> dict:
         "active_embedding_index": active_embedding_index,
         "requires_indexed_chunks": require_indexed_chunks
     }
+
+
+async def _safe_rag_readiness(require_indexed_chunks: bool = True) -> dict:
+    """健康檢查用：readiness 任何一步拋錯都視為 not_ready（fail closed），不把例外變成 500。"""
+    try:
+        return await _rag_readiness(require_indexed_chunks=require_indexed_chunks)
+    except Exception as error:  # noqa: BLE001 — health 端點不能因內部錯誤 500
+        return {
+            "ready": False,
+            "reasons": ["readiness_check_failed"],
+            "error": type(error).__name__,
+            "requires_indexed_chunks": require_indexed_chunks,
+        }
 
 
 def _task_ready(readiness: dict, task_id: str) -> bool:
@@ -363,18 +387,18 @@ def _raise_topic_not_ready(readiness: dict) -> None:
 
 
 def _authorize_topic_content_request(request: Request) -> None:
-    configured_token = os.getenv("LLMEBM_TOPIC_GENERATION_TOKEN", "")
-    if configured_token:
-        supplied_token = request.headers.get("X-LLMEBM-Topic-Token", "")
-        if supplied_token and hmac.compare_digest(supplied_token, configured_token):
-            return
-        raise HTTPException(status_code=401, detail="Invalid or missing topic generation token")
-    client_host = str(getattr(getattr(request, "client", None), "host", "") or "").strip().lower()
-    if client_host not in {"127.0.0.1", "::1", "localhost"}:
+    # M5-10（審查 F12）：不再信任 loopback 來源位址（同機反向代理後每個人都像 loopback）；
+    # 一律要 LLMEBM_TOPIC_GENERATION_TOKEN，未設定（或仍是範例佔位值）時拒絕。
+    configured_token = os.getenv("LLMEBM_TOPIC_GENERATION_TOKEN", "").strip()
+    if not configured_token or configured_token.lower().startswith("replace-with"):
         raise HTTPException(
             status_code=403,
-            detail="Topic generation is loopback-only unless LLMEBM_TOPIC_GENERATION_TOKEN is configured",
+            detail="Topic generation requires LLMEBM_TOPIC_GENERATION_TOKEN to be configured",
         )
+    supplied_token = request.headers.get("X-LLMEBM-Topic-Token", "")
+    if supplied_token and hmac.compare_digest(supplied_token, configured_token):
+        return
+    raise HTTPException(status_code=401, detail="Invalid or missing topic generation token")
 
 
 # ──────────────────────────────────────────────
@@ -384,12 +408,22 @@ def _authorize_topic_content_request(request: Request) -> None:
 @router.get("/health")
 async def rag_health():
     """
-    系統健康檢查：SQLite、Qdrant、LAVA task binding 三合一。
+    公開健康檢查（不需金鑰）：只回 ok/status，不揭露 readiness、模型、品質或 index 細節（M5-10，審查 F12）。
+    readiness 檢查本身出錯（例如空資料庫）時回 not_ready，不回 500。
     """
-    readiness = await _rag_readiness(require_indexed_chunks=True)
+    readiness = await _safe_rag_readiness()
+    return {"ok": bool(readiness.get("ready")), "status": "ready" if readiness.get("ready") else "not_ready"}
+
+
+@router.get("/health/details")
+async def rag_health_details():
+    """
+    需要金鑰的完整 readiness：SQLite、Qdrant、LAVA task binding、active embedding index。
+    """
+    readiness = await _safe_rag_readiness()
     return {
-        "ok": readiness["ready"],
-        "status": "ready" if readiness["ready"] else "not_ready",
+        "ok": bool(readiness.get("ready")),
+        "status": "ready" if readiness.get("ready") else "not_ready",
         "readiness": readiness
     }
 

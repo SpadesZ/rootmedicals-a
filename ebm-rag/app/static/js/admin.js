@@ -10,7 +10,7 @@
 /*
 File Path: ebm-rag/app/static/js/admin.js
 Timestamp: 2026-06-15
-Version: v2.4
+Version: v2.5 (M5-10: readiness panel reads the authenticated /api/v1/rag/health/details)
 Description: RAG Admin 管理腳本。保留歷史清單與 Extraction Viewer，新增 Literature Search、Knowledge Index、Query Tester、Retrieval Log、demo verifier fallback 串接。
              RAG readiness 未通過時禁用 Query，並以 health panel 呈現 LAVA/Qdrant/index 狀態。
 ----------------------------------------------------------------------------------------------------
@@ -429,7 +429,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const loadRagReadiness = async () => {
         try {
-            const payload = await fetchJson('/api/v1/rag/health');
+            const payload = await fetchJson('/api/v1/rag/health/details');
             renderRagReadiness(payload);
             return payload;
         } catch (error) {

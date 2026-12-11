@@ -22,7 +22,7 @@
 - `step5_reconstructor.py` 目前若找不到 LAVA matching task，會使用 mock `execute_semantic_reconstruction`。後續不可再 silent mock。
 - `rag_core/core1_ingestion` 到 `core5_api` 目前是空目錄。
 - `lava/llm_model.py` 有可重用 SQLite CRUD，但 `DEFAULT_TASKS` 還是 FYEDL 任務。
-- `lava/llm_routes.py` 是 Flask Blueprint，不能直接掛入目前 FastAPI。
+- `lava/llm_routes.py` 是 Flask Blueprint，不能直接掛入目前 FastAPI。（2026-12-11 Round 2 M5-10：從未註冊，已刪除。）
 - `lava/adapter/` 與 `lava/matching_tasks/` 目前是空目錄。
 - `docker-compose-rag.yml` 目前只有 `ebm-rag-engine`，尚未加入 Qdrant。
 - `requirements.txt` 目前只有 core0 OCR/layout 需要的依賴，缺 `httpx`、`aiosqlite`、`qdrant-client`、token chunking 工具等。

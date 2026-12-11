@@ -1,6 +1,6 @@
 ﻿# 檔案路徑: rootmedicals-a/RootMedicals-Control.ps1
 # 產生時間: 2026-06-25 15:35 +08:00
-# 版本: v0.3-控制台主題入口
+# 版本: v0.4-控制台主題入口（2026-12-11, M5-10：模式旗標改讀需金鑰的 /api/health/details）
 # 說明: RootMedicals-A 單一控制入口，用於啟停 server、thin capture client、HIS 與 RAG/LAVA，
 #       並在啟動模式前選擇醫師提醒浮窗主題。這支腳本是交付時建議使用的唯一入口，
 #       讓操作者不需要分別記住 server/client/RAG 的多支啟動腳本。
@@ -35,6 +35,7 @@ $ClientStart = Join-Path $ClientDir "Start-ThinCapture-System.ps1"
 $ClientStop = Join-Path $ClientDir "Stop-ThinCapture-System.ps1"
 $ClientStatePath = Join-Path $ClientDir "runtime\thin_capture_processes.json"
 $ServerHealthUrl = "http://127.0.0.1:8017/api/health"
+$ServerHealthDetailsUrl = "http://127.0.0.1:8017/api/health/details"
 $DoctorViewerUrl = "http://127.0.0.1:8017/demo/latest"
 $RagHealthUrl = "http://127.0.0.1:33301/api/v1/rag/health"
 $RagAdminUrl = "http://127.0.0.1:33301/admin"
@@ -132,9 +133,11 @@ function Invoke-ProjectPowerShell {
 }
 
 function Get-JsonOrNull {
-    param([string]$Url)
+    param([string]$Url, [string]$ApiKey = "")
     try {
-        $response = Invoke-RestMethod -Uri $Url -Method Get -TimeoutSec 3
+        $headers = @{}
+        if (-not [string]::IsNullOrWhiteSpace($ApiKey)) { $headers["X-API-Key"] = $ApiKey }
+        $response = Invoke-RestMethod -Uri $Url -Method Get -TimeoutSec 3 -Headers $headers
         if ($null -ne $response -and $response -is [string]) {
             return $response | ConvertFrom-Json
         }
@@ -142,6 +145,12 @@ function Get-JsonOrNull {
     } catch {
         return $null
     }
+}
+
+# M5-10（審查 F12）：公開 /api/health 只回 ok/status；模式旗標在需金鑰的 /api/health/details。
+function Get-ServerHealthDetails {
+    if ([string]::IsNullOrWhiteSpace($env:LLMXX_SERVER_API_KEY)) { return $null }
+    return Get-JsonOrNull -Url $ServerHealthDetailsUrl -ApiKey $env:LLMXX_SERVER_API_KEY
 }
 
 function Test-PidRunning {
@@ -180,11 +189,14 @@ function Get-RootMedicalsStatus {
 
     $serverOnline = $null -ne $server -and [bool]$server.ok
     $serverMode = "offline"
-    if ($serverOnline) {
+    $details = if ($serverOnline) { Get-ServerHealthDetails } else { $null }
+    if ($serverOnline -and $null -eq $details) {
+        $serverMode = "online (mode needs LLMXX_SERVER_API_KEY)"
+    } elseif ($serverOnline) {
         $serverMode = "Live RAG"
-        if ($server.checks -and ($server.checks.PSObject.Properties.Name -contains "demo_fixture") -and [string]$server.checks.demo_fixture -eq "enabled") {
+        if ($details.checks -and ($details.checks.PSObject.Properties.Name -contains "demo_fixture") -and [string]$details.checks.demo_fixture -eq "enabled") {
             $serverMode = "Demo Fixture"
-        } elseif ($server.checks -and ($server.checks.PSObject.Properties.Name -contains "rag_synthetic_fallback") -and [string]$server.checks.rag_synthetic_fallback -eq "enabled") {
+        } elseif ($details.checks -and ($details.checks.PSObject.Properties.Name -contains "rag_synthetic_fallback") -and [string]$details.checks.rag_synthetic_fallback -eq "enabled") {
             $serverMode = "Live RAG + Synthetic"
         }
     }
@@ -195,6 +207,8 @@ function Get-RootMedicalsStatus {
             $ragReady = [bool]$rag.ready
         } elseif ($rag.PSObject.Properties.Name -contains "readiness" -and $rag.readiness -and ($rag.readiness.PSObject.Properties.Name -contains "ready")) {
             $ragReady = [bool]$rag.readiness.ready
+        } elseif ($rag.PSObject.Properties.Name -contains "ok") {
+            $ragReady = [bool]$rag.ok
         }
     }
     return [ordered]@{

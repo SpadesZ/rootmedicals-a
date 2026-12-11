@@ -7,7 +7,7 @@
 
 # File Path: ebm-rag/main_rag.py
 # Timestamp: 2026-06-08
-# Version: v1.2 (2026-12-11, Round 2 M5-5：直接執行只綁 127.0.0.1)
+# Version: v1.3 (2026-12-11, Round 2 M5-5：直接執行只綁 127.0.0.1；M5-10：上傳串流限制大小)
 # Description: RootMedicals EBM-RAG FastAPI entrypoint.
 #              Splits Core0 extraction completion from RAG index readiness for user-facing status.
 # Legacy Notes:
@@ -50,6 +50,7 @@ from rag_core.core0_literature.lit_pipeline.lit_orchestrator import main_orchest
 from rag_core.core0_literature.lit_collector import collect_unified_raw_data
 from rag_core.common.state_db import init_db
 from rag_core.common.service_auth import ApiKeyAuthMiddleware, PublicRoute
+from rag_core.common.body_limit import BodyLimitRule, BodySizeLimitMiddleware
 from rag_core.common.upload_safety import (
     UploadRejected,
     max_upload_bytes,
@@ -94,6 +95,12 @@ EBM_RAG_PUBLIC_ROUTES = (
 )
 # <img src="/outputs/..."> 無法帶 header；僅此前綴的 GET/HEAD 接受 rm_api_key cookie。
 EBM_RAG_COOKIE_AUTH_PATHS = ("/outputs/",)
+# M5-10（審查 F12）：上傳在串流時就限制大小，不等 Starlette 把整個 multipart 落到暫存檔
+# （上限 = EBM_RAG_MAX_UPLOAD_MB + 1 MiB multipart 欄位開銷）。auth 在外層，先驗證再收 body。
+app.add_middleware(
+    BodySizeLimitMiddleware,
+    rules=(BodyLimitRule("POST", "/api/v1/upload", lambda: max_upload_bytes() + 1024 * 1024),),
+)
 app.add_middleware(
     ApiKeyAuthMiddleware,
     key_env=EBM_RAG_API_KEY_ENV,

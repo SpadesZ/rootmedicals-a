@@ -2,6 +2,7 @@
 # 說明: 醫師端控制台 GUI，專門對接已部署至 GCP VM 的後端服務。
 # 更版: 2026-09-10 GUI 只保留 Start Live RAG。LiveSynthetic / DemoFixture 是 server 端
 #       互斥狀態，client 切不了，在目前 VM 部署下按了必定失敗；兩者仍可用 -Action 走 CLI。
+# 更版: 2026-12-11 M5-10（審查 F12）：公開 /api/health 只回 ok/status；模式旗標用 LLMXX_SERVER_API_KEY 讀 /api/health/details。
 
 param(
     [ValidateSet("Gui", "Status", "Live", "LiveSynthetic", "DemoFixture", "Stop")]
@@ -28,6 +29,7 @@ if ($EndpointUri.Scheme -notin @("http", "https") -or [string]::IsNullOrWhiteSpa
 }
 $ServerBaseUrl = $EndpointUri.GetLeftPart([UriPartial]::Authority)
 $ServerHealthUrl = "$ServerBaseUrl/api/health"
+$ServerHealthDetailsUrl = "$ServerBaseUrl/api/health/details"
 $DoctorViewerUrl = "$ServerBaseUrl/demo/latest"
 
 function Add-LogLine {
@@ -110,10 +112,12 @@ function Invoke-ProjectPowerShell {
 }
 
 function Get-JsonOrNull {
-    param([string]$Url)
+    param([string]$Url, [string]$ApiKey = "")
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
-        $response = Invoke-RestMethod -Uri $Url -Method Get -TimeoutSec 3
+        $headers = @{}
+        if (-not [string]::IsNullOrWhiteSpace($ApiKey)) { $headers["X-API-Key"] = $ApiKey }
+        $response = Invoke-RestMethod -Uri $Url -Method Get -TimeoutSec 3 -Headers $headers
         if ($null -ne $response -and $response -is [string]) {
             return $response | ConvertFrom-Json
         }
@@ -121,6 +125,12 @@ function Get-JsonOrNull {
     } catch {
         return $null
     }
+}
+
+# M5-10（審查 F12）：公開 /api/health 只回 ok/status；模式旗標在需金鑰的 /api/health/details。
+function Get-ServerHealthDetails {
+    if ([string]::IsNullOrWhiteSpace($env:LLMXX_SERVER_API_KEY)) { return $null }
+    return Get-JsonOrNull -Url $ServerHealthDetailsUrl -ApiKey $env:LLMXX_SERVER_API_KEY
 }
 
 function Test-PidRunning {
@@ -154,11 +164,14 @@ function Get-RootMedicalsStatus {
 
     $serverOnline = $null -ne $server -and [bool]$server.ok
     $serverMode = "offline"
-    if ($serverOnline) {
+    $details = if ($serverOnline) { Get-ServerHealthDetails } else { $null }
+    if ($serverOnline -and $null -eq $details) {
+        $serverMode = "online (VM; mode needs LLMXX_SERVER_API_KEY)"
+    } elseif ($serverOnline) {
         $serverMode = "Live RAG (VM)"
-        if ($server.checks -and ($server.checks.PSObject.Properties.Name -contains "demo_fixture") -and [string]$server.checks.demo_fixture -eq "enabled") {
+        if ($details.checks -and ($details.checks.PSObject.Properties.Name -contains "demo_fixture") -and [string]$details.checks.demo_fixture -eq "enabled") {
             $serverMode = "Demo Fixture (VM)"
-        } elseif ($server.checks -and ($server.checks.PSObject.Properties.Name -contains "rag_synthetic_fallback") -and [string]$server.checks.rag_synthetic_fallback -eq "enabled") {
+        } elseif ($details.checks -and ($details.checks.PSObject.Properties.Name -contains "rag_synthetic_fallback") -and [string]$details.checks.rag_synthetic_fallback -eq "enabled") {
             $serverMode = "Live + Synthetic (VM)"
         }
     }
@@ -191,10 +204,14 @@ function Start-Mode {
     if ($null -eq $server -or -not [bool]$server.ok) {
         throw "Cannot reach llmxx-server: $ServerHealthUrl"
     }
-    if ($Mode -eq "LiveSynthetic" -and [string]$server.checks.rag_synthetic_fallback -ne "enabled") {
+    $details = Get-ServerHealthDetails
+    if ($Mode -ne "Live" -and $null -eq $details) {
+        throw "Cannot verify the VM server mode: set LLMXX_SERVER_API_KEY so /api/health/details can be read."
+    }
+    if ($Mode -eq "LiveSynthetic" -and [string]$details.checks.rag_synthetic_fallback -ne "enabled") {
         throw "VM server is not in Live + Synthetic mode. Start rootmedicals-control.sh with LiveSynthetic on the VM first."
     }
-    if ($Mode -eq "DemoFixture" -and [string]$server.checks.demo_fixture -ne "enabled") {
+    if ($Mode -eq "DemoFixture" -and [string]$details.checks.demo_fixture -ne "enabled") {
         throw "VM server is not in Demo Fixture mode. Start that mode on the VM first."
     }
     Stop-ServerAndClient -LogBox $LogBox

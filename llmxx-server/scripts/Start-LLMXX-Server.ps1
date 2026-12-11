@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/scripts/Start-LLMXX-Server.ps1
 # 產生時間: 2026-06-17 16:10 +08:00
-# 版本: v0.2（2026-12-11, Round 2 M5-1：demo 模式設定 ROOTMEDICALS_ENV=dev；非 dev 環境拒絕 demo 模式）
+# 版本: v0.3（2026-12-11, Round 2 M5-1：demo 模式設定 ROOTMEDICALS_ENV=dev；非 dev 環境拒絕 demo 模式；M5-10：模式旗標改讀 /api/health/details）
 # 說明: llmxx-server 內部維運腳本，供 RootMedicals-Control 或工程診斷呼叫。
 # 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
 # ----------------------------------------------------------------------------------------------------
@@ -21,6 +21,8 @@ $PidPath = Join-Path $DataDir "llmxx_server_$Port.pid"
 $LogPath = Join-Path $DataDir "llmxx_server_$Port.out.log"
 $ErrPath = Join-Path $DataDir "llmxx_server_$Port.err.log"
 $HealthUrl = "http://127.0.0.1:$Port/api/health"
+# M5-10（審查 F12）：模式旗標只在需金鑰的 /api/health/details。
+$HealthDetailsUrl = "http://127.0.0.1:$Port/api/health/details"
 $DemoUrl = "http://127.0.0.1:$Port/demo/latest"
 
 function Write-Step {
@@ -59,7 +61,9 @@ function Test-Health {
 function Get-HealthPayload {
     param([string]$Url)
     try {
-        $response = Invoke-RestMethod -Uri $Url -Method Get -TimeoutSec 2
+        $headers = @{}
+        if (-not [string]::IsNullOrWhiteSpace($env:LLMXX_SERVER_API_KEY)) { $headers["X-API-Key"] = $env:LLMXX_SERVER_API_KEY }
+        $response = Invoke-RestMethod -Uri $Url -Method Get -TimeoutSec 2 -Headers $headers
         if ($null -ne $response -and $response -is [string]) {
             return $response | ConvertFrom-Json
         }
@@ -134,7 +138,14 @@ Write-Step "Python: $ServerPython"
 $existingPid = Get-ListeningProcessId -TargetPort $Port
 if ($null -ne $existingPid) {
     Write-Step "Port $Port is already listening by PID $existingPid."
-    $healthPayload = Get-HealthPayload -Url $HealthUrl
+    $healthPayload = Get-HealthPayload -Url $HealthDetailsUrl
+    if ($null -eq $healthPayload -and ($DemoFixture -or $SyntheticFallback) -and (Test-Health -Url $HealthUrl)) {
+        Write-Host "[LLMXX] Server is already running, but its mode cannot be read without LLMXX_SERVER_API_KEY." -ForegroundColor Yellow
+        exit 1
+    }
+    if ($null -eq $healthPayload) {
+        $healthPayload = Get-HealthPayload -Url $HealthUrl
+    }
     if ($null -ne $healthPayload -and [bool]$healthPayload.ok) {
         $demoMode = ""
         if ($healthPayload.checks -and ($healthPayload.checks.PSObject.Properties.Name -contains "demo_fixture")) {

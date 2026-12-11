@@ -9,7 +9,7 @@
 
 # File Path: ebm-rag/lava/api_router.py
 # Timestamp: 2026-06-16
-# Version: v0.8
+# Version: v0.9
 # Description: LAVA FastAPI APIRouter。掛載至 main_rag.py。
 #              提供 connections / models / verify / tasks / bindings / invoke 等路由。
 #              所有回應為 JSON；API key 絕不明文回傳；task binding 必須連到 capability-verified active connection。
@@ -140,8 +140,21 @@ def _task_readiness() -> dict:
 
 @router.get("/health")
 async def lava_health():
-    readiness = _task_readiness()
-    return {"ok": readiness["ready"], "service": "LAVA", "readiness": readiness}
+    # M5-10（審查 F12）：公開端點只回 ok/status；task binding、模型與 connection 細節移到需金鑰的 /health/details。
+    try:
+        ready = bool(_task_readiness().get("ready"))
+    except Exception:  # noqa: BLE001 — 空資料庫等錯誤視為 not_ready，不回 500
+        ready = False
+    return {"ok": ready, "status": "ready" if ready else "not_ready"}
+
+
+@router.get("/health/details")
+async def lava_health_details():
+    try:
+        readiness = _task_readiness()
+    except Exception as error:  # noqa: BLE001
+        readiness = {"ready": False, "error": type(error).__name__, "tasks": {}}
+    return {"ok": bool(readiness.get("ready")), "service": "LAVA", "readiness": readiness}
 
 
 @router.get("/connections")

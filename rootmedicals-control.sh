@@ -2,7 +2,7 @@
 # 檔案路徑: rootmedicals-control.sh
 # 產生時間: 2026-07-06 +08:00
 # 說明: Linux/Debian 系統專用的一鍵啟停與狀態監控腳本。
-# 版本: v0.2（2026-12-11, Round 2 M5-5 / M5-1 / G8 / 審查 F4、F11）
+# 版本: v0.3（2026-12-11, Round 2 M5-5 / M5-1 / G8 / M5-10 / 審查 F4、F11、F12）
 #   - 所有服務只綁 127.0.0.1（uvicorn --host 127.0.0.1；Qdrant 以 QDRANT__SERVICE__HOST=127.0.0.1）。
 #     需要從其他主機連線時，請在前面放 TLS 反向代理（見 docker-compose.vm.yml 說明），不要改這裡的 host。
 #   - Qdrant 必須設定 QDRANT__SERVICE__API_KEY（.env.topic）；未設定時拒絕啟動（fail closed）。
@@ -104,11 +104,23 @@ status() {
     if [ ! -z "$server_p" ]; then
         local health_check=$(curl -s http://localhost:8017/api/health)
         if [ ! -z "$health_check" ]; then
-            local mode_desc="Live"
-            if echo "$health_check" | grep -q '"demo_fixture":"enabled"'; then
-                mode_desc="DemoFixture"
-            elif echo "$health_check" | grep -q '"rag_synthetic_fallback":"enabled"'; then
-                mode_desc="LiveSynthetic"
+            # M5-10（審查 F12）：公開 /api/health 只回 ok/status；模式旗標要用金鑰讀 /api/health/details。
+            # 金鑰經 stdin 給 curl（-H @-），不出現在 process 參數列。
+            local mode_desc="mode unknown: no LLMXX_SERVER_API_KEY"
+            local status_key="${LLMXX_SERVER_API_KEY:-}"
+            if [ -z "$status_key" ] && [ -f "$ROOT_DIR/.env.topic" ]; then
+                status_key=$(sed -n 's/^LLMXX_SERVER_API_KEY=//p' "$ROOT_DIR/.env.topic" | tail -n 1)
+            fi
+            if [ -n "$status_key" ]; then
+                local details=$(printf 'X-API-Key: %s\n' "$status_key" | curl -s -H @- http://localhost:8017/api/health/details)
+                mode_desc="Live"
+                if echo "$details" | grep -q '"demo_fixture":"enabled"'; then
+                    mode_desc="DemoFixture"
+                elif echo "$details" | grep -q '"rag_synthetic_fallback":"enabled"'; then
+                    mode_desc="LiveSynthetic"
+                elif ! echo "$details" | grep -q '"checks"'; then
+                    mode_desc="mode unknown: details rejected"
+                fi
             fi
             printf "%-15s %-8s %-8s %-25s\n" "llmxx-server" "8017" "ONLINE" "PID: $server_p ($mode_desc)"
         else

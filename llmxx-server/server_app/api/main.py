@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/api/main.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.3（2026-12-11 Round 2 M5-8：稽核涵蓋拒絕/衝突/重送；稽核寫入失敗 fail closed）
+# 版本: v0.4（2026-12-11 Round 2 M5-8：稽核涵蓋拒絕/衝突/重送；稽核寫入失敗 fail closed；M5-10：公開 health 最小化）
 # 模組定位:
 #   FastAPI 對外入口。醫師端 thin client、replay script、demo viewer 都從這裡進出 llmxx-server。
 # 主要責任:
@@ -48,6 +48,7 @@ from ..contracts.schemas import ClinicalParse, EncryptedEnvelope, FormalClientPa
 from ..infra.security import SafeIntakeError, decrypt_envelope, payload_hash, patient_uid_ref, reject_forbidden_payload_shape, safe_json_loads
 from ..ocr.server_ocr import missing_ocr_dependencies, screenshot_payload_to_formal
 from ..infra.audit_chain import audit_fail_closed
+from ..infra.body_limit import BodyLimitRule, BodySizeLimitMiddleware
 from ..infra.query_audit import append_intake_audit, build_intake_audit_record, start_llm_call_collection
 from ..infra.service_auth import ApiKeyAuthMiddleware, PublicRoute
 from ..infra.settings import STATIC_DIR, ensure_runtime_dirs, settings
@@ -67,6 +68,10 @@ LLMXX_PUBLIC_ROUTES = (
     PublicRoute("/demo/latest"),
     PublicRoute("/static/", prefix=True),
 )
+# M5-10（審查 F12）：intake body 在串流時就限制大小（截圖 8 MiB base64 後約 11 MiB，上限 16 MiB）。
+# auth 在外層（後加入者在外），先驗證再收 body。
+INTAKE_MAX_BODY_BYTES = 16 * 1024 * 1024
+app.add_middleware(BodySizeLimitMiddleware, rules=(BodyLimitRule("POST", "/api/intake", INTAKE_MAX_BODY_BYTES),))
 app.add_middleware(
     ApiKeyAuthMiddleware,
     key_env=LLMXX_SERVER_API_KEY_ENV,
@@ -269,6 +274,14 @@ async def safe_exception_handler(request: Request, exc: Exception):
 
 @app.get("/api/health")
 async def health():
+    # M5-10（審查 F12）：公開端點只回 ok/status；版本、OCR 相依、demo/synthetic 旗標等細節在需金鑰的
+    # /api/health/details。
+    missing_ocr = missing_ocr_dependencies()
+    return {"ok": not missing_ocr, "status": "ok" if not missing_ocr else "not_ready"}
+
+
+@app.get("/api/health/details")
+async def health_details():
     missing_ocr = missing_ocr_dependencies()
     return {
         "ok": not missing_ocr,
