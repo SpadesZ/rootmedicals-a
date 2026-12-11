@@ -27,7 +27,8 @@
 #   (1) evidence_basis.status == cited_high_grade，而且本檔用 retrieval.chunks 的 metadata 自己重算：
 #       每一條有文字的 rag_comment 都引用到本次 retrieval 裡的高等級 chunk；
 #   (2) 醫師看到的 headline 只取 short_comment（不再退回 summary），而且必須非空、supported；
-#   (3) 任何 demo_ 開頭的 warning code 也視為 demo 結果（正式環境不綠）。
+#   (3) 任何 demo_ 開頭的 warning code 也視為 demo 結果（正式環境不綠）；
+#   (4) ICD/處置硬閘門同時檢查 LLM 改寫後的 tx 與 P 欄 deterministic 原文（tx_source_text）。
 # 維護提醒:
 #   修改 reason code 時要同步更新 doctor_alert_widget.py 的臨床文字對照。
 #   ICD/A 或 ICD/P 硬錯配是最優先原因；這種情境不要再混入缺文獻或 claim 分數不足，
@@ -285,7 +286,8 @@ def _local_icd_gate_for_clinical(clinical: ClinicalParse, code: str, diagnosis_l
     # 程式筆記：P 欄是實際處置方向。若 ICD/A 是過敏性鼻炎，但處置寫成
     # AF 抗凝血；或 ICD/A 是 AF，但處置寫成鼻炎用藥，這是醫師端應立即
     # 看見的高風險錯配，因此直接橘燈。
-    treatment_reason = _icd_tx_mismatch_reason(code, clinical.tx)
+    # Round 2 Fix-2：tx 可能是 LLM 改寫過的版本，所以 P 欄 deterministic 原文（tx_source_text）也要檢查。
+    treatment_reason = _icd_tx_mismatch_reason(code, clinical.tx) or _icd_tx_mismatch_reason(code, clinical.tx_source_text)
     if treatment_reason:
         return {"status": "fail", "code": code, "family": code[:3], "expected_label": expected_label, "reason": treatment_reason}
 

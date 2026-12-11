@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/api/main.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.4（2026-12-11 Round 2 M5-8：稽核涵蓋拒絕/衝突/重送；稽核寫入失敗 fail closed；M5-10：公開 health 最小化）
+# 版本: v0.5（2026-12-11 Round 2 Fix-2：LLM 補強 tx 時保留 deterministic 處置原文給 ICD/處置硬閘門）
+# 前版: v0.4（2026-12-11 Round 2 M5-8：稽核涵蓋拒絕/衝突/重送；稽核寫入失敗 fail closed；M5-10：公開 health 最小化）
 # 模組定位:
 #   FastAPI 對外入口。醫師端 thin client、replay script、demo viewer 都從這裡進出 llmxx-server。
 # 主要責任:
@@ -146,6 +147,8 @@ async def _maybe_enrich_clinical_parse(payload: FormalClientPayload, clinical: C
     if str(candidate.get("status") or "").lower() != "ok":
         return clinical
     merged = clinical.model_dump()
+    # Round 2 Fix-2：模型改寫的 tx 不能取代 ICD/處置硬閘門看的原文（response_builder 兩者都檢查）。
+    merged["tx_source_text"] = clinical.tx_source_text or clinical.tx
     for key in ["dx", "tx", "hx"]:
         value = str(candidate.get(key) or "").strip()
         if value:
