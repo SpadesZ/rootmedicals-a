@@ -7,14 +7,22 @@
 
 # File Path: ebm-rag/rag_core/core4_ragging/demo_verifier.py
 # Timestamp: 2026-06-17 14:35 +08:00
-# Version: v0.3
+# Version: v0.4
 # Description: Demo-only verifier gate for synthetic EBM fallback.
-#              LLM claim verification is advisory; deterministic scoring decides accept/reject.
+#              LLM claim verification is required (no deterministic fallback since v0.4);
+#              deterministic scoring then decides accept/reject.
 #              Commercial builds can remove this module and its optional LAVA tasks without touching core RAG.
 #              v0.3 adds conservative deterministic claim verification fallback
 #              when the provider is rate-limited or unavailable.
+#              v0.4 (2026-12-11, Round 2 M5-1 / 審查 F1):
+#              - demo 路徑只有 ROOTMEDICALS_ENV=dev 才能開；正式環境（vm、空值、local、test…）請求裡的
+#                demo_synthetic_fallback 一律無效，請求內容不能改變驗證強度。
+#              - 移除 v0.3 的「45% 字詞重疊」備援：它會把和來源意思相反的主張（「建議」vs「不建議」）
+#                判成 supported。claim_verify 不可用時一律 fail closed（claim_verifier_not_ready → reject）。
+#              - score_candidate 可接收 pipeline 已經跑過的 production claim_verify 結果，避免重複呼叫 LLM。
 # ----------------------------------------------------------------------------------------------------
 
+import os
 from typing import Any
 
 from rag_core.common.chunk_quality import summarize_chunk_quality
@@ -39,7 +47,21 @@ def _as_bool(value: Any) -> bool:
     return False
 
 
-def demo_synthetic_fallback_enabled(filters: dict | None) -> bool:
+ENVIRONMENT_ENV = "ROOTMEDICALS_ENV"
+# M5-1：demo 路徑只允許在明確標示為 dev 的環境。刻意不含 local/test：那兩個標籤也用在
+# 「接近正式」的單機部署與 CI，demo 的 synthetic 候選不能在那裡被請求打開。
+DEMO_ENVIRONMENTS = frozenset({"dev"})
+
+
+def demo_paths_allowed(environ=None) -> bool:
+    env = os.environ if environ is None else environ
+    return str(env.get(ENVIRONMENT_ENV, "") or "").strip().lower() in DEMO_ENVIRONMENTS
+
+
+def demo_synthetic_fallback_enabled(filters: dict | None, environ=None) -> bool:
+    """The request flag only counts in a dev environment; elsewhere it is ignored (fail closed)."""
+    if not demo_paths_allowed(environ):
+        return False
     safe_filters = filters if isinstance(filters, dict) else {}
     return _as_bool(safe_filters.get("demo_synthetic_fallback"))
 
@@ -142,83 +164,15 @@ def _comment_claims(ebm_hits: dict) -> list[dict]:
     return claims
 
 
-def _source_chunk_text(chunks: list, chunk_ids: set[str]) -> str:
-    safe_chunks = [chunk for chunk in chunks if isinstance(chunk, dict)] if isinstance(chunks, list) else []
-    texts = []
-    for chunk in safe_chunks:
-        chunk_id = str(chunk.get("chunk_id") or "")
-        if chunk_id in chunk_ids:
-            payload = chunk.get("payload") if isinstance(chunk.get("payload"), dict) else {}
-            # Source text often abbreviates the diagnosis (for example, AF),
-            # while the cited metadata retains the normalized disease name.
-            texts.append(" ".join([
-                str(_chunk_value(chunk, "disease") or ""),
-                str(chunk.get("text") or payload.get("text") or ""),
-            ]))
-    return " ".join(texts)
-
-
-_STOPWORDS = {
-    "the", "and", "for", "with", "that", "this", "from", "into", "using", "used",
-    "plan", "evidence", "guideline", "retrieved", "documented", "supports",
-    "support", "therapy", "treatment", "patient"
-}
-
-
-def _claim_tokens(value: Any) -> set[str]:
-    tokens = _normalize_tokens(value)
-    return {token for token in tokens if token not in _STOPWORDS and len(token) >= 4}
-
-
-def _deterministic_claim_verify(chunks: list, ebm_hits: dict, failure_reason: str) -> dict:
-    claims = _comment_claims(ebm_hits)
-    if not claims:
-        return {
-            "status": "failed",
-            "error": "deterministic verifier requires ebm_hits.rag_comments",
-            "claims": [],
-            "unsupported_claim_count": 0,
-            "contradiction_count": 0,
-            "overall_claim_support": 0.0
-        }
-
-    normalized = []
-    supported_count = 0
-    unsupported_count = 0
-    for claim in claims:
-        chunk_ids = {str(source.get("chunk_id") or "").strip() for source in claim["sources"] if source.get("chunk_id")}
-        evidence_text = _source_chunk_text(chunks, chunk_ids)
-        claim_tokens = _claim_tokens(claim["claim"])
-        evidence_tokens = _claim_tokens(evidence_text)
-        overlap = len(claim_tokens.intersection(evidence_tokens))
-        denominator = max(1, min(len(claim_tokens), 12))
-        support_ratio = overlap / denominator
-        has_traceable_source = bool(chunk_ids) and bool(evidence_text)
-        if has_traceable_source and support_ratio >= 0.45:
-            support = "supported"
-            supported_count += 1
-        else:
-            support = "not_enough_evidence"
-            unsupported_count += 1
-        normalized.append({
-            "claim_index": claim["claim_index"],
-            "support": support,
-            "supporting_chunk_ids": sorted(chunk_ids),
-            "rationale": f"deterministic token overlap={support_ratio:.2f}; fallback_reason={failure_reason[:120]}",
-            "risk": "low" if support == "supported" else "medium"
-        })
-
+def _claim_verifier_unavailable(claims_count: int, failure_reason: str) -> dict:
+    """M5-1：LLM 驗證器不可用時的結果。永遠不是 status=ok，因此 _hard_failures 會給 claim_verifier_not_ready。"""
     return {
-        "status": "ok",
-        "claims": normalized,
-        "unsupported_claim_count": unsupported_count,
+        "status": "failed",
+        "error": str(failure_reason or "claim_verify unavailable")[:200],
+        "claims": [],
+        "unsupported_claim_count": claims_count,
         "contradiction_count": 0,
-        "overall_claim_support": supported_count / max(1, len(claims)),
-        "model": {
-            "provider": "deterministic",
-            "model_id": "claim_overlap_fallback"
-        },
-        "fallback_reason": failure_reason
+        "overall_claim_support": 0.0,
     }
 
 
@@ -363,6 +317,7 @@ async def run_claim_verifier(
     ebm_hits: dict,
     candidate_kind: str
 ) -> dict:
+    claims_count = len(_comment_claims(ebm_hits))
     try:
         from lava.matching_tasks.claim_verify import execute_claim_verify
         result = await execute_claim_verify({
@@ -374,9 +329,9 @@ async def run_claim_verifier(
         })
         if isinstance(result, dict) and result.get("status") == "ok":
             return result
-        return _deterministic_claim_verify(chunks, ebm_hits, str(result.get("error") if isinstance(result, dict) else "claim_verify failed"))
-    except Exception as e:
-        return _deterministic_claim_verify(chunks, ebm_hits, str(e))
+        return _claim_verifier_unavailable(claims_count, str(result.get("error") if isinstance(result, dict) else "claim_verify failed"))
+    except Exception as e:  # noqa: BLE001 - fail closed; provider detail is not shown to clinicians
+        return _claim_verifier_unavailable(claims_count, f"claim_verify raised {type(e).__name__}")
 
 
 async def score_candidate(
@@ -385,12 +340,16 @@ async def score_candidate(
     chunks: list,
     ebm_hits: dict,
     candidate_kind: str,
-    validation_errors: list[str] | None = None
+    validation_errors: list[str] | None = None,
+    claim_verification: dict | None = None
 ) -> dict:
     safe_case_context = case_context if isinstance(case_context, dict) else {}
     safe_chunks = chunks if isinstance(chunks, list) else []
     safe_ebm_hits = ebm_hits if isinstance(ebm_hits, dict) else {}
-    claim_verification = await run_claim_verifier(dx_summary, safe_case_context, safe_chunks, safe_ebm_hits, candidate_kind)
+    if not isinstance(claim_verification, dict):
+        claim_verification = await run_claim_verifier(dx_summary, safe_case_context, safe_chunks, safe_ebm_hits, candidate_kind)
+    elif claim_verification.get("status") != "ok":
+        claim_verification = _claim_verifier_unavailable(len(_comment_claims(safe_ebm_hits)), str(claim_verification.get("error") or "claim_verify failed"))
 
     components = {
         "evidence_relevance_score": _retrieval_relevance_score(safe_chunks, dx_summary, safe_case_context),

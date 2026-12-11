@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/ebm-rag/rag_core/core4_ragging/pipeline.py
 # 產生時間: 2026-06-17 16:10 +08:00
-# 版本: v0.2-展示驗證升綠修正
+# 版本: v0.3-demo 不得放寬驗證（Round 2）
 # 說明: RAG Core4 查詢/驗證層，負責 retrieval、EBM 生成、ICD gate 與安全燈號。
 # 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
 # 維護筆記:
@@ -25,6 +25,9 @@
 #              - M4-3: claim_verify 進入 production 路徑；逐條主張都 supported 才可能綠燈，
 #                驗證器錯誤/未設定一律 fail closed（不綠）。模型自稱缺直接證據的回答不綠；
 #                沒附來源的 alternatives 不輸出。
+#              v1.5 (2026-12-11, Round 2 M5-1 / 審查 F1): production claim gate 在 demo 模式也一律執行；
+#                demo verifier 只能替「已經是綠燈且主張驗證通過」的結果加上 evidence_backed 標示，
+#                不能把黃燈升綠；demo 只在 ROOTMEDICALS_ENV=dev 生效（demo_verifier.demo_paths_allowed）。
 #              v1.4 (2026-12-11, Phase 4 M4-4): run_query 包一層稽核；每次查詢 append 一筆白名單
 #                欄位的 JSONL（rag_core/common/query_audit.py），並在回應附 audit 摘要給 llmxx-server。
 #                稽核只記 model/提示版本/token/延遲/reason code/引用 chunk id/燈號，不記病歷文字。
@@ -338,34 +341,44 @@ def _demo_verifier_passed(demo_verifier: dict) -> bool:
 
 
 def _promote_demo_verifier_pass_to_green(ebm_hits: dict, demo_verifier: dict) -> dict:
-    # 程式筆記：這不是「看到 verifier pass 就放行」。demo/synthetic 綠燈仍要先過
-    # traffic_light 的 ICD gate，且至少有一筆 rag_comment.sources 可以追到 chunk。
-    # ICD 缺失會留在 yellow；ICD/A 或 ICD/P 明顯錯配會留在 orange。
+    """Demo verifier pass may LABEL an already-green result as evidence-backed; it never raises a light.
+
+    M5-1（審查 F1）：以前這裡會把 yellow 直接升成 green（只要 demo verifier pass、有引用、ICD pass）。
+    production 的每一道降級（主張驗證、缺直接證據、低等級證據、病人端禁忌）都可能因此被 demo 推翻。
+    現在 demo 只能在 production 規則已經給綠燈、而且 production claim gate 通過時，加上 display_mode 標示。
+    函式名稱保留（測試與文件引用），行為改成只標示、不升燈。
+    """
     if not _demo_verifier_passed(demo_verifier):
         return ebm_hits
     if not _has_traceable_comment_source(ebm_hits):
         return ebm_hits
-    # M4-2：demo 路徑也一樣，綠燈只能來自被引用的高等級證據（traffic_light 已算好 evidence_basis）。
     basis = ebm_hits.get("evidence_basis") if isinstance(ebm_hits.get("evidence_basis"), dict) else {}
     if basis.get("status") != EVIDENCE_HIGH:
         return ebm_hits
     icd_gate = ebm_hits.get("icd_gate") if isinstance(ebm_hits.get("icd_gate"), dict) else {}
     if str(icd_gate.get("status") or "").lower() != "pass":
         return ebm_hits
-    if str(ebm_hits.get("light_color") or "").lower() == "orange":
+    claim = ebm_hits.get("claim_verify") if isinstance(ebm_hits.get("claim_verify"), dict) else {}
+    if claim.get("verdict") != CLAIM_PASS:
+        return ebm_hits
+    if str(ebm_hits.get("light_color") or "").lower() != "green":
         return ebm_hits
 
-    ebm_hits["light_color"] = "green"
     ebm_hits["display_mode"] = "evidence_backed"
-    current_score = ebm_hits.get("llmaaj_score")
-    if isinstance(current_score, bool) or not isinstance(current_score, (int, float)) or current_score < 90:
-        ebm_hits["llmaaj_score"] = max(90, int(float(demo_verifier.get("score") or 90)))
-    if not str(ebm_hits.get("short_comment") or "").strip():
-        ebm_hits["short_comment"] = "Verifier-gated evidence-backed output is available."
     return _append_warning(ebm_hits, {
         "code": "demo_verifier_green_promotion",
-        "message": "Explicit synthetic/demo mode passed verifier, ICD gate, and source traceability checks; green display is allowed for this validated demo path",
+        "message": "Explicit dev-only demo mode: verifier passed on an answer that production gates already left green",
     })
+
+
+def _finalize_display_mode(ebm_hits: dict) -> dict:
+    """evidence_backed 只在最後仍是綠燈、production claim gate 通過時成立（任何後續降級都會撤銷標示）。"""
+    if not isinstance(ebm_hits, dict) or ebm_hits.get("display_mode") != "evidence_backed":
+        return ebm_hits
+    claim = ebm_hits.get("claim_verify") if isinstance(ebm_hits.get("claim_verify"), dict) else {}
+    if str(ebm_hits.get("light_color") or "").lower() != "green" or claim.get("verdict") != CLAIM_PASS:
+        ebm_hits["display_mode"] = "review"
+    return ebm_hits
 
 
 def _demo_candidate_already_guarded(ebm_hits: dict) -> bool:
@@ -450,9 +463,14 @@ async def _run_synthetic_demo_candidate(
         schema_errors = _schema_validation_errors(candidate)
         source_errors = _source_validation_errors(chunks, candidate)
         validation_errors = schema_errors + source_errors
+        claim_raw = None
         if not validation_errors:
             candidate = _apply_score_light_mapping(candidate)
             candidate = apply_traffic_light(chunks, candidate, safe_case_context)
+            # M5-1：synthetic 候選也要過 production claim gate（只降不升），demo 不能比正式流程寬鬆。
+            candidate = await _apply_production_claim_gates(dx_summary, safe_case_context, chunks, candidate, llm_calls)
+            claim_raw = candidate.pop("_claim_verify_raw", None)
+            candidate["_production_gates_done"] = True
 
         demo_verifier = await score_candidate(
             dx_summary=dx_summary,
@@ -460,7 +478,8 @@ async def _run_synthetic_demo_candidate(
             chunks=chunks,
             ebm_hits=candidate,
             candidate_kind="synthetic_ebm_candidate",
-            validation_errors=validation_errors
+            validation_errors=validation_errors,
+            claim_verification=claim_raw
         )
         candidate["demo_verifier"] = demo_verifier
 
@@ -527,7 +546,8 @@ async def _apply_demo_verifier_gate(
     retrieval_payload: dict,
     chunks: list,
     calculator_results: list,
-    ebm_hits: dict
+    ebm_hits: dict,
+    claim_verification: dict | None = None
 ) -> dict:
     demo_verifier = await score_candidate(
         dx_summary=dx_summary,
@@ -535,7 +555,8 @@ async def _apply_demo_verifier_gate(
         chunks=chunks,
         ebm_hits=ebm_hits,
         candidate_kind="retrieved_ebm_generation",
-        validation_errors=[]
+        validation_errors=[],
+        claim_verification=claim_verification
     )
     ebm_hits["demo_verifier"] = demo_verifier
     ebm_hits = _append_warning(ebm_hits, {
@@ -569,6 +590,18 @@ async def _apply_demo_verifier_gate(
     }
     baseline["demo_verifier"] = demo_verifier
     return apply_traffic_light(chunks, baseline, safe_case_context)
+
+
+def _strip_private_keys(ebm_hits) -> None:
+    """移除 pipeline 內部傳遞用的私有欄位（含被包在 demo_candidate 裡的候選）。"""
+    if not isinstance(ebm_hits, dict):
+        return
+    for key in ("_claim_verify_raw", "_production_gates_done"):
+        ebm_hits.pop(key, None)
+    nested = ebm_hits.get("demo_candidate")
+    if isinstance(nested, dict):
+        _strip_private_keys(nested)
+        _strip_private_keys(nested.get("ebm_hits"))
 
 
 def _downgrade_green(ebm_hits: dict, warning: dict) -> dict:
@@ -639,6 +672,8 @@ async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chu
         if isinstance(raw.get("usage"), dict):
             summary["usage"] = raw["usage"]
     ebm_hits["claim_verify"] = summary
+    # 給 demo 驗證器重用（避免第二次 LLM 呼叫）；_run_query_impl 會在回傳前移除這個私有欄位。
+    ebm_hits["_claim_verify_raw"] = raw
 
     labels = summary.get("claim_labels") or []
     comments = ebm_hits.get("rag_comments") if isinstance(ebm_hits.get("rag_comments"), list) else []
@@ -695,6 +730,8 @@ async def run_query(dx_summary: str, case_context: dict = None, filters: dict = 
     started = time.monotonic()
     llm_calls: list = []
     ebm_hits = await _run_query_impl(dx_summary, case_context, filters, top_k, llm_calls)
+    _strip_private_keys(ebm_hits)
+    ebm_hits = _finalize_display_mode(ebm_hits)
     retrieval = ebm_hits.get("retrieval") if isinstance(ebm_hits.get("retrieval"), dict) else {}
     chunk_count = len(retrieval.get("chunks") or []) if isinstance(retrieval.get("chunks"), list) else 0
     try:
@@ -892,8 +929,11 @@ async def _run_query_impl(dx_summary: str, case_context: dict, filters: dict, to
 
     if not _demo_candidate_already_guarded(ebm_hits):
         ebm_hits = apply_traffic_light(chunks, ebm_hits, safe_case_context)
-    if not demo_fallback_enabled and ebm_hits.get("status") == "ok":
+    # M5-1：production claim gate 不分模式一律執行（demo 只會「多一道」，不會少一道）。
+    claim_raw = None
+    if ebm_hits.get("status") == "ok" and not ebm_hits.pop("_production_gates_done", False):
         ebm_hits = await _apply_production_claim_gates(dx_summary, safe_case_context, chunks, ebm_hits, llm_calls)
+        claim_raw = ebm_hits.pop("_claim_verify_raw", None)
     if demo_fallback_enabled and ebm_hits.get("status") == "ok" and ebm_hits.get("demo_candidate_kind") != "synthetic_ebm_candidate":
         verified_hits = await _apply_demo_verifier_gate(
             query_id=query_id,
@@ -903,7 +943,8 @@ async def _run_query_impl(dx_summary: str, case_context: dict, filters: dict, to
             retrieval_payload=retrieval_payload,
             chunks=chunks,
             calculator_results=calculator_results,
-            ebm_hits=ebm_hits
+            ebm_hits=ebm_hits,
+            claim_verification=claim_raw
         )
         if verified_hits.get("status") == "ok":
             ebm_hits = verified_hits
@@ -924,6 +965,8 @@ async def _run_query_impl(dx_summary: str, case_context: dict, filters: dict, to
                 llm_calls=llm_calls
             )
 
+    _strip_private_keys(ebm_hits)
+    ebm_hits = _finalize_display_mode(ebm_hits)
     await sdb.save_retrieval_log(
         query_id,
         dx_summary,
