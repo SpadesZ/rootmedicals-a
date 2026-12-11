@@ -234,7 +234,7 @@ Round 2 每個修正的「在凍結點 68bdbcd 上因行為錯誤而失敗」的
 19. 稽核寫不進去時，正式環境不交出臨床結果（ebm-rag 回 not_evaluable，llmxx-server 回 503 audit_unavailable）。這是「寧可不給建議也不留無紀錄的建議」，可能在磁碟滿時讓服務看起來停擺。
 20. embedding adapter 不回報 token 數，所以有 embedding 的查詢 `token_usage.complete` 一律是 false，費用估計是下限。
 21. 保存期限：`retrieval_logs` 30 天（只存 HMAC 參照）；llmxx-server session（含 dx/tx/hx 和回應全文）72 小時後刪除，之後醫師端就查不到那次結果。
-22. 瀏覽器 session cookie 預設 8 小時；session 是無狀態簽章，登出只清 cookie，要立刻切斷請撤銷 client key 或換主金鑰。
+22. 瀏覽器 session cookie 預設 8 小時（上限 12 小時）。Round 2 Fix-2（審查 N8）起，`DELETE /auth/session`（或頁面上的 `window.rootmedicalsSignOut()`）會在伺服器端撤銷該 session；但撤銷表只在該服務行程的記憶體裡，服務重啟後消失、多 worker 部署時只有收到登出的行程知道，頁面也還沒有登出按鈕。要立刻全面切斷，仍請撤銷 client key 或換主金鑰。
 23. Topic generation 一定要設 token；`.env.topic.example` 的佔位值不算。公開 health 只回 ok/status。
 
 **Rootmedicals Round 2 延後或不修（都是 Low，需要你決定）**

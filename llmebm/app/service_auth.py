@@ -15,6 +15,10 @@
 #      session cookie（rm_session，內容是 HMAC 簽章的 client_id+到期時間，不是金鑰）。舊的 JS 可讀
 #      rm_api_key cookie 一律不再接受。session cookie 可用於：帶 X-RM-Session header 的請求（CSRF 防護），
 #      或 cookie_paths 底下的 GET/HEAD（<img> 載入）。client 被撤銷或主金鑰輪替時，session 立即失效。
+# Round 2 Fix-2（2026-12-11, v0.3，審查 N8）: DELETE /auth/session 會在伺服器端撤銷該 session token
+#   （以 token 的隨機 nonce 記入行程內撤銷表，保留到 token 原本的到期時間）。限制：撤銷表在記憶體中，
+#   服務重啟後消失（token 最長 12 小時仍會自然到期）；多 worker 部署時只有收到 DELETE 的那個行程知道。
+#   要立即全面失效仍需撤銷 client 或輪替主金鑰。
 # 維護提醒: 本檔在 ebm-rag、llmxx-server、llmebm 各有一份且必須逐位元組相同
 #   （llmxx-server/tests/test_security_hardening.py 與 llmebm/tests/test_endpoint_auth.py 會比對）。
 # ----------------------------------------------------------------------------------------------------
@@ -252,17 +256,25 @@ def issue_session_token(client_id: str, *, key_env: str, environ: Mapping[str, s
     return f"{body}.{signature}"
 
 
-def verify_session_token(token: str | None, *, key_env: str, environ: Mapping[str, str] | None = None,
-                         now: float | None = None) -> str | None:
-    """client_id of a valid, unexpired token whose client is still active; otherwise None."""
+# 審查 N8：伺服器端 session 撤銷表。key 是 (key_env, nonce)，值是 token 原本的到期時間（過期即清掉）。
+_REVOKED_SESSIONS: dict[tuple[str, str], int] = {}
+_REVOKED_LOCK = threading.Lock()
+
+
+def _signed_session_parts(token: str | None, *, key_env: str, environ: Mapping[str, str] | None = None,
+                          now: float | None = None) -> tuple[str, int, str] | None:
+    """(client_id, expires, nonce) of a correctly signed, unexpired token; otherwise None."""
     secret = _session_secret(key_env, environ)
     if not secret or not token:
         return None
     parts = str(token).split(".")
     if len(parts) != 5 or parts[0] != "v1":
         return None
-    body = ".".join(parts[:4])
-    expected = _b64(hmac.new(secret, body.encode("ascii"), hashlib.sha256).digest())
+    try:
+        body = ".".join(parts[:4])
+        expected = _b64(hmac.new(secret, body.encode("ascii"), hashlib.sha256).digest())
+    except UnicodeEncodeError:
+        return None
     if not hmac.compare_digest(expected, parts[4]):
         return None
     try:
@@ -271,6 +283,38 @@ def verify_session_token(token: str | None, *, key_env: str, environ: Mapping[st
     except (ValueError, UnicodeDecodeError):
         return None
     if expires < (time.time() if now is None else now):
+        return None
+    return client_id, expires, parts[3]
+
+
+def session_is_revoked(nonce: str, *, key_env: str, now: float | None = None) -> bool:
+    current = time.time() if now is None else now
+    with _REVOKED_LOCK:
+        for key in [k for k, expires in _REVOKED_SESSIONS.items() if expires < current]:
+            _REVOKED_SESSIONS.pop(key, None)
+        return (key_env, nonce) in _REVOKED_SESSIONS
+
+
+def revoke_session_token(token: str | None, *, key_env: str, environ: Mapping[str, str] | None = None,
+                         now: float | None = None) -> bool:
+    """Server-side sign-out: a correctly signed, unexpired token is refused from now on (until it expires)."""
+    parsed = _signed_session_parts(token, key_env=key_env, environ=environ, now=now)
+    if parsed is None:
+        return False
+    _client_id, expires, nonce = parsed
+    with _REVOKED_LOCK:
+        _REVOKED_SESSIONS[(key_env, nonce)] = expires
+    return True
+
+
+def verify_session_token(token: str | None, *, key_env: str, environ: Mapping[str, str] | None = None,
+                         now: float | None = None) -> str | None:
+    """client_id of a valid, unexpired, unrevoked token whose client is still active; otherwise None."""
+    parsed = _signed_session_parts(token, key_env=key_env, environ=environ, now=now)
+    if parsed is None:
+        return None
+    client_id, _expires, nonce = parsed
+    if session_is_revoked(nonce, key_env=key_env, now=now):
         return None
     return client_id if client_is_active(client_id, key_env=key_env, environ=environ) else None
 
@@ -404,14 +448,17 @@ def clear_session_cookie_header(*, secure: bool) -> str:
 
 def session_endpoint_response(method: str, headers: Mapping[str, str], *, key_env: str, scheme: str = "",
                               environ: Mapping[str, str] | None = None) -> tuple[int, dict, list[tuple[str, str]]]:
-    """POST /auth/session with X-API-Key -> HttpOnly session cookie; DELETE clears it.
+    """POST /auth/session with X-API-Key -> HttpOnly session cookie; DELETE revokes it server-side and clears it.
 
     Only the header is accepted here (never a cookie), so a session cannot extend itself.
     """
     secure = _request_is_https(headers, scheme)
     method = method.upper()
     if method == "DELETE":
-        return 200, {"ok": True, "status": "signed_out"}, [("set-cookie", clear_session_cookie_header(secure=secure))]
+        revoked = revoke_session_token(_cookie_value(headers.get("cookie", ""), SESSION_COOKIE),
+                                       key_env=key_env, environ=environ)
+        return (200, {"ok": True, "status": "signed_out", "session_revoked": revoked},
+                [("set-cookie", clear_session_cookie_header(secure=secure))])
     if method != "POST":
         return 405, {"ok": False, "status": "method_not_allowed"}, [("allow", "POST, DELETE")]
     decision = evaluate_api_key(

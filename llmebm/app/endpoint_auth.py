@@ -11,6 +11,7 @@
 #   （ROOTMEDICALS_CLIENT_KEYS_FILE），以及伺服器簽發的 HttpOnly session cookie（需同時帶 X-RM-Session header）；
 #   不再接受 JS 可讀的 rm_api_key cookie。驗證通過的 client_id 放進 request.state 與 contextvar。
 #   install_session_route() 提供 POST/DELETE /auth/session（與 ebm-rag / llmxx-server middleware 相同行為）。
+# Round 2 Fix-2（2026-12-11, v0.3，審查 N8）: DELETE /auth/session 由共用 service_auth 在伺服器端撤銷該 session。
 # 維護提醒: llmebm 的閱讀頁（topic、sidebar、content、manifest）仍是公開的；這裡只保護 M4-6 列出的端點。
 #   若改成整站 default-deny，請改用 service_auth.ApiKeyAuthMiddleware 並列出公開路由。
 # ----------------------------------------------------------------------------------------------------
@@ -67,7 +68,7 @@ async def require_llmebm_api_key(request: Request) -> None:
 
 
 def install_session_route(app: FastAPI) -> None:
-    """POST /auth/session (X-API-Key header) -> HttpOnly session cookie; DELETE clears it."""
+    """POST /auth/session (X-API-Key header) -> HttpOnly session cookie; DELETE revokes it server-side and clears it."""
 
     async def _session(request: Request):
         status, payload, extra = session_endpoint_response(

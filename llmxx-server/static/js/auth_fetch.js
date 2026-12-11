@@ -11,6 +11,8 @@
  * 安全邊界: 建議操作者使用具名 client key（ROOTMEDICALS_CLIENT_KEYS_FILE），不要在瀏覽器輸入服務主金鑰。
  * 維護提醒: 本檔在 ebm-rag、llmxx-server、llmebm 各一份，內容必須相同。
  *   操作者取消輸入後，本分頁不再追問（避免搜尋框每個字都跳出提示），重新整理頁面才會再問。
+ * 版本: v0.3（2026-12-11, Round 2 Fix-2 / 審查 N8）：window.rootmedicalsSignOut() 送 DELETE /auth/session，
+ *   伺服器端撤銷這個 session 並清掉 cookie（頁面目前沒有登出按鈕，可由按鈕或主控台呼叫）。
  */
 (function () {
   "use strict";
@@ -65,6 +67,19 @@
     });
     return pending;
   }
+
+  window.rootmedicalsSignOut = function () {
+    return originalFetch(SESSION_PATH, {
+      method: "DELETE",
+      headers: { "X-RM-Session": "1" },
+      credentials: "same-origin",
+      cache: "no-store"
+    }).then(function (response) {
+      return response.ok;
+    }, function () {
+      return false;
+    });
+  };
 
   window.fetch = function (input, init) {
     if (!isSameOrigin(input)) return originalFetch(input, init);
