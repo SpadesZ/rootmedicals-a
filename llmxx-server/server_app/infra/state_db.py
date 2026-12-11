@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/infra/state_db.py
 # 產生時間: 2026-06-18 11:38 +08:00
-# 版本: v0.2
+# 版本: v0.3
 # 模組定位:
 #   llmxx-server 的 SQLite runtime state store。它保存 session 狀態、event log、RAG request/response
 #   與 doctor viewer 需要讀取的最新結果。
@@ -11,6 +11,9 @@
 # 維護提醒:
 #   - response_json 可以保存燈號與摘要，但不要在這裡新增原始截圖或未遮蔽 PHI。
 #   - SQLite WAL 可降低 dashboard/polling 與寫入互卡，但仍不是高併發正式資料庫。
+#   - M5-9（審查 F10）：session 內含 dx/tx/hx 與回應全文，醫師端輪詢需要讀回，所以不遮蔽，改用保存期限：
+#     超過 LLMXX_SESSION_RETENTION_HOURS（預設 72 小時，1–2160）的 session 與 events 在啟動與每次 intake 時刪除，
+#     並開 secure_delete、刪除後做 WAL checkpoint，讓刪掉的病歷文字不留在檔案裡。
 # 驗證方式:
 #   - /api/health online 後 data/llmxx_server.db 應存在。
 #   - 一次 /api/intake 應新增 clinical_sessions 與多筆 clinical_events。
@@ -19,6 +22,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -27,6 +31,21 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from .settings import ensure_runtime_dirs, settings
+
+RETENTION_ENV = "LLMXX_SESSION_RETENTION_HOURS"
+DEFAULT_RETENTION_HOURS = 72
+MIN_RETENTION_HOURS = 1
+MAX_RETENTION_HOURS = 2160
+
+
+def retention_hours(environ=None) -> int:
+    env = os.environ if environ is None else environ
+    raw = str(env.get(RETENTION_ENV) or "").strip()
+    try:
+        hours = int(raw) if raw else DEFAULT_RETENTION_HOURS
+    except ValueError:
+        hours = DEFAULT_RETENTION_HOURS
+    return max(MIN_RETENTION_HOURS, min(MAX_RETENTION_HOURS, hours))
 
 
 def utc_now() -> str:
@@ -52,6 +71,7 @@ class StateDB:
         # WAL 讓讀取 latest/demo viewer 時不容易被寫入鎖住；busy_timeout 避免短暫鎖定直接失敗。
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA secure_delete=ON")
         try:
             yield conn
             conn.commit()
@@ -118,6 +138,26 @@ class StateDB:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_created_at ON clinical_sessions(created_at)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_status ON clinical_sessions(status)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_session_seq ON clinical_events(session_id, seq)")
+        self.purge_expired()
+
+    def purge_expired(self, now: datetime | None = None) -> int:
+        """M5-9：刪除超過保存期限的 session（含 events）；回傳刪除的 session 數。"""
+        current = now or datetime.now(timezone.utc)
+        cutoff = datetime.fromtimestamp(current.timestamp() - retention_hours() * 3600, timezone.utc).isoformat()
+        with self.connect() as conn:
+            conn.execute(
+                "DELETE FROM clinical_events WHERE session_id IN (SELECT id FROM clinical_sessions WHERE created_at < ?)",
+                (cutoff,),
+            )
+            deleted = conn.execute("DELETE FROM clinical_sessions WHERE created_at < ?", (cutoff,)).rowcount or 0
+        if deleted:
+            # WAL 會留著被刪頁面的舊內容；checkpoint 並截斷，讓刪掉的文字不留在 -wal 檔。
+            conn = sqlite3.connect(str(self.db_path), timeout=10.0)
+            try:
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            finally:
+                conn.close()
+        return deleted
 
     def find_by_client_session(self, client_session_id: str) -> list[sqlite3.Row]:
         if not client_session_id:
@@ -140,6 +180,7 @@ class StateDB:
         zero_disk_image_io: bool,
         patient_uid_ref_value: str | None,
     ) -> dict[str, Any]:
+        self.purge_expired()
         now = utc_now()
         session_id = f"server-{uuid.uuid4().hex[:16]}"
         correlation_id = f"corr-{uuid.uuid4().hex[:16]}"

@@ -842,7 +842,8 @@ async def check_ebm_endpoint(body: CheckRequest):
 @router.get("/retrieval/{query_id}")
 async def get_retrieval_log_endpoint(query_id: str):
     """
-    查詢歷史 retrieval log 的完整內容（request、filters、hits、ebm_hits）。
+    查詢歷史 retrieval log（request、filters、hits、ebm_hits）。
+    M5-9（審查 F10）：病歷文字只以 HMAC 參照保存與回傳（dx_summary_ref），超過保存期限的 log 會被刪除。
     """
     if not query_id:
         raise HTTPException(status_code=400, detail="query_id is required")
@@ -861,8 +862,9 @@ async def get_retrieval_log_endpoint(query_id: str):
 
     return {
         "query_id": query_id,
-        "dx_summary": log.get("dx_summary"),
+        "dx_summary_ref": log.get("dx_summary"),
         "created_at": log.get("created_at"),
+        "request": safe_parse(log.get("request_json")),
         "filters": safe_parse(log.get("filters_json")),
         "hits": safe_parse(log.get("hits_json")),
         "ebm_hits": safe_parse(log.get("ebm_hits_json"))

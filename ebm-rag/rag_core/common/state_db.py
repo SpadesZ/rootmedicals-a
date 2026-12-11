@@ -4,6 +4,7 @@
 # 輸入契約: 已正規化的 paper/chunk IDs、JSON metadata、embedding/index 狀態。
 # 輸出契約: 可重入持久化狀態、active embedding signatures 與 deterministic scoped revisions。
 # 安全邊界: SQL 一律參數化；revision 只雜湊非秘密識別與更新時間，不輸出文獻全文。
+#           retrieval_logs 不存病歷原文（HMAC 參照，見 log_privacy.py），超過保存期限自動刪除（M5-9）。
 # 維護提醒: scope migration 必須可重入；修改 revision fingerprint 欄位即視為 contract 變更。
 # ----------------------------------------------------------------------------------------------------
 
@@ -14,6 +15,7 @@ import time
 from rag_core.common.config import RAG_DB_PATH
 from rag_core.common.chunk_quality import MAX_SAFE_CHUNK_TOKENS, evaluate_chunk_quality, summarize_chunk_quality
 from rag_core.common.evidence_scope import normalize_evidence_scope, slot_key_from_id
+from rag_core.common.log_privacy import REF_PREFIX, redact_patient_text, retention_days, text_ref
 
 _INIT_SQL = """
 CREATE TABLE IF NOT EXISTS papers (
@@ -140,6 +142,10 @@ async def init_db():
             except json.JSONDecodeError:
                 payload = {}
             await _replace_chunk_evidence_scopes(db, chunk_id, payload)
+        # M5-9（審查 F10）：舊資料的病歷原文改寫成參照，並清掉過期 log。
+        await db.execute("PRAGMA secure_delete=ON")
+        await _redact_legacy_retrieval_logs(db)
+        await purge_expired_retrieval_logs(db=db)
         await db.commit()
 
 
@@ -1055,22 +1061,61 @@ async def log_event(paper_id: str, stage: str, status: str, message: str = None,
         )
         await db.commit()
 
+async def purge_expired_retrieval_logs(now: float | None = None, db=None) -> int:
+    """M5-9（審查 F10）：刪掉超過保存期限的 retrieval log；回傳刪除筆數。"""
+    cutoff = (time.time() if now is None else now) - retention_days() * 86400
+    if db is not None:
+        cur = await db.execute("DELETE FROM retrieval_logs WHERE created_at < ?", (cutoff,))
+        return cur.rowcount or 0
+    async with aiosqlite.connect(RAG_DB_PATH) as conn:
+        await conn.execute("PRAGMA secure_delete=ON")
+        cur = await conn.execute("DELETE FROM retrieval_logs WHERE created_at < ?", (cutoff,))
+        await conn.commit()
+        return cur.rowcount or 0
+
+
+async def _redact_legacy_retrieval_logs(db) -> int:
+    """舊版 retrieval_logs 存了 dx_summary/case_context 原文；啟動時一次改寫成 HMAC 參照。"""
+    cur = await db.execute(
+        "SELECT query_id, dx_summary, request_json, ebm_hits_json FROM retrieval_logs WHERE dx_summary NOT LIKE ?",
+        (REF_PREFIX + "%",),
+    )
+    rows = await cur.fetchall()
+    for query_id, dx_summary, request_json, ebm_hits_json in rows:
+        def _rewrite(raw):
+            if not raw:
+                return raw
+            try:
+                return json.dumps(redact_patient_text(json.loads(raw)), ensure_ascii=False)
+            except json.JSONDecodeError:
+                return json.dumps({"redacted": True, "ref": text_ref(raw)})
+        await db.execute(
+            "UPDATE retrieval_logs SET dx_summary=?, request_json=?, ebm_hits_json=? WHERE query_id=?",
+            (text_ref(dx_summary or ""), _rewrite(request_json) or "{}", _rewrite(ebm_hits_json), query_id),
+        )
+    return len(rows)
+
+
 async def save_retrieval_log(query_id: str, dx_summary: str, request: dict, filters: dict, hits: list, ebm_hits: dict):
+    # M5-9（審查 F10）：不存病歷原文。dx_summary 欄位只放 HMAC 參照；request/ebm_hits 內的
+    # dx_summary、case_context、由病歷組出的 queries 也換成參照。hits 是文獻 chunk，不含病歷。
     now = time.time()
     async with aiosqlite.connect(RAG_DB_PATH) as db:
+        await db.execute("PRAGMA secure_delete=ON")
         await db.execute(
             """INSERT OR REPLACE INTO retrieval_logs
                (query_id, dx_summary, request_json, filters_json, hits_json, ebm_hits_json, created_at)
                VALUES (?,?,?,?,?,?,?)""",
             (
-                query_id, dx_summary,
-                json.dumps(request, ensure_ascii=False),
-                json.dumps(filters, ensure_ascii=False),
-                json.dumps(hits, ensure_ascii=False),
-                json.dumps(ebm_hits, ensure_ascii=False),
+                query_id, text_ref(dx_summary or ""),
+                json.dumps(redact_patient_text(request), ensure_ascii=False),
+                json.dumps(redact_patient_text(filters), ensure_ascii=False),
+                json.dumps(redact_patient_text(hits), ensure_ascii=False),
+                json.dumps(redact_patient_text(ebm_hits), ensure_ascii=False),
                 now
             )
         )
+        await purge_expired_retrieval_logs(now=now, db=db)
         await db.commit()
 
 async def get_retrieval_log(query_id: str):
