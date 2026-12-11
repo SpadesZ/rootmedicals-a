@@ -73,10 +73,22 @@ class QdrantComposeKeyGuardTests(unittest.TestCase):
                     self.assertFalse(started)
                     self.assertIn("QDRANT__SERVICE__API_KEY", proc.stderr)
 
+    def test_qdrant_refuses_placeholder_or_short_key(self):
+        # Round 3 Fix-3（審查 NEW-7）：照抄 .env.topic.example 會得到公開的 placeholder key；也不接受很短的 key。
+        example = (REPO_ROOT / ".env.topic.example").read_text(encoding="utf-8")
+        placeholder = next(line.split("=", 1)[1].strip() for line in example.splitlines()
+                           if line.startswith("QDRANT__SERVICE__API_KEY="))
+        for label, svc in _qdrant_services():
+            for key in (placeholder, "replace-with-anything-long-enough", "short-key"):
+                with self.subTest(service=label, key=key):
+                    proc, started = self._start(svc, key)
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertFalse(started)
+
     def test_qdrant_starts_with_api_key(self):
         for label, svc in _qdrant_services():
             with self.subTest(service=label):
-                proc, started = self._start(svc, "synthetic-test-key")
+                proc, started = self._start(svc, "synthetic-test-key-0123456789")
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 self.assertTrue(started)
 

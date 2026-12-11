@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/scripts/Start-LLMXX-Server.ps1
 # 產生時間: 2026-06-17 16:10 +08:00
-# 版本: v0.3（2026-12-11, Round 2 M5-1：demo 模式設定 ROOTMEDICALS_ENV=dev；非 dev 環境拒絕 demo 模式；M5-10：模式旗標改讀 /api/health/details）
+# 版本: v0.4（2026-12-11, Round 3 Fix-3 / 審查 NEW-5：模式只從 /api/health/details 讀；公開 /api/health 只判斷是否在線）
+# 前版: v0.3（2026-12-11, Round 2 M5-1：demo 模式設定 ROOTMEDICALS_ENV=dev；非 dev 環境拒絕 demo 模式；M5-10：模式旗標改讀 /api/health/details）
 # 說明: llmxx-server 內部維運腳本，供 RootMedicals-Control 或工程診斷呼叫。
 # 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
 # ----------------------------------------------------------------------------------------------------
@@ -138,13 +139,23 @@ Write-Step "Python: $ServerPython"
 $existingPid = Get-ListeningProcessId -TargetPort $Port
 if ($null -ne $existingPid) {
     Write-Step "Port $Port is already listening by PID $existingPid."
+    # Round 3 Fix-3 (review NEW-5): demo / synthetic flags exist only in /api/health/details (needs the key).
+    # The public /api/health has no "checks", so it is used only for "is it up", never to read the mode.
     $healthPayload = Get-HealthPayload -Url $HealthDetailsUrl
-    if ($null -eq $healthPayload -and ($DemoFixture -or $SyntheticFallback) -and (Test-Health -Url $HealthUrl)) {
-        Write-Host "[LLMXX] Server is already running, but its mode cannot be read without LLMXX_SERVER_API_KEY." -ForegroundColor Yellow
+    $publicUp = Test-Health -Url $HealthUrl
+    if ($null -eq $healthPayload -and ($DemoFixture -or $SyntheticFallback)) {
+        if (-not $publicUp) {
+            Write-Host "[LLMXX] Port $Port is occupied but the health check failed. Stop the other process first." -ForegroundColor Red
+        } elseif ([string]::IsNullOrWhiteSpace($env:LLMXX_SERVER_API_KEY)) {
+            Write-Host "[LLMXX] Server is already running. Set LLMXX_SERVER_API_KEY so its demo mode can be checked, or stop it first." -ForegroundColor Yellow
+        } else {
+            Write-Host "[LLMXX] Server is already running, but it rejected LLMXX_SERVER_API_KEY, so its demo mode cannot be checked. Stop it first or use the right key." -ForegroundColor Yellow
+        }
         exit 1
     }
-    if ($null -eq $healthPayload) {
-        $healthPayload = Get-HealthPayload -Url $HealthUrl
+    if ($null -eq $healthPayload -and $publicUp) {
+        # No demo flags requested: being up is enough.
+        $healthPayload = [pscustomobject]@{ ok = $true }
     }
     if ($null -ne $healthPayload -and [bool]$healthPayload.ok) {
         $demoMode = ""
