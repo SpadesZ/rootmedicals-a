@@ -51,6 +51,12 @@ class AnthropicAdapter(BaseLavaAdapter):
                 r = await self.request_with_retries(do_request, attempts=3)
                 data = r.json()
                 content = data["content"][0]["text"]
-                return {"content": content, "model": model_id, "provider": self.provider}
+                usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+                return {
+                    "content": content,
+                    "model": model_id,
+                    "provider": self.provider,
+                    "usage": self.usage_dict(usage.get("input_tokens"), usage.get("output_tokens")),
+                }
         except Exception as e:
             raise RuntimeError(self.safe_error(e, api_key)) from None

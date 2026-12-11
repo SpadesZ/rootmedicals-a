@@ -222,6 +222,7 @@ async def execute_claim_verify(payload: dict) -> dict:
         parsed = json.loads(_strip_json_fences(result.get("content", "")))
         normalized = _normalize_result(parsed, len(claims))
         normalized["model"] = {"provider": conn["provider"], "model_id": conn["model_id"]}
+        normalized["usage"] = result.get("usage")
         normalized["connection_id"] = conn.get("id")
         return normalized
     except json.JSONDecodeError as e:

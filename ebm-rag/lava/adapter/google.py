@@ -98,11 +98,13 @@ class GoogleAdapter(BaseLavaAdapter):
                     content = "\n".join(text_parts).strip()
                     finish_reason = first_candidate.get("finishReason", "unknown")
                     if content:
+                        usage = data.get("usageMetadata") if isinstance(data.get("usageMetadata"), dict) else {}
                         return {
                             "content": content,
                             "model": model_id,
                             "provider": self.provider,
                             "finish_reason": finish_reason,
+                            "usage": self.usage_dict(usage.get("promptTokenCount"), usage.get("candidatesTokenCount")),
                         }
                     # ponytail: retry exactly one provider-empty STOP; broader retries belong in a durable job queue.
                     if str(finish_reason).upper() == "STOP" and empty_stop_attempt == 0:

@@ -85,6 +85,19 @@ class BaseLavaAdapter(ABC):
                 await asyncio.sleep(0.75 * (2 ** attempt_index))
         raise last_error
 
+    @staticmethod
+    def usage_dict(input_tokens, output_tokens) -> Dict | None:
+        """Provider-neutral token usage for audit records (M4-4); None when the provider reports none."""
+        def _int(value):
+            if isinstance(value, bool):
+                return None
+            try:
+                return max(0, int(value))
+            except (TypeError, ValueError):
+                return None
+        usage = {"input_tokens": _int(input_tokens), "output_tokens": _int(output_tokens)}
+        return usage if any(v is not None for v in usage.values()) else None
+
     def safe_error(self, error: Exception, api_key: str = "") -> str:
         message = str(error)
         if api_key:

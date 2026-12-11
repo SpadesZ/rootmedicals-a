@@ -60,11 +60,13 @@ class OpenAICompatibleAdapter(BaseLavaAdapter):
                 data = r.json()
                 choice = data["choices"][0]
                 content = choice["message"]["content"]
+                usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
                 return {
                     "content": content,
                     "model": model_id,
                     "provider": self.provider,
                     "finish_reason": choice.get("finish_reason"),
+                    "usage": self.usage_dict(usage.get("prompt_tokens"), usage.get("completion_tokens")),
                 }
         except Exception as e:
             raise RuntimeError(self.safe_error(e, api_key)) from None

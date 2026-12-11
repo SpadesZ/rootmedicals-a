@@ -25,12 +25,18 @@
 #              - M4-3: claim_verify 進入 production 路徑；逐條主張都 supported 才可能綠燈，
 #                驗證器錯誤/未設定一律 fail closed（不綠）。模型自稱缺直接證據的回答不綠；
 #                沒附來源的 alternatives 不輸出。
+#              v1.4 (2026-12-11, Phase 4 M4-4): run_query 包一層稽核；每次查詢 append 一筆白名單
+#                欄位的 JSONL（rag_core/common/query_audit.py），並在回應附 audit 摘要給 llmxx-server。
+#                稽核只記 model/提示版本/token/延遲/reason code/引用 chunk id/燈號，不記病歷文字。
 # ----------------------------------------------------------------------------------------------------
 
+import logging
+import time
 import uuid
 
 from rag_core.common import state_db as sdb
 from rag_core.common.chunk_quality import summarize_chunk_quality
+from rag_core.common.query_audit import append_audit_record, build_query_audit_record, public_audit_summary
 from rag_core.core4_ragging.calculators import run_requested_calculators
 from rag_core.core4_ragging.demo_verifier import demo_synthetic_fallback_enabled, score_candidate
 from rag_core.core4_ragging.evidence_gate import (
@@ -43,9 +49,10 @@ from rag_core.core4_ragging.evidence_gate import (
     reports_no_direct_evidence,
     summarize_claim_verification,
 )
-from rag_core.core4_ragging.prompts import MAX_PROMPT_CHUNKS
+from rag_core.core4_ragging.prompts import MAX_PROMPT_CHUNKS, PROMPT_VERSION as EBM_PROMPT_VERSION
 from rag_core.core4_ragging.retriever import retrieve
 from rag_core.core4_ragging.traffic_light import apply_traffic_light
+from lava.matching_tasks.claim_verify import PROMPT_VERSION as CLAIM_VERIFY_PROMPT_VERSION
 
 _VALID_LIGHTS = {"green", "yellow", "orange"}
 _VALID_EVIDENCE_LEVELS = {"Level_1", "Level_2", "Level_3", "Level_4", "Level_5", "unknown"}
@@ -410,7 +417,8 @@ async def _run_synthetic_demo_candidate(
     retrieval_payload: dict,
     chunks: list,
     calculator_results: list,
-    failure_reason: str
+    failure_reason: str,
+    llm_calls: list | None = None
 ) -> dict:
     from lava.matching_tasks.synthetic_ebm_candidate import execute_synthetic_ebm_candidate
 
@@ -421,6 +429,7 @@ async def _run_synthetic_demo_candidate(
         "chunks": chunks,
         "failure_reason": failure_reason
     })
+    _record_llm_call(llm_calls, "synthetic_ebm_candidate", gen_result, None)
 
     if gen_result.get("status") == "ok" and isinstance(gen_result.get("ebm_hits"), dict):
         candidate = _attach_query_context(
@@ -608,7 +617,7 @@ async def _run_claim_verifier(dx_summary: str, case_context: dict, chunks: list,
         return {"status": "failed", "error": f"claim_verify raised {type(exc).__name__}"}
 
 
-async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chunks: list, ebm_hits: dict) -> dict:
+async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chunks: list, ebm_hits: dict, llm_calls: list | None = None) -> dict:
     # 這三道只會降級：沒附來源的建議不輸出、模型自稱缺直接證據不綠、主張驗證不通過或出錯不綠。
     ebm_hits = _withhold_unsourced_alternatives(ebm_hits)
 
@@ -621,6 +630,8 @@ async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chu
 
     expected = claim_count(ebm_hits)
     raw = await _run_claim_verifier(dx_summary, case_context, chunks, ebm_hits) if expected else None
+    if raw is not None:
+        _record_llm_call(llm_calls, "claim_verify", raw, CLAIM_VERIFY_PROMPT_VERSION)
     summary = summarize_claim_verification(raw, expected)
     if isinstance(raw, dict):
         if isinstance(raw.get("model"), dict):
@@ -659,7 +670,48 @@ async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chu
     return ebm_hits
 
 
+def _record_llm_call(llm_calls: list | None, task: str, result, prompt_version: str | None) -> None:
+    """只記錄 task/model/usage/status/prompt 版本；不碰 prompt、回應文字或錯誤訊息。"""
+    if llm_calls is None or not isinstance(result, dict):
+        return
+    llm_calls.append({
+        "task": task,
+        "model": result.get("model") if isinstance(result.get("model"), dict) else None,
+        "usage": result.get("usage") if isinstance(result.get("usage"), dict) else None,
+        "status": result.get("status"),
+        "prompt_version": prompt_version,
+    })
+
+
+def record_query_audit(record: dict) -> bool:
+    """寫入 append-only 稽核檔；失敗不影響臨床結果（測試會 patch 這個函式）。"""
+    return append_audit_record(record)
+
+
 async def run_query(dx_summary: str, case_context: dict = None, filters: dict = None, top_k: int = 10) -> dict:
+    """EBM 查詢入口：執行 pipeline，並為每次查詢寫一筆不含病歷文字的稽核紀錄（M4-4）。"""
+    started = time.monotonic()
+    llm_calls: list = []
+    ebm_hits = await _run_query_impl(dx_summary, case_context, filters, top_k, llm_calls)
+    retrieval = ebm_hits.get("retrieval") if isinstance(ebm_hits.get("retrieval"), dict) else {}
+    chunk_count = len(retrieval.get("chunks") or []) if isinstance(retrieval.get("chunks"), list) else 0
+    try:
+        record = build_query_audit_record(
+            query_id=str(ebm_hits.get("query_id") or ""),
+            ebm_hits=ebm_hits,
+            llm_calls=llm_calls,
+            latency_ms=(time.monotonic() - started) * 1000.0,
+            retrieved_chunk_count=chunk_count,
+            demo_synthetic_fallback=demo_synthetic_fallback_enabled(dict(filters or {})),
+        )
+        record_query_audit(record)
+        ebm_hits["audit"] = public_audit_summary(record)
+    except Exception as exc:  # noqa: BLE001 - audit must never change the clinical result
+        logging.getLogger("rootmedicals.audit").error("EBM query audit failed (%s)", type(exc).__name__)
+    return ebm_hits
+
+
+async def _run_query_impl(dx_summary: str, case_context: dict, filters: dict, top_k: int, llm_calls: list) -> dict:
     query_id = str(uuid.uuid4())
     safe_case_context = dict(case_context or {})
     safe_filters = dict(filters or {})
@@ -684,7 +736,8 @@ async def run_query(dx_summary: str, case_context: dict = None, filters: dict = 
                 retrieval_payload=retrieval_payload,
                 chunks=chunks,
                 calculator_results=calculator_results,
-                failure_reason=retrieval_payload.get("error") or f"retrieval_status={retrieval_payload.get('status')}"
+                failure_reason=retrieval_payload.get("error") or f"retrieval_status={retrieval_payload.get('status')}",
+                llm_calls=llm_calls
             )
         else:
             ebm_hits = _baseline_ebm_hits(
@@ -751,6 +804,7 @@ async def run_query(dx_summary: str, case_context: dict = None, filters: dict = 
         "case_context": generation_context,
         "chunks": chunks
     })
+    _record_llm_call(llm_calls, "ebm_generate", gen_result, EBM_PROMPT_VERSION)
 
     if gen_result.get("status") == "ok" and isinstance(gen_result.get("ebm_hits"), dict):
         ebm_hits = gen_result["ebm_hits"]
@@ -770,7 +824,8 @@ async def run_query(dx_summary: str, case_context: dict = None, filters: dict = 
                     retrieval_payload=retrieval_payload,
                     chunks=chunks,
                     calculator_results=calculator_results,
-                    failure_reason=f"EBM validation failed: {'; '.join(validation_errors[:4])}"
+                    failure_reason=f"EBM validation failed: {'; '.join(validation_errors[:4])}",
+                    llm_calls=llm_calls
                 )
             else:
                 ebm_hits = _baseline_ebm_hits(
@@ -801,7 +856,8 @@ async def run_query(dx_summary: str, case_context: dict = None, filters: dict = 
                 retrieval_payload=retrieval_payload,
                 chunks=chunks,
                 calculator_results=calculator_results,
-                failure_reason=generation_error or generation_status
+                failure_reason=generation_error or generation_status,
+                llm_calls=llm_calls
             )
         else:
             ebm_hits = _baseline_ebm_hits(
@@ -819,11 +875,12 @@ async def run_query(dx_summary: str, case_context: dict = None, filters: dict = 
             })
 
     if ebm_hits.get("status") != "ok" and _used_llm_query_expansion(safe_filters, retrieval_payload):
-        retry_result = await run_query(
+        retry_result = await _run_query_impl(
             dx_summary,
             safe_case_context,
             _deterministic_retry_filters(safe_filters),
-            safe_top_k
+            safe_top_k,
+            llm_calls
         )
         return _append_query_fallback_warning(
             retry_result,
@@ -834,7 +891,7 @@ async def run_query(dx_summary: str, case_context: dict = None, filters: dict = 
     if not _demo_candidate_already_guarded(ebm_hits):
         ebm_hits = apply_traffic_light(chunks, ebm_hits, safe_case_context)
     if not demo_fallback_enabled and ebm_hits.get("status") == "ok":
-        ebm_hits = await _apply_production_claim_gates(dx_summary, safe_case_context, chunks, ebm_hits)
+        ebm_hits = await _apply_production_claim_gates(dx_summary, safe_case_context, chunks, ebm_hits, llm_calls)
     if demo_fallback_enabled and ebm_hits.get("status") == "ok" and ebm_hits.get("demo_candidate_kind") != "synthetic_ebm_candidate":
         verified_hits = await _apply_demo_verifier_gate(
             query_id=query_id,
@@ -861,7 +918,8 @@ async def run_query(dx_summary: str, case_context: dict = None, filters: dict = 
                 retrieval_payload=retrieval_payload,
                 chunks=chunks,
                 calculator_results=calculator_results,
-                failure_reason=failure_reason
+                failure_reason=failure_reason,
+                llm_calls=llm_calls
             )
 
     await sdb.save_retrieval_log(

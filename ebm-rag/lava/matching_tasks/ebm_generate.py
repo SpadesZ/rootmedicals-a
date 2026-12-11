@@ -75,9 +75,11 @@ async def execute_ebm_generate(payload: dict) -> dict:
         return {"status": "unconfigured", "error": "ebm_generate has no ready verified LAVA binding", "ebm_hits": None}
 
     conn = dict(conn)
+    # M4-4: model/usage 隨結果回傳，供每次查詢的稽核紀錄（不含 prompt 或病歷內容）。
+    model_ref = {"provider": conn["provider"], "model_id": conn["model_id"]}
     adapter = get_adapter(conn["provider"])
     if not adapter:
-        return {"status": "failed", "error": f"Unknown provider: {conn['provider']}", "ebm_hits": None}
+        return {"status": "failed", "error": f"Unknown provider: {conn['provider']}", "ebm_hits": None, "model": model_ref}
 
     chunks = payload.get("chunks", [])
     dx_summary = payload.get("dx_summary", "")
@@ -102,6 +104,8 @@ async def execute_ebm_generate(payload: dict) -> dict:
                     f"raise EBM_GENERATE_MAX_TOKENS (current={EBM_GENERATE_MAX_TOKENS})"
                 ),
                 "ebm_hits": None,
+                "usage": result.get("usage"),
+                "model": model_ref,
             }
 
         ebm_hits = _load_json_object(result["content"])
@@ -119,11 +123,13 @@ async def execute_ebm_generate(payload: dict) -> dict:
                     "Likely a truncated or partially-extracted object."
                 ),
                 "ebm_hits": None,
+                "usage": result.get("usage"),
+                "model": model_ref,
             }
 
-        ebm_hits["model"] = {"provider": conn["provider"], "model_id": conn["model_id"]}
-        return {"status": "ok", "ebm_hits": ebm_hits, "error": None}
+        ebm_hits["model"] = dict(model_ref)
+        return {"status": "ok", "ebm_hits": ebm_hits, "error": None, "usage": result.get("usage"), "model": model_ref}
     except json.JSONDecodeError as e:
-        return {"status": "failed", "error": f"LLM returned invalid JSON: {e}", "ebm_hits": None}
+        return {"status": "failed", "error": f"LLM returned invalid JSON: {e}", "ebm_hits": None, "model": model_ref}
     except Exception as e:
-        return {"status": "failed", "error": adapter.safe_error(e, conn.get("api_key", "")), "ebm_hits": None}
+        return {"status": "failed", "error": adapter.safe_error(e, conn.get("api_key", "")), "ebm_hits": None, "model": model_ref}
