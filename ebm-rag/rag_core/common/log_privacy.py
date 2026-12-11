@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals/ebm-rag/rag_core/common/log_privacy.py
 # 產生時間: 2026-12-11 +08:00
-# 版本: v0.1
+# 版本: v0.2（Round 3 Fix-3：clinician_source / model_parsed / dx_text 也遮蔽）
 # 模組定位: retrieval_logs 的病歷文字遮蔽與保存期限（M5-9，審查 F10）。
 # 主要責任:
 #   1. 把 dx_summary、case_context、由病歷組出的檢索 query 換成 HMAC 參照（hmac-sha256:<hex>），
@@ -40,6 +40,9 @@ PATIENT_TEXT_KEYS = frozenset({
     "tx",
     "hx",
     "labs",
+    "dx_text",
+    "clinician_source",
+    "model_parsed",
     "query",
     "queries",
     "base_queries",

@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/contracts/schemas.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.4-ClinicalParse.tx_source_text：P 欄 deterministic 處置原文，ICD/處置硬閘門不只看 LLM 改寫後的 tx（Round 2 Fix-2）
+# 版本: v0.5-ClinicalParse.source_fields：醫師原文 Dx/Tx/Hx/labs/年齡/性別快照，安全閘門以原文為準（Round 3 Fix-3，審查 NEW-1）
+# 前版: v0.4-ClinicalParse.tx_source_text：P 欄 deterministic 處置原文，ICD/處置硬閘門不只看 LLM 改寫後的 tx（Round 2 Fix-2）
 # 模組定位:
 #   llmxx-server 的 payload contract 集中處。API route、server OCR、clinical mapper、
 #   final gate 都引用這些 Pydantic model，避免各層自行猜欄位。
@@ -135,6 +136,10 @@ class ClinicalParse(StrictModel):
     # Round 2 Fix-2：LAVA clinical_soap_parse 可以改寫 tx（模型輸出），但 ICD/處置硬閘門也要看 P 欄原本的
     # deterministic 處置文字，模型不能靠改寫 tx 把錯配洗掉。只在 LLM 補強時填入。
     tx_source_text: str = ""
+    # Round 3 Fix-3（審查 NEW-1）：LLM clinical_soap_parse 可以改寫 dx/tx/hx/labs/age/sex，但安全閘門
+    # （禁忌、ICD、計算器）必須看醫師原文。改寫前的 deterministic 欄位存在這裡，送 ebm-rag 時一起送
+    # （clinician_source），本機硬閘門也讀這裡。只在 LLM 補強時填入；空 dict 代表欄位本身就是原文。
+    source_fields: dict[str, Any] = Field(default_factory=dict)
     hx: str = ""
     icd_code: str = ""
     icd10_code: str = ""

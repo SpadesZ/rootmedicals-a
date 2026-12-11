@@ -47,6 +47,8 @@ class CheckRequest(BaseModel):
     age: Optional[int] = None
     sex: Optional[str] = None
     labs: Optional[dict] = None
+    # Round 3 Fix-3（審查 NEW-1）：llmxx-server 送來的醫師原文（LLM 改寫前）；安全閘門以它為準。
+    clinician_source: Optional[dict] = None
     filters: Optional[dict] = None
     top_k: int = 10
 

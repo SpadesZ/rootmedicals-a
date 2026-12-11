@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/api/main.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.5（2026-12-11 Round 2 Fix-2：LLM 補強 tx 時保留 deterministic 處置原文給 ICD/處置硬閘門）
+# 版本: v0.6（2026-12-11 Round 3 Fix-3：LLM 補強時保留醫師原文 dx/tx/hx/labs/age/sex 給所有安全閘門，審查 NEW-1）
+# 前版: v0.5（2026-12-11 Round 2 Fix-2：LLM 補強 tx 時保留 deterministic 處置原文給 ICD/處置硬閘門）
 # 前版: v0.4（2026-12-11 Round 2 M5-8：稽核涵蓋拒絕/衝突/重送；稽核寫入失敗 fail closed；M5-10：公開 health 最小化）
 # 模組定位:
 #   FastAPI 對外入口。醫師端 thin client、replay script、demo viewer 都從這裡進出 llmxx-server。
@@ -46,6 +47,7 @@ from ..integrations.lava_client import invoke_lava_task
 from ..integrations.rag_client import build_rag_check_request, call_rag_check
 from ..core.response_builder import build_degraded_response, build_success_response
 from ..contracts.schemas import ClinicalParse, EncryptedEnvelope, FormalClientPayload, ScreenshotClientPayload
+from ..core.clinical_safety import clinician_source_fields
 from ..infra.security import SafeIntakeError, decrypt_envelope, payload_hash, patient_uid_ref, reject_forbidden_payload_shape, safe_json_loads
 from ..ocr.server_ocr import missing_ocr_dependencies, screenshot_payload_to_formal
 from ..infra.audit_chain import audit_fail_closed
@@ -149,6 +151,9 @@ async def _maybe_enrich_clinical_parse(payload: FormalClientPayload, clinical: C
     merged = clinical.model_dump()
     # Round 2 Fix-2：模型改寫的 tx 不能取代 ICD/處置硬閘門看的原文（response_builder 兩者都檢查）。
     merged["tx_source_text"] = clinical.tx_source_text or clinical.tx
+    # Round 3 Fix-3（審查 NEW-1）：dx/hx/labs/age/sex 也一樣。改寫前的醫師原文整份留下來，
+    # ebm-rag 的禁忌／ICD／計算器閘門與本機硬閘門都以原文為準（也看改寫版，取聯集，只會更保守）。
+    merged["source_fields"] = clinical.source_fields or clinician_source_fields(clinical)
     for key in ["dx", "tx", "hx"]:
         value = str(candidate.get(key) or "").strip()
         if value:

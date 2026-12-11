@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals-a/ebm-rag/rag_core/core4_ragging/calculators.py
 # 產生時間: 2026-06-17 16:10 +08:00
-# 版本: v0.1-交付整理
+# 版本: v0.2-計算器讀醫師原文（Round 3 Fix-3，審查 NEW-1）
+# 前版: v0.1-交付整理
 # 說明: RAG Core4 查詢/驗證層，負責 retrieval、EBM 生成、ICD gate 與安全燈號。
 # 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
 # ----------------------------------------------------------------------------------------------------
@@ -248,6 +249,9 @@ def run_calculator(name: str, params: dict) -> dict:
 def run_requested_calculators(case_context: dict[str, Any]) -> list[dict]:
     if not isinstance(case_context, dict):
         return []
+    # Round 3 Fix-3（審查 NEW-1）：年齡、性別、檢驗值、病史以醫師原文（clinician_source）為準，不用 LLM 改寫版。
+    from rag_core.core4_ragging.gate_context import gate_case_context
+    case_context = gate_case_context(case_context)
     requested = case_context.get("calculators")
     if requested is None:
         requested = []

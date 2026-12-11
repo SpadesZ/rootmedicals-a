@@ -36,6 +36,7 @@ from rag_core.core1_ingestion.pipeline import run_ingestion
 from rag_core.core1_ingestion.source_policy import build_public_source_details, evaluate_source_use
 from rag_core.core2_embeddings.pipeline import run_embedding_pipeline
 from rag_core.core3_vector_store.indexer import index_paper as qdrant_index
+from rag_core.core4_ragging.gate_context import sanitize_clinician_source
 from rag_core.core4_ragging.pipeline import run_query
 from rag_core.core4_ragging.topic_content import generate_topic_content
 from rag_core.common.chunk_quality import evaluate_chunk_quality
@@ -857,6 +858,16 @@ async def check_ebm_endpoint(body: CheckRequest):
         "sex": body.sex,
         "labs": body.labs or {}
     }
+    # Round 3 Fix-3（審查 NEW-1）：醫師原文另外保存；禁忌／ICD／計算器閘門讀 gate_case_context()，
+    # 以原文為準並掃描原文＋改寫版聯集。診斷標籤的退回值也用原文 dx，不用改寫版。
+    clinician_source = sanitize_clinician_source(body.clinician_source)
+    if clinician_source:
+        source_dx = str(clinician_source.get("dx") or "").strip()
+        if source_dx:
+            clinician_source.setdefault("diagnosis_label", str(body.diagnosis_label or source_dx).strip())
+            clinician_source.setdefault("normalized_diagnosis", str(body.normalized_diagnosis or source_dx).strip())
+            clinician_source.setdefault("dx_text", str(body.dx_text or source_dx).strip())
+        case_context["clinician_source"] = clinician_source
 
     filters = _merge_check_filters(body.filters or {}, icd10_code, normalized_diagnosis)
 

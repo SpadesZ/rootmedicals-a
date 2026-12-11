@@ -18,6 +18,8 @@
 #              禁忌症 hard gate 仍看全部檢索結果（只會更保守）。
 #              v0.8 (2026-12-11, Round 2 M5-3 / 審查 F7): evidence_basis 改成逐條主張檢查；
 #              任何一條意見沒引用到自己的高等級 chunk（cited_partially_high_grade）也降黃。
+#              v0.9 (2026-12-11, Round 3 Fix-3 / 審查 NEW-1): 禁忌與 ICD 閘門讀 gate_case_context()：
+#              醫師原文（clinician_source）覆蓋 LLM 改寫的 dx/tx/hx，禁忌掃描看原文＋改寫版聯集。
 # ----------------------------------------------------------------------------------------------------
 
 import re
@@ -25,6 +27,7 @@ from typing import Any
 
 from rag_core.core4_ragging.evidence_gate import EVIDENCE_HIGH, EVIDENCE_NONE, evidence_basis
 from rag_core.core4_ragging.icd_gate import evaluate_icd_gate
+from rag_core.core4_ragging.gate_context import gate_case_context
 
 _CONTRAINDICATION_CAUTION_KEYWORDS = {
     "contraindicat",
@@ -180,6 +183,7 @@ def _has_unnegated_keyword(text: str, keywords: set[str]) -> bool:
 def _case_context_has_hard_contraindication(case_context: dict | None) -> bool:
     if not isinstance(case_context, dict):
         return False
+    case_context = gate_case_context(case_context)
     for key, value in case_context.items():
         if str(key).strip().lower() in _PATIENT_CONTEXT_HARD_KEYS and _as_bool(value):
             return True
@@ -197,6 +201,7 @@ def _case_context_has_caution_contraindication(case_context: dict | None) -> boo
     """
     if not isinstance(case_context, dict):
         return False
+    case_context = gate_case_context(case_context)
     for key, value in case_context.items():
         if str(key).strip().lower() in _PATIENT_CONTEXT_HARD_KEYS and _as_bool(value):
             return True
@@ -260,7 +265,7 @@ def apply_traffic_light(chunks: list, ebm_result: dict, case_context: dict | Non
     basis = evidence_basis(safe_chunks, ebm_result)
     ebm_result["evidence_basis"] = basis
 
-    icd_gate = evaluate_icd_gate(case_context)
+    icd_gate = evaluate_icd_gate(gate_case_context(case_context))
     ebm_result["icd_gate"] = icd_gate
     if icd_gate.get("status") == "fail":
         ebm_result["light_color"] = "orange"

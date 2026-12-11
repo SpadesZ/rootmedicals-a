@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/integrations/rag_client.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.2-RAG adapter 交接註解
+# 版本: v0.3-送出醫師原文 clinician_source（Round 3 Fix-3，審查 NEW-1）
+# 前版: v0.2-RAG adapter 交接註解
 # 模組定位:
 #   llmxx-server 與 ebm-rag 之間的 HTTP adapter。這裡只負責建 request、呼叫 /rag/check、
 #   以及把 transport/provider 失敗轉成可被 final gate 降級的錯誤碼。
@@ -32,6 +33,7 @@ from typing import Any
 
 from ..infra.errors import get_error
 from ..contracts.schemas import ClinicalParse
+from ..core.clinical_safety import clinician_source_fields
 from ..infra.service_auth import outbound_auth_headers
 from ..infra.settings import settings
 
@@ -94,6 +96,10 @@ def build_rag_check_request(clinical: ClinicalParse, top_k: int | None = None) -
         "normalized_diagnosis": clinical.normalized_diagnosis or clinical.dx or None,
         "dx_text": clinical.dx_text or None,
         "top_k": clamped_top_k,
+        # Round 3 Fix-3（審查 NEW-1）：dx/tx/hx/labs/age/sex 可能是 LLM 改寫版；醫師原文另外送，
+        # ebm-rag 的禁忌／ICD／計算器閘門以原文為準（並掃描兩者聯集）。
+        "clinician_source": {key: value for key, value in clinician_source_fields(clinical).items()
+                             if value not in (None, "", {}, [])},
     }
     filters: dict[str, Any] = {}
     if settings.rag_demo_synthetic_fallback:

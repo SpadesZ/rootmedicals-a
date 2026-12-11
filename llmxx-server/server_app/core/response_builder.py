@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/core/response_builder.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.5-evidence_backed 獨立要求高等級引用與已驗證摘要句（Round 2 Fix-2）
+# 版本: v0.6-醫師原文硬禁忌閘門；每條主張要被高等級 chunk「支持」（不只引用）（Round 3 Fix-3，審查 NEW-1/NEW-2）
+# 前版: v0.5-evidence_backed 獨立要求高等級引用與已驗證摘要句（Round 2 Fix-2）
 # 模組定位:
 #   這是 llmxx-server 的最後一道決策層。RAG/LAVA/fixture 已經回來後，
 #   本檔把 ClinicalParse、EBM hits、adjudication 組成醫師端會看到的 response。
@@ -42,6 +43,7 @@ from typing import Any
 from ..infra.errors import get_error
 from ..infra.settings import demo_paths_allowed
 from ..contracts.schemas import ClinicalParse
+from .clinical_safety import clinician_source_fields, patient_context_hard_contraindication
 from ..ocr.server_ocr import expected_icd_label, icd_dx_mismatch_reason, normalize_icd_code
 
 
@@ -152,6 +154,7 @@ _DEMO_MARKERS = ("demo_only", "demo_fixture_id", "demo_candidate_kind", "demo_ve
 GREEN_SIX_S = frozenset({"System", "Summaries", "Syntheses"})
 GREEN_OCEBM = frozenset({"Level_1", "Level_2"})
 EVIDENCE_HIGH = "cited_high_grade"
+PATIENT_CONTRAINDICATION_REASON = "patient_context_hard_contraindication"
 
 
 def _is_demo_payload(ebm_hits: dict[str, Any]) -> bool:
@@ -279,7 +282,10 @@ def _local_icd_gate_for_clinical(clinical: ClinicalParse, code: str, diagnosis_l
     expected_label = diagnosis_label or expected_icd_label(code)
     # 程式筆記：A 欄是醫師診斷心證，ICD 是疾病分類錨點；兩者若指向不同
     # 已知疾病家族，必須橘燈，不可因 RAG 缺資料而只停在黃燈。
-    assessment_reason = icd_dx_mismatch_reason(code, clinical.dx_text or clinical.dx, diagnosis_label)
+    # Round 3 Fix-3（審查 NEW-1）：dx 可能被 LLM 改寫；A 欄原文優先，其次醫師原文 dx，最後才是改寫版。
+    source = clinician_source_fields(clinical)
+    assessment_text = clinical.dx_text or str(source.get("dx_text") or "") or str(source.get("dx") or "") or clinical.dx
+    assessment_reason = icd_dx_mismatch_reason(code, assessment_text, diagnosis_label)
     if assessment_reason == "icd_dx_mismatch":
         return {"status": "fail", "code": code, "family": code[:3], "expected_label": expected_label, "reason": assessment_reason}
 
@@ -287,7 +293,8 @@ def _local_icd_gate_for_clinical(clinical: ClinicalParse, code: str, diagnosis_l
     # AF 抗凝血；或 ICD/A 是 AF，但處置寫成鼻炎用藥，這是醫師端應立即
     # 看見的高風險錯配，因此直接橘燈。
     # Round 2 Fix-2：tx 可能是 LLM 改寫過的版本，所以 P 欄 deterministic 原文（tx_source_text）也要檢查。
-    treatment_reason = _icd_tx_mismatch_reason(code, clinical.tx) or _icd_tx_mismatch_reason(code, clinical.tx_source_text)
+    treatment_reason = (_icd_tx_mismatch_reason(code, clinical.tx) or _icd_tx_mismatch_reason(code, clinical.tx_source_text)
+                        or _icd_tx_mismatch_reason(code, str(source.get("tx") or "")))
     if treatment_reason:
         return {"status": "fail", "code": code, "family": code[:3], "expected_label": expected_label, "reason": treatment_reason}
 
@@ -343,11 +350,15 @@ def build_degraded_response(
     spec = get_error(error_code)
     ebm = _base_ebm(rag_payload or {})
     icd_gate = _icd_gate_for_response(clinical, rag_payload or {})
-    light_color = "orange" if icd_gate.get("status") == "fail" else "yellow"
+    contraindication = patient_context_hard_contraindication(clinical)
+    light_color = "orange" if icd_gate.get("status") == "fail" or contraindication else "yellow"
     ebm["light_color"] = light_color
     ebm["icd_gate"] = icd_gate
     reason_codes = [error_code]
     hard_fail_reasons = [error_code]
+    if contraindication:
+        reason_codes.append(PATIENT_CONTRAINDICATION_REASON)
+        hard_fail_reasons.append(PATIENT_CONTRAINDICATION_REASON)
     if icd_gate.get("status") != "pass" and icd_gate.get("reason"):
         reason_codes.append(str(icd_gate.get("reason")))
         hard_fail_reasons.append(str(icd_gate.get("reason")))
@@ -408,6 +419,11 @@ def build_success_response(
     if light_color == "orange" and not icd_failed:
         reason_codes.append("rag_orange_hard_gate")
         hard_fail_reasons.append("rag_orange_hard_gate")
+    # Round 3 Fix-3（審查 NEW-1）：本機再查一次醫師原文（與 LLM 改寫版聯集）的硬禁忌，不依賴 ebm-rag。
+    if patient_context_hard_contraindication(clinical):
+        light_color = "orange"
+        reason_codes.append(PATIENT_CONTRAINDICATION_REASON)
+        hard_fail_reasons.append(PATIENT_CONTRAINDICATION_REASON)
     if icd_failed:
         light_color = "orange"
         reason_codes.append(str(icd_gate.get("reason") or "icd_dx_mismatch"))

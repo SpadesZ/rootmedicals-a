@@ -7,7 +7,7 @@
 
 # File Path: ebm-rag/rag_core/core4_ragging/icd_gate.py
 # Timestamp: 2026-06-17 14:55 +08:00
-# Version: v0.3
+# Version: v0.4 (2026-12-11 Round 3 Fix-3: gate on clinician_source dx, review NEW-1)
 # Description:
 #   Conservative ICD-10 disease-classification gate for Core4 traffic light.
 #   ICD is treated as the physician's disease anchor: missing/malformed ICD
@@ -54,7 +54,9 @@ def icd_family(value: Any) -> str:
 
 
 def evaluate_icd_gate(case_context: dict | None) -> dict:
-    context = case_context if isinstance(case_context, dict) else {}
+    # Round 3 Fix-3（審查 NEW-1）：dx 以醫師原文為準（clinician_source），不讓 LLM 改寫的 dx 決定 ICD 是否確認。
+    from rag_core.core4_ragging.gate_context import gate_case_context
+    context = gate_case_context(case_context) if isinstance(case_context, dict) else {}
     code = normalize_icd_code(context.get("icd10_code") or context.get("icd_code"))
     dx_text = str(context.get("dx_text") or context.get("assessment_text") or "").strip()
     dx = str(context.get("dx") or "").strip()
