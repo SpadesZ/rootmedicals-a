@@ -20,6 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # 3.12 is the development version; 3.10 is what the Dockerfiles ship (python:3.10-slim),
+        # so the suites run on both (Round 2 M5-10 / audit F12).
+        python: ["3.10", "3.12"]
         # Separate pytest invocations: ebm-rag/tests and llmebm/tests both contain
         # test_topic_content_contract.py, which collide in one rootdir-less session.
         suite:
@@ -31,12 +34,12 @@ jobs:
             path: llmebm/tests
           - name: ebm-rag
             path: ebm-rag/tests
-    name: ${{ matrix.suite.name }}
+    name: ${{ matrix.suite.name }} (py${{ matrix.python }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: requirements-ci.txt
       - name: Install test dependencies
@@ -48,3 +51,46 @@ jobs:
           # Make sure no developer bypass leaks into CI; the auth tests expect fail-closed defaults.
           ROOTMEDICALS_AUTH_DEV_BYPASS: ""
         run: python -m pytest -q ${{ matrix.suite.path }}
+
+  # Round 2 G10: known-vulnerability report for every Python requirements file.
+  # Report only (continue-on-error): findings show in the job summary and as an artifact,
+  # and an owner decides whether to bump. The runtime files are unpinned, so pip-audit
+  # resolves them the same way a fresh image build would.
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        requirements:
+          - requirements-ci.txt
+          - ebm-rag/requirements.txt
+          - llmebm/requirements.txt
+          - llmebm/requirements-scan.txt
+          - llmxx-server/requirements.txt
+          - roothinx/requirements.txt
+    name: pip-audit ${{ matrix.requirements }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install pip-audit
+        run: python -m pip install --upgrade pip pip-audit
+      - name: Audit ${{ matrix.requirements }}
+        shell: bash
+        run: |
+          mkdir -p audit-report
+          name=$(echo "${{ matrix.requirements }}" | tr '/' '_')
+          set +e
+          pip-audit -r "${{ matrix.requirements }}" --progress-spinner off -f markdown 2>&1 | tee "audit-report/${name}.md"
+          status=${PIPESTATUS[0]}
+          set -e
+          { echo "### pip-audit ${{ matrix.requirements }} (exit ${status})"; cat "audit-report/${name}.md"; } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pip-audit-${{ strategy.job-index }}
+          path: audit-report/
