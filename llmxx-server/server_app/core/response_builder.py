@@ -17,6 +17,8 @@
 # 安全邊界:
 #   本檔只允許「降級」，不允許因 demo 或 LLM 文字推論把缺來源、ICD 錯配、處置錯配升成綠燈。
 #   黃燈表示需要人工確認；橘燈表示分類/診斷/處置有高風險錯配或 RAG hard gate。
+#   M4-3（2026-12-11）：claim support 未通過（含 ebm-rag claim_verify 回 fail/error）時綠燈一律降黃，
+#   不再只是「綠燈但 display_mode=review」。
 # 維護提醒:
 #   修改 reason code 時要同步更新 doctor_alert_widget.py 的臨床文字對照。
 #   ICD/A 或 ICD/P 硬錯配是最優先原因；這種情境不要再混入缺文獻或 claim 分數不足，
@@ -166,6 +168,10 @@ def _claim_gate(ebm_hits: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
         support = float(claim_verify.get("overall_claim_support") or 0)
     except (TypeError, ValueError):
         support = 0.0
+    upstream_verdict = str(claim_verify.get("verdict") or "").strip().lower()
+    if upstream_verdict in {"fail", "error", "not_applicable"}:
+        # ebm-rag production claim gate 已判定不通過；不讓高 support 數字把它翻回來。
+        return False, {"overall_claim_support": support, "verdict": "review", "upstream_verdict": upstream_verdict}
     verdict = "pass" if support >= 0.85 and int(claim_verify.get("contradiction_count") or 0) == 0 else "review"
     return verdict == "pass", {"overall_claim_support": support, "verdict": verdict}
 
@@ -337,6 +343,9 @@ def build_success_response(
             hard_fail_reasons.extend(source_errors)
         if not claim_ok:
             reason_codes.append("claim_support_below_evidence_backed_threshold")
+            # 未通過主張驗證的回答不能是綠燈（M4-3），即使 RAG 端給了綠燈。
+            if light_color == "green":
+                light_color = "yellow"
         if not demo_ok:
             reason_codes.append("demo_verifier_not_pass")
 
