@@ -62,26 +62,81 @@ Only values the code reads are meaningful:
   network LLM calls).
 - `LLMXX_CLIENT_DEMO_FIXTURE_ENABLED` — `true` locally, `false` for a live VM.
 
-`ROOTMEDICALS_ENV` / `ROOTMEDICALS_HOST` are labels only (not read by code);
-they make it obvious in logs which profile is live.
+`ROOTMEDICALS_HOST` is a label only. **`ROOTMEDICALS_ENV` is read by code** (Round 2):
+- demo paths (ebm-rag demo verifier / synthetic fallback, llmxx demo fixture and synthetic
+  fallback) run only when it is exactly `dev`; `dev.env` sets `local`, so demo stays off there
+  unless a demo launcher (`rootmedicals-control.sh` / `Start-LLMXX-Server.ps1` demo modes) sets `dev`;
+- the auth dev bypass works only for `local`/`dev`/`development`/`test`;
+- the audit log fails open only for `local`/`dev`/`development`/`test` (see below); `vm` and an
+  unset value fail closed.
 
-## API authentication and network exposure (2026-12-11)
+## API authentication and network exposure (updated 2026-12-11, Round 2)
 
-- **Default deny.** ebm-rag and llmxx-server reject every request except health checks,
-  static assets and data-free HTML shells unless it carries `X-API-Key`.
+- **Default deny.** ebm-rag and llmxx-server reject every request except the minimal health
+  checks, static assets and data-free HTML shells unless it carries `X-API-Key` (or a browser
+  session cookie, below).
   - ebm-rag: `EBM_RAG_API_KEY` (also sent by llmxx-server and llmebm when they call ebm-rag).
   - llmebm (M4-6): `LLMEBM_API_KEY` for Medpilot query, source-details, search and user-state
     updates; topic reading pages and content GETs stay public.
   - llmxx-server: `LLMXX_SERVER_API_KEY` (the thin client reads it from the env var named by
     `network.api_key_env_var`).
+- **Named, revocable client keys (M5-6).** Give each workstation / operator its own key instead of
+  the service master key: `python tools/rootmedicals_client_keys.py --file <path> add <client_id>
+  --service LLMXX_SERVER_API_KEY` prints the key once and stores only its SHA-256;
+  `revoke <client_id>` takes effect on the next request. Point `ROOTMEDICALS_CLIENT_KEYS_FILE` at
+  the file. The client id (never the key) is written to both audit logs.
 - **Fail closed.** A missing, shorter-than-24-character or `replace-with…` key makes protected
   endpoints answer `503`; a wrong/missing header answers `401`.
 - **Dev bypass.** `ROOTMEDICALS_AUTH_DEV_BYPASS=1` disables the check only when
   `ROOTMEDICALS_ENV` is `local`/`dev`/`development`/`test`, logs a loud warning, and is ignored
   once a key is configured. It never applies on the VM profile.
-- **Browser pages** (`/admin`, `/lava`, `/`, `/demo/latest`) ask for the key once per tab and keep
-  it in `sessionStorage`; ebm-rag also sets a `SameSite=Strict` cookie scoped to `/outputs` so
-  crop images load.
-- **Ports.** `docker-compose.vm.yml` publishes 33301/8000/8001 on `127.0.0.1` only. Put a TLS
-  reverse proxy (Caddy or nginx) in front and open only 443 on the firewall; see the header of
-  `docker-compose.vm.yml`. Point the thin client's `endpoint_url` at the proxy's `https://` URL.
+- **Browser pages** (`/admin`, `/lava`, `/`, `/demo/latest`) ask for the key once, `POST
+  /auth/session` exchanges it for an HMAC-signed `HttpOnly`, `SameSite=Strict` cookie
+  (`rm_session`, lifetime `ROOTMEDICALS_SESSION_TTL_SECONDS`, default 8 h), and the key is not
+  kept in `sessionStorage`, `localStorage` or a JS-readable cookie. Requests other than GET/HEAD
+  under `/outputs/` must also send the `X-RM-Session` header (CSRF). Logout clears the cookie;
+  sessions are stateless, so revoking a client key or rotating the master key is how to cut
+  existing sessions.
+- **Health checks.** Public `/api/health`, `/api/v1/rag/health` and `/api/lava/health` return only
+  `{"ok", "status"}`; an empty database gives `not_ready`, not 500. Readiness, model, version and
+  demo flags are at `/api/health/details`, `/api/v1/rag/health/details` and
+  `/api/lava/health/details`, which need a key.
+- **Topic generation** needs `LLMEBM_TOPIC_GENERATION_TOKEN` on both llmebm and ebm-rag. Loopback
+  callers are no longer trusted, and the `.env.topic.example` placeholder does not count.
+- **Body limits.** `POST /api/v1/upload` (ebm-rag, `EBM_RAG_MAX_UPLOAD_MB` + 1 MiB),
+  `POST /api/intake` (llmxx-server, 16 MiB) and the llmebm taxonomy CSV upload (1 MiB) are cut off
+  while streaming. Keep a body limit on the reverse proxy for every other route.
+- **Ports (G8 / M5-5).** Every launcher and compose file binds `127.0.0.1`:
+  `docker-compose.vm.yml` (33301/8000/8001), `ebm-rag/docker-compose-rag.yml` (33301),
+  `llmebm/docker-compose.yml` (33300), `rootmedicals-control.sh` (uvicorn 8001/33301/8017 and
+  Qdrant), the PowerShell launchers and the `python main_*.py` direct runs. A plain
+  `docker compose up` is not dev mode. Put a TLS reverse proxy (Caddy or nginx) in front and open
+  only 443 on the firewall; see the header of `docker-compose.vm.yml`. Point the thin client's
+  `endpoint_url` at the proxy's `https://` URL (`default_config.vm.json` ships a placeholder
+  `https://…example.invalid` URL that cannot connect until `Build-ClientDelivery.ps1 -BackendUrl`
+  sets the real one).
+- **Qdrant** requires `QDRANT__SERVICE__API_KEY` (from `.env.topic`); `rootmedicals-control.sh`
+  refuses to start Qdrant without it, and ebm-rag sends the same key.
+
+## Audit logs and stored patient text (Round 2, M5-8 / M5-9)
+
+- **Audit logs** (`EBM_RAG_AUDIT_LOG_PATH`, `LLMXX_AUDIT_LOG_PATH`) are append-only JSONL with a
+  SHA-256 hash chain (`prev_hash` / `record_hash`). Verify a file with
+  `python ebm-rag/rag_core/common/audit_chain.py verify <file>`; it prints the first bad line,
+  or the head hash when the chain is intact.
+  The chain shows edits and deletions inside the file; it does not stop someone who can rewrite
+  the whole file, so export the last `record_hash` to a separate system regularly.
+- Every model call is counted, including query expansion, embeddings, the claim verifier and
+  llmxx-server's own SOAP-parse and adjudication calls. Embedding adapters do not report token
+  counts, so `token_usage.complete` is `false` whenever embeddings ran.
+- **Fail closed.** When an audit record cannot be written, ebm-rag returns `not_evaluable` and
+  llmxx-server returns `503 audit_unavailable` instead of the clinical result. This is the default
+  unless `ROOTMEDICALS_ENV` is `local`/`dev`/`development`/`test`;
+  `ROOTMEDICALS_AUDIT_FAIL_CLOSED=1`/`0` overrides.
+- **retrieval_logs** (ebm-rag) keep only HMAC references (`hmac-sha256:…`) of the case summary,
+  case context and the queries built from it (`ROOTMEDICALS_LOG_HMAC_KEY`, else derived from
+  `EBM_RAG_API_KEY`). Older rows are rewritten on startup. Rows expire after
+  `RAG_RETRIEVAL_LOG_RETENTION_DAYS` (default 30).
+- **llmxx-server sessions** hold dx/tx/hx and the full response because the doctor's polling
+  reads them back. They are deleted after `LLMXX_SESSION_RETENTION_HOURS` (default 72), with
+  SQLite `secure_delete` and a WAL checkpoint so the text does not linger in the files.

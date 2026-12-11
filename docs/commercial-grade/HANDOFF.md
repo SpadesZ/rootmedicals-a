@@ -14,7 +14,7 @@
 | Roothinks | SpadesZ/roothinks-1.0.1 | `codex/integration-hotfix-r7-20261102` (a0f0c32) | 見 git log |
 | Dev Triangle MCP | SpadesZ/dev-triangle-mcp | `main` (10368d6) | 見 git log |
 | ASR | LAVA-Cowork/LAVASR | `main` (ee94334) | 見 git log |
-| Rootmedicals | LAVA-Cowork/rootmedicals | `main` (aa28f18) | 見 git log |
+| Rootmedicals | LAVA-Cowork/rootmedicals | `main` (aa28f18)；Round 2 從凍結點 `68bdbcd` 開始 | 見 git log |
 
 參考：SpadesZ/rootmedicals-a 的 `fix/client-endpoint-and-stale-paths` 已移植到 Rootmedicals（M4-1），原分支沒有動。
 
@@ -46,7 +46,7 @@ python tests/report_server_smoke.py
 LAVASR_REQUIRE_FLASK_TESTS=1 python -m pytest -q -p no:cacheprovider
 ```
 
-**Rootmedicals**（Python 3.12，`requirements-ci.txt`）。四組要分開跑，因為測試檔名會撞：
+**Rootmedicals**（Python 3.12 與 3.10 都要過，`requirements-ci.txt`；Dockerfile 用 3.10）。四組要分開跑，因為測試檔名會撞：
 ```
 python -m pytest -q -p no:cacheprovider tests
 python -m pytest -q -p no:cacheprovider llmxx-server/tests
@@ -54,9 +54,22 @@ python -m pytest -q -p no:cacheprovider llmebm/tests
 python -m pytest -q -p no:cacheprovider ebm-rag/tests
 ```
 
-**Rootmedicals Track 1 E 組基準**（合成資料，不是臨床驗證）：
+Round 2 結束時：tests 31、llmxx-server 54、llmebm 120、ebm-rag 212，共 417 passed（Round 1 是 305）。
+
+**Rootmedicals Track 1 E 組基準**（合成資料，不是臨床驗證；Round 2 有 16 題，基準數字見 REPORT 第 3 節）：
 ```
 python ebm-rag/tools/run_track1_eval.py --help
+```
+
+**Rootmedicals 稽核檔檢查**（雜湊鏈）：
+```
+python ebm-rag/rag_core/common/audit_chain.py verify <audit.jsonl>
+```
+
+**Rootmedicals 發／撤銷具名 client key**：
+```
+python tools/rootmedicals_client_keys.py --file <path> add <client_id> --service LLMXX_SERVER_API_KEY
+python tools/rootmedicals_client_keys.py --file <path> revoke <client_id>
 ```
 
 ## 4. 重要的新設定（環境變數）
@@ -89,11 +102,19 @@ python ebm-rag/tools/run_track1_eval.py --help
 - 開發用：`ROOTMEDICALS_AUTH_DEV_BYPASS=1` 加上 `ROOTMEDICALS_ENV=dev`。
 - 稽核檔位置：`EBM_RAG_AUDIT_LOG_PATH`、`LLMXX_AUDIT_LOG_PATH`。
 - 費用估計：`EBM_RAG_MODEL_PRICES_JSON`。
+- Round 2 新增（說明在 `env-profiles/README.md`）：
+  - `ROOTMEDICALS_ENV` 現在會被程式讀（demo 只在 `dev`；稽核寫入失敗只在 `local/dev/development/test` 放行）。
+  - `ROOTMEDICALS_CLIENT_KEYS_FILE`、`ROOTMEDICALS_SESSION_TTL_SECONDS`。
+  - `QDRANT__SERVICE__API_KEY`（Qdrant 必設）。
+  - `ROOTMEDICALS_AUDIT_FAIL_CLOSED`、`ROOTMEDICALS_LOG_HMAC_KEY`、`RAG_RETRIEVAL_LOG_RETENTION_DAYS`、`LLMXX_SESSION_RETENTION_HOURS`。
+  - `ROOTMEDICALS_ALLOW_SELF_VERIFICATION`（預設關：生成和驗證同一模型不給綠燈）。
+  - `LLMEBM_TOPIC_GENERATION_TOKEN` 現在是 topic generation 的必要條件。
 
 ## 5. 要小心的地方
 
-- Rootmedicals 的 `service_auth.py` 和 `auth_fetch.js` 各有三份（ebm-rag、llmxx-server、llmebm），**內容必須一模一樣**，改一份要三份一起改。
-- Rootmedicals 的 venv 沒有 jinja2，llmebm 的 `main_ebm.py` 只能用原始碼和 AST 檢查。
+- Rootmedicals 的 `service_auth.py`、`auth_fetch.js`、`body_limit.py` 各有三份（ebm-rag、llmxx-server、llmebm），`audit_chain.py` 有兩份（ebm-rag、llmxx-server），**內容必須一模一樣**，改一份要全部一起改（有測試檢查）。
+- Rootmedicals 的 venv 沒有 jinja2，llmebm 的 `main_ebm.py` 只能用原始碼和 AST 檢查。這表示作者沒有實際跑過 llmebm 真正 app 的授權；
+  獨立審查者把 ML import 換成替身後實跑過，授權成立。Round 2 的 llmebm 行為（topic 授權、Medpilot 閘門、endpoint_auth）用直接呼叫的單元測試驗證，接線仍是 AST 檢查。
 - ASR 的 norm_v1 要保持一個位元組都不變，舊分數才能比較。新規則只能加在 norm_v2。
 - ASR 的 gunicorn 只能開 1 個 worker，因為模型和工作狀態在記憶體裡。
 - Roothinks AGENTS.md 規則：不能提交 `.env`、`data/`、執行時資料庫、論文、log、模型檔、`.codegraph/`。
@@ -101,16 +122,17 @@ python ebm-rag/tools/run_track1_eval.py --help
 
 ## 6. 下一步建議（等擁有者 audit 之後）
 
-1. 擁有者先決定 `REPORT.md` 第 5 節的 12 件事，尤其是 Rootmedicals 綠燈規則和 Roothinks 的 docker-compose.override.yml。
+1. 擁有者先決定 `REPORT.md` 第 5 節的事項（Rootmedicals 在第 9～12 與 Round 2 的第 13～27 項），尤其是 Rootmedicals 綠燈規則和 Roothinks 的 docker-compose.override.yml。
 2. 合併前，在真機上跑一次：
    - ASR Docker / GPU；
    - Rootmedicals VM 的 TLS 反向代理和 thin client 新網址；
    - Roothinks 完整依賴（含 torch）。
 3. **Roothinks**：用真的 provider 跑 EXP-PTSC-T1-001 的 E 組和 A 組，先補齊 prereg 少的兩個指標。
-4. **Rootmedicals**：
-   - 修 `state_db.save_retrieval_log` 存原始病歷摘要的問題；
-   - 讓 `evidence_backed` 在正式環境能變 true；
-   - 把 adjudication、SOAP 解析、查詢擴寫的 LLM 呼叫算進稽核。
+4. **Rootmedicals**（Round 1 列的三件事 Round 2 已做完：retrieval_logs 不存原文、`evidence_backed` 由正式驗證決定、所有 LLM 呼叫進稽核）：
+   - 在 Windows 實跑改過的 PowerShell 控制台與 Start-LLMXX-Server（Round 2 沒有 Windows 機器可跑）；
+   - 看 CI 的 pip-audit 報告，決定要不要升級套件；
+   - 把稽核雜湊鏈的最後 `record_hash` 定期匯出到別的系統；
+   - 用真的供應商與臨床醫師做評估（G11，範圍外）。
 5. **DTM**：如果要做 Track 1 的 Delayed 組，在 job 層加延遲交付。
 6. **ASR**：做真正的「一句話多語言」：
    - 在登錄表加第三種語言；
