@@ -1,10 +1,12 @@
 # 模組定位: RootMedicals 服務間與管理端 API 的 API key 驗證（純 ASGI，無 FastAPI 相依）。
 # 主要責任: 預設拒絕（default-deny）所有非公開路徑；以常數時間比對 X-API-Key；未設定金鑰時 fail closed。
-# 呼叫來源: ebm-rag main_rag.py 與 llmxx-server api/main.py 以 app.add_middleware 掛載。
+# 呼叫來源: ebm-rag main_rag.py 與 llmxx-server api/main.py 以 app.add_middleware 掛載；
+#   llmebm app/endpoint_auth.py 以 FastAPI dependency 逐路由使用同一組判斷（M4-6）。
 # 輸入契約: ASGI scope 的 method/path/headers；金鑰只從環境變數讀取，不從 request、檔案或 query string 讀取。
 # 輸出契約: 公開路徑或金鑰正確時放行；否則回 401（金鑰缺失/錯誤）或 503（伺服器未設定金鑰）JSON。
 # 安全邊界: 不記錄、不回傳金鑰值；dev bypass 只在 ROOTMEDICALS_ENV 為 local/dev/development/test 且明確開啟時生效。
-# 維護提醒: 本檔在 ebm-rag 與 llmxx-server 各有一份且必須逐位元組相同（tests/test_service_auth_copies_identical.py）。
+# 維護提醒: 本檔在 ebm-rag、llmxx-server、llmebm 各有一份且必須逐位元組相同
+#   （llmxx-server/tests/test_security_hardening.py 與 llmebm/tests/test_endpoint_auth.py 會比對）。
 # ----------------------------------------------------------------------------------------------------
 
 from __future__ import annotations

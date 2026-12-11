@@ -680,7 +680,10 @@
             fetch(`/api/v1/topic/${encodeURIComponent(topicName)}/user-state`, {
                 method: 'PUT', headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({mark_seen: true, seen_status_hash: statusHashCache}),
-            }).then((response) => response.json()).then((payload) => {
+            }).then((response) => {
+                if (!response.ok) throw new Error('alert acknowledgement failed');
+                return response.json();
+            }).then((payload) => {
                 userStateCache.last_seen_status_hash = payload.last_seen_status_hash || null;
                 updateAlertCount(statusCache, userStateCache.followed);
             }).catch(() => setActionStatus('Alert acknowledgement could not be saved.'));

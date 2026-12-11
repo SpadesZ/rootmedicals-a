@@ -62,7 +62,8 @@ class MedpilotContractTests(unittest.TestCase):
     def test_browser_and_server_are_wired_to_real_medpilot_endpoint(self):
         server = (LLMEBM_ROOT / "main_ebm.py").read_text(encoding="utf-8")
         script = (LLMEBM_ROOT / "app" / "static" / "js" / "panels_split.js").read_text(encoding="utf-8")
-        self.assertIn('@app.post("/api/v1/medpilot/query")', server)
+        # M4-6: the route now also requires X-API-Key (see test_endpoint_auth.py).
+        self.assertIn('@app.post("/api/v1/medpilot/query", dependencies=API_KEY_REQUIRED)', server)
         self.assertIn('"/api/v1/rag/query"', server)
         self.assertIn("fetch('/api/v1/medpilot/query'", script)
         self.assertIn('/static/css/style.css?v=20260718-medpilot-1', (

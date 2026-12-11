@@ -277,6 +277,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     signal: controller.signal,
                 });
                 const payload = await response.json().catch(() => ({}));
+                if (response.status === 401 || response.status === 503) {
+                    // M4-6: Medpilot needs the RootMedicals API key (auth_fetch.js asks once per tab).
+                    const authError = new Error('auth');
+                    authError.authStatus = response.status;
+                    throw authError;
+                }
                 if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
                 pending.remove();
                 appendEvidenceAnswer(payload);
@@ -284,6 +290,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 pending.remove();
                 const unavailable = !navigator.onLine
                     ? 'The browser is offline. Reconnect before retrying.'
+                    : error.authStatus === 401
+                        ? 'Evidence queries need a valid RootMedicals API key. Reload the page to enter it.'
+                    : error.authStatus === 503
+                        ? 'Evidence queries are disabled until the server API key is configured.'
                     : error.name === 'AbortError'
                         ? 'The evidence query timed out. Please retry.'
                         : 'Evidence retrieval is temporarily unavailable. Please retry.';

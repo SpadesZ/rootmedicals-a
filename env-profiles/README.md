@@ -25,7 +25,7 @@ local tinkering never leaks into the hand-off build. This mirrors the client-sid
 
 llmebm 的 `LLMEBM_TOPIC_GENERATION_TOKEN`、`LLMEBM_REVIEW_ADMIN_TOKEN`、
 `LLMEBM_HIERARCHY_ADMIN_TOKEN`，以及服務 API key `EBM_RAG_API_KEY`、
-`LLMXX_SERVER_API_KEY`（與選用的 `LLMXX_SERVER_AES256_KEY_B64`、`LLMXX_PATIENT_HMAC_KEY`）
+`LLMXX_SERVER_API_KEY`、`LLMEBM_API_KEY`（與選用的 `LLMXX_SERVER_AES256_KEY_B64`、`LLMXX_PATIENT_HMAC_KEY`）
 存在 `../.env.topic`；provider API keys 存在 LAVA settings store。這些 secret **不得**寫進 tracked profile。
 
 ## Switch
@@ -70,6 +70,8 @@ they make it obvious in logs which profile is live.
 - **Default deny.** ebm-rag and llmxx-server reject every request except health checks,
   static assets and data-free HTML shells unless it carries `X-API-Key`.
   - ebm-rag: `EBM_RAG_API_KEY` (also sent by llmxx-server and llmebm when they call ebm-rag).
+  - llmebm (M4-6): `LLMEBM_API_KEY` for Medpilot query, source-details, search and user-state
+    updates; topic reading pages and content GETs stay public.
   - llmxx-server: `LLMXX_SERVER_API_KEY` (the thin client reads it from the env var named by
     `network.api_key_env_var`).
 - **Fail closed.** A missing, shorter-than-24-character or `replace-with…` key makes protected

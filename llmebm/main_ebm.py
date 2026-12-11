@@ -4,6 +4,7 @@
 # 輸入契約: canonical topic slug、manifest slot IDs、驗證過的截圖 artifact 與 TopicGenerateRequest。
 # 輸出契約: 靜態 heading + component JSON 內容；舊 analyze-soap 永久回 410，不提供模擬臨床結果。
 # 安全邊界: 生成端點限 operator/reviewer token；dev review cookie 僅 local/dev、HttpOnly、SameSite 且仍做 token compare。
+#   M4-6：Medpilot 查詢、source-details、搜尋、user-state 更新需 X-API-Key（LLMEBM_API_KEY，app/endpoint_auth.py）。
 # 維護提醒: scoped revision 查詢失敗才可退回 global fail-safe；本機 job 多 instance 前換 durable queue。
 # ----------------------------------------------------------------------------------------------------
 
@@ -13,7 +14,7 @@ import asyncio
 import urllib.error
 import urllib.parse
 import urllib.request
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import Depends, FastAPI, Request, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.responses import JSONResponse, RedirectResponse, Response
@@ -39,6 +40,7 @@ from app.model.topic_content_model import (
     topic_content_db,
     validate_evidence_revision,
 )
+from app.endpoint_auth import install_api_key_error_handler, require_llmebm_api_key
 from app.medpilot import build_medpilot_response, smalltalk_response
 from app.topic_security import (
     development_review_session_enabled,
@@ -72,6 +74,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# M4-6：Medpilot 查詢、source-details、搜尋、user-state 更新需要 X-API-Key == LLMEBM_API_KEY
+# （未設定時 503 fail closed）。閱讀頁與 topic 內容 GET 仍公開。
+API_KEY_REQUIRED = [Depends(require_llmebm_api_key)]
+install_api_key_error_handler(app)
 
 
 @app.middleware("http")
@@ -705,7 +713,7 @@ async def get_topic_automation_status(topic_name: str, request: Request):
     }
 
 
-@app.post("/api/v1/topic/{topic_name}/content/{slot_id}/source-details")
+@app.post("/api/v1/topic/{topic_name}/content/{slot_id}/source-details", dependencies=API_KEY_REQUIRED)
 async def get_topic_source_details(topic_name: str, slot_id: str, payload: TopicSourceDetailsRequest):
     """Proxy only source metadata already cited by the selected llmebm-owned slot."""
     manifest = _ensure_topic_manifest(topic_name)
@@ -1025,7 +1033,7 @@ async def rollback_topic_hierarchy(topic_name: str, payload: HierarchyRollbackRe
     }
 
 
-@app.get("/api/v1/search")
+@app.get("/api/v1/search", dependencies=API_KEY_REQUIRED)
 async def search_llmebm(q: str = "", limit: int = 20):
     """Search llmebm-owned topic headings; external reference content is never indexed here."""
     if len(q) > 120:
@@ -1034,7 +1042,7 @@ async def search_llmebm(q: str = "", limit: int = 20):
     return {"status": "success", "query": q.strip(), "results": results}
 
 
-@app.post("/api/v1/medpilot/query")
+@app.post("/api/v1/medpilot/query", dependencies=API_KEY_REQUIRED)
 async def query_medpilot(payload: MedpilotQueryRequest):
     """Run one read-only EBM query; greetings are local and untraceable clinical answers fail closed."""
     greeting = smalltalk_response(payload.query)
@@ -1054,7 +1062,7 @@ async def get_topic_user_state(topic_name: str):
     return {"status": "success", "topic_uid": topic_uid, **topic_content_db.get_user_state(topic_uid)}
 
 
-@app.put("/api/v1/topic/{topic_name}/user-state")
+@app.put("/api/v1/topic/{topic_name}/user-state", dependencies=API_KEY_REQUIRED)
 async def update_topic_user_state(topic_name: str, payload: TopicUserStateRequest):
     topic_uid = _topic_uid(topic_name)
     try:

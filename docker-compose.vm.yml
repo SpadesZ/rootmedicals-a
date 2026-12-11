@@ -29,6 +29,7 @@
 #
 #   API 驗證（M0-1）：ebm-rag 需要 EBM_RAG_API_KEY，llmxx-server 需要
 #   LLMXX_SERVER_API_KEY；llmxx-server 與 llmebm 呼叫 ebm-rag 時也用 EBM_RAG_API_KEY。
+#   llmebm 的 Medpilot/搜尋/source-details/user-state 更新需要 LLMEBM_API_KEY（M4-6）。
 #   這些 secret 放在未進版控的 .env.topic（範本 .env.topic.example），未設定時
 #   受保護端點一律回 503（fail closed）。
 

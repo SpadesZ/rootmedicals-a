@@ -67,7 +67,7 @@ class ComposeExposureTests(unittest.TestCase):
 
 
 class SecretTemplateTests(unittest.TestCase):
-    KEYS = ("EBM_RAG_API_KEY", "LLMXX_SERVER_API_KEY")
+    KEYS = ("EBM_RAG_API_KEY", "LLMXX_SERVER_API_KEY", "LLMEBM_API_KEY")
 
     def test_secret_template_lists_auth_keys_with_placeholders_only(self):
         text = (REPO_ROOT / ".env.topic.example").read_text(encoding="utf-8")
