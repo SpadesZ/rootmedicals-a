@@ -43,6 +43,7 @@ from server_app.integrations.rag_client import RagResult  # noqa: E402
 ALLOWED_KEYS = {
     "schema", "ts", "service", "request_id", "client_id", "session_id", "patient_ref", "path", "status", "rag_query_id",
     "upstream", "latency_ms", "refusal_reason", "reason_codes", "cited_chunk_ids", "final_light", "evidence_backed",
+    "llm_calls", "token_usage", "prev_hash", "record_hash",
 }
 PATIENT_UID = "SYNTHPHI-UID-777"
 FIXTURE_ID = "allergic_rhinitis_intranasal_steroid"

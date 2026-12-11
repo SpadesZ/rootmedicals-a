@@ -38,7 +38,7 @@ ALLOWED_KEYS = {
     "schema", "ts", "service", "request_id", "client_id", "status", "model", "prompt_version", "llm_calls", "token_usage",
     "latency_ms", "cost_estimate_usd", "refusal_reason", "reason_codes", "unlisted_warning_count",
     "cited_chunk_ids", "evidence_basis", "claim_verdict", "retrieved_chunk_count", "final_light",
-    "demo_synthetic_fallback",
+    "demo_synthetic_fallback", "prev_hash", "record_hash",
 }
 MODEL = {"provider": "synthetic", "model_id": "synthetic-model-1"}
 
@@ -167,9 +167,13 @@ class QueryAuditRecordTests(unittest.TestCase):
         rec = read_lines(self.path)[0]
         self.assertAlmostEqual(rec["cost_estimate_usd"], (2000 * 1.0 + 350 * 4.0) / 1e6)
 
-    def test_audit_write_failure_does_not_change_clinical_result(self):
-        baseline = run(self.path)
-        broken = run(self.path, record=lambda record: (_ for _ in ()).throw(OSError("disk full")))
+    def test_audit_write_failure_in_dev_does_not_change_clinical_result(self):
+        # Round 2 M5-8（審查 F9）：原本這個測試鎖住「任何環境寫不進稽核都照樣回臨床結果」（fail open），
+        # 審查指出正式環境應該 fail closed。fail open 現在只限 ROOTMEDICALS_ENV=dev 等開發環境，
+        # 或明確設定 ROOTMEDICALS_AUDIT_FAIL_CLOSED=0；正式環境的行為在 test_m5_audit_integrity.py。
+        with patch.dict(os.environ, {"ROOTMEDICALS_ENV": "dev", "ROOTMEDICALS_AUDIT_FAIL_CLOSED": ""}):
+            baseline = run(self.path)
+            broken = run(self.path, record=lambda record: (_ for _ in ()).throw(OSError("disk full")))
         self.assertEqual(broken["light_color"], baseline["light_color"])
         self.assertEqual(broken["status"], baseline["status"])
         self.assertNotIn("audit", broken)

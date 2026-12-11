@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/api/main.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.2-intake route 交接註解
+# 版本: v0.3（2026-12-11 Round 2 M5-8：稽核涵蓋拒絕/衝突/重送；稽核寫入失敗 fail closed）
 # 模組定位:
 #   FastAPI 對外入口。醫師端 thin client、replay script、demo viewer 都從這裡進出 llmxx-server。
 # 主要責任:
@@ -20,6 +20,9 @@
 #   調整 intake 流程時，要同步檢查 state_db event log、doctor alert polling、/demo/latest viewer。
 #   M4-4（2026-12-11）：每條 intake 出口（demo fixture、degraded、live、背景補完）都寫一筆
 #   infra/query_audit 稽核；新增出口時記得補 _audit_intake。
+#   Round 2 M5-8（審查 F9）：intake 驗證拒絕（rejected）、client_session_conflict（conflict）、
+#   重送取快取（replay）也各寫一筆；稽核寫不進去且 audit_fail_closed()（正式環境預設）時，
+#   回 503 audit_unavailable，不交出臨床結果。
 # ----------------------------------------------------------------------------------------------------
 
 from __future__ import annotations
@@ -44,7 +47,8 @@ from ..core.response_builder import build_degraded_response, build_success_respo
 from ..contracts.schemas import ClinicalParse, EncryptedEnvelope, FormalClientPayload, ScreenshotClientPayload
 from ..infra.security import SafeIntakeError, decrypt_envelope, payload_hash, patient_uid_ref, reject_forbidden_payload_shape, safe_json_loads
 from ..ocr.server_ocr import missing_ocr_dependencies, screenshot_payload_to_formal
-from ..infra.query_audit import append_intake_audit, build_intake_audit_record
+from ..infra.audit_chain import audit_fail_closed
+from ..infra.query_audit import append_intake_audit, build_intake_audit_record, start_llm_call_collection
 from ..infra.service_auth import ApiKeyAuthMiddleware, PublicRoute
 from ..infra.settings import STATIC_DIR, ensure_runtime_dirs, settings
 from ..infra.state_db import db, utc_now
@@ -157,10 +161,13 @@ def _audit_intake(
     response: dict[str, Any],
     rag_payload: Any,
     started: float,
-) -> None:
-    # M4-4：每次 intake 一筆稽核；只記 HMAC 病患參照與系統 code，不記病歷文字。失敗不影響回應。
+) -> bool:
+    """M4-4：每次 intake 一筆稽核；只記 HMAC 病患參照與系統 code，不記病歷文字。
+
+    M5-8：回傳是否寫入成功。呼叫端在 audit_fail_closed() 時把失敗轉成 503 audit_unavailable。
+    """
     try:
-        append_intake_audit(build_intake_audit_record(
+        return bool(append_intake_audit(build_intake_audit_record(
             path=path,
             session_id=session_id,
             correlation_id=correlation_id,
@@ -168,9 +175,33 @@ def _audit_intake(
             response=response,
             rag_payload=rag_payload,
             latency_ms=(time.monotonic() - started) * 1000.0,
-        ))
-    except Exception as exc:  # noqa: BLE001 - audit must never change the clinical response
+        )))
+    except Exception as exc:  # noqa: BLE001 - handled by the caller's fail-closed policy
         logging.getLogger("rootmedicals.audit").error("llmxx intake audit failed (%s)", type(exc).__name__)
+        return False
+
+
+def _audited(written: bool, result, session_id: str | None = None):
+    """Return the result, or 503 audit_unavailable when the audit write failed and policy is fail closed."""
+    if not written and audit_fail_closed():
+        return _error_response("audit_unavailable", session_id=session_id)
+    return result
+
+
+def _row_value(row, key: str):
+    try:
+        return row[key]
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
+def _audit_error_exit(path: str, error_code: str, started: float, session_id: str | None = None,
+                      response: dict[str, Any] | None = None) -> JSONResponse:
+    """Audit a rejection / conflict exit (no clinical content) and return the error response."""
+    written = _audit_intake(path=path, session_id=session_id or "", correlation_id="", patient_ref=None,
+                            response=response or {"status": get_error(error_code).status, "error_code": error_code},
+                            rag_payload=None, started=started)
+    return _audited(written, _error_response(error_code), session_id=session_id)
 
 
 async def _complete_rag_background(
@@ -182,6 +213,7 @@ async def _complete_rag_background(
     patient_ref: str | None = None,
 ) -> None:
     started = time.monotonic()
+    start_llm_call_collection()  # M5-8：背景補完自己的 LLM 呼叫另計一筆
     # 前景 RAG timeout 時先回醫師端黃燈，背景仍嘗試補完 session。
     # 這樣醫師端不會卡住，但 demo viewer 仍有機會稍後看到完整 event/result。
     db.add_event(session_id, "rag", "info", "background_started", "Background RAG completion started after foreground timeout.", None, None)
@@ -221,8 +253,10 @@ async def _complete_rag_background(
         response_json=json.dumps(response, ensure_ascii=False, sort_keys=True),
     )
     db.add_event(session_id, "final_gate", "info", "background_completed", "Background final deterministic gate evaluated.", None, {"evidence_backed": response["final_gate"].get("evidence_backed")})
-    _audit_intake(path="background", session_id=session_id, correlation_id=correlation_id, patient_ref=patient_ref,
-                  response=response, rag_payload=rag_result.payload, started=started)
+    if not _audit_intake(path="background", session_id=session_id, correlation_id=correlation_id,
+                         patient_ref=patient_ref, response=response, rag_payload=rag_result.payload, started=started):
+        db.add_event(session_id, "audit", "error", "audit_write_failed",
+                     "Background result could not be audited.", "audit_unavailable", None)
 
 
 @app.exception_handler(Exception)
@@ -263,6 +297,7 @@ async def root_viewer_redirect():
 @app.post("/api/intake")
 async def intake(request: Request, background_tasks: BackgroundTasks):
     started = time.monotonic()
+    start_llm_call_collection()
     try:
         raw_payload = safe_json_loads(await request.body())
         if (
@@ -270,10 +305,13 @@ async def intake(request: Request, background_tasks: BackgroundTasks):
             and not settings.demo_fixture_mode
         ):
             # ponytail: Reject an explicit Demo request instead of silently sending it through live RAG as a misleading yellow light.
-            return _error_response("demo_fixture_disabled")
+            return _audit_error_exit("rejected", "demo_fixture_disabled", started)
         payload = _parse_payload(raw_payload)
     except SafeIntakeError as exc:
-        return _error_response(exc.error_code, message=exc.message)
+        written = _audit_intake(path="rejected", session_id="", correlation_id="", patient_ref=None,
+                                response={"status": "failed", "error_code": exc.error_code}, rag_payload=None,
+                                started=started)
+        return _audited(written, _error_response(exc.error_code, message=exc.message))
 
     normalized = payload.model_dump()
     hash_value = payload_hash(normalized)
@@ -281,7 +319,7 @@ async def intake(request: Request, background_tasks: BackgroundTasks):
     existing_rows = db.find_by_client_session(client_session_id)
     for row in existing_rows:
         if row["payload_hash"] != hash_value:
-            return _error_response("client_session_conflict")
+            return _audit_error_exit("conflict", "client_session_conflict", started, session_id=_row_value(row, "id"))
         if row["response_json"]:
             try:
                 cached = json.loads(row["response_json"])
@@ -290,7 +328,13 @@ async def intake(request: Request, background_tasks: BackgroundTasks):
             if isinstance(cached, dict) and cached:
                 error_code = cached.get("error_code")
                 status_code = get_error(error_code).http_status if error_code else 200
-                return JSONResponse(status_code=status_code, content=cached)
+                # M5-8：重送取快取也是一次交出臨床結果，要有稽核。
+                written = _audit_intake(path="replay", session_id=_row_value(row, "id") or "",
+                                        correlation_id=_row_value(row, "correlation_id") or "",
+                                        patient_ref=_row_value(row, "patient_uid_ref"), response=cached, rag_payload=None,
+                                        started=started)
+                return _audited(written, JSONResponse(status_code=status_code, content=cached),
+                                session_id=_row_value(row, "id"))
 
     patient_ref = patient_uid_ref(payload.patient_uid)
     session = db.create_session(
@@ -357,9 +401,9 @@ async def intake(request: Request, background_tasks: BackgroundTasks):
             None,
             {"evidence_backed": response["final_gate"].get("evidence_backed")},
         )
-        _audit_intake(path="demo_fixture", session_id=session_id, correlation_id=correlation_id, patient_ref=patient_ref,
-                      response=response, rag_payload=demo_ebm_hits, started=started)
-        return response
+        written = _audit_intake(path="demo_fixture", session_id=session_id, correlation_id=correlation_id,
+                                patient_ref=patient_ref, response=response, rag_payload=demo_ebm_hits, started=started)
+        return _audited(written, response, session_id=session_id)
 
     rag_request = build_rag_check_request(clinical)
     db.update_session(session_id, status="rag_pending", rag_request_json=json.dumps(rag_request, ensure_ascii=False, sort_keys=True))
@@ -396,9 +440,11 @@ async def intake(request: Request, background_tasks: BackgroundTasks):
                 patient_ref=patient_ref,
             )
             db.add_event(session_id, "rag", "info", "background_scheduled", "Background RAG completion scheduled.", None, {"timeout_seconds": settings.rag_background_timeout_seconds})
-        _audit_intake(path="degraded", session_id=session_id, correlation_id=correlation_id, patient_ref=patient_ref,
-                      response=response, rag_payload=rag_result.payload, started=started)
-        return JSONResponse(status_code=get_error(rag_result.error_code or "rag_unavailable").http_status, content=response)
+        written = _audit_intake(path="degraded", session_id=session_id, correlation_id=correlation_id,
+                                patient_ref=patient_ref, response=response, rag_payload=rag_result.payload,
+                                started=started)
+        return _audited(written, JSONResponse(status_code=get_error(rag_result.error_code or "rag_unavailable").http_status,
+                                              content=response), session_id=session_id)
 
     db.add_event(session_id, "rag", "info", "completed", "RAG /check returned ebm_hits.", None, {"query_id": rag_result.payload.get("query_id")})
     adjudication = await adjudicate(clinical, rag_result.payload)
@@ -421,9 +467,9 @@ async def intake(request: Request, background_tasks: BackgroundTasks):
         response_json=json.dumps(response, ensure_ascii=False, sort_keys=True),
     )
     db.add_event(session_id, "final_gate", "info", "completed", "Final deterministic gate evaluated.", None, {"evidence_backed": response["final_gate"].get("evidence_backed")})
-    _audit_intake(path="live", session_id=session_id, correlation_id=correlation_id, patient_ref=patient_ref,
-                  response=response, rag_payload=rag_result.payload, started=started)
-    return response
+    written = _audit_intake(path="live", session_id=session_id, correlation_id=correlation_id,
+                            patient_ref=patient_ref, response=response, rag_payload=rag_result.payload, started=started)
+    return _audited(written, response, session_id=session_id)
 
 
 @app.get("/api/sessions/{session_id}")

@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/integrations/lava_client.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.2-LAVA adapter 交接註解
+# 版本: v0.3（2026-12-11 Round 2 M5-8：每次 LAVA 呼叫記進 intake 稽核 llm_calls）
 # 模組定位:
 #   llmxx-server 呼叫 LAVA task 的最小 HTTP adapter。LAVA 是可插拔的 LLM 控制面，
 #   不是 final gate 本身；任何 LAVA 失敗都應降級為 deterministic fallback。
@@ -28,6 +28,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+from ..infra.query_audit import record_llm_call
 from ..infra.service_auth import outbound_auth_headers
 from ..infra.settings import settings
 
@@ -64,18 +65,27 @@ def _post_task(task_id: str, payload: dict[str, Any]) -> tuple[int, dict[str, An
 async def invoke_lava_task(task_id: str, payload: dict[str, Any]) -> LavaInvokeResult:
     # 統一把 LAVA 不可用視為 lava_unbound，讓上層可以用同一條 fallback 路徑。
     # 這裡不要拋例外到 API route，否則單一任務未綁定會讓整筆 intake 失敗。
+    # Round 2 M5-8（審查 F9）：每次可能打到模型的呼叫都記進本次 intake 的稽核 llm_calls；
+    # 409（任務未綁定）沒有呼叫模型，不記。逾時/例外/格式錯誤也記（usage 不明 → complete=false）。
     try:
         status_code, response = await asyncio.to_thread(_post_task, task_id, payload)
     except TimeoutError:
+        record_llm_call(task_id, "timeout")
         return LavaInvokeResult(False, {"status": "degraded", "error": "lava timeout"}, "lava_unbound")
     except Exception as exc:
+        record_llm_call(task_id, "failed")
         return LavaInvokeResult(False, {"status": "degraded", "error": str(exc)[:160]}, "lava_unbound")
     if status_code == 409:
         return LavaInvokeResult(False, response, "lava_unbound")
     if status_code >= 400:
+        record_llm_call(task_id, f"http_{int(status_code)}")
         return LavaInvokeResult(False, response, "lava_unbound")
     result = response.get("result") if isinstance(response, dict) else None
     if not isinstance(result, dict):
+        record_llm_call(task_id, "malformed")
         return LavaInvokeResult(False, response, "llm_malformed_json")
+    model = result.get("model") if result.get("model") is not None else response.get("model")
+    usage = result.get("usage") if isinstance(result.get("usage"), dict) else response.get("usage")
+    record_llm_call(task_id, str(result.get("status") or "ok"), model, usage)
     return LavaInvokeResult(True, result, None)
 

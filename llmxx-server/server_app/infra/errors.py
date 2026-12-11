@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/infra/errors.py
 # 產生時間: 2026-06-18 11:40 +08:00
-# 版本: v0.2
+# 版本: v0.3（2026-12-11 Round 2 M5-8：audit_unavailable）
 # 模組定位:
 #   llmxx-server 的 error code registry。API route、安全檢查、RAG/LAVA adapter 會用這裡的
 #   ErrorSpec 產生一致的 HTTP status、retryable 與回應狀態。
@@ -38,6 +38,8 @@ ERRORS: dict[str, ErrorSpec] = {
     "aes_envelope_malformed": ErrorSpec("aes_envelope_malformed", 400, "failed", False, "AES envelope is malformed."),
     "aes_key_unavailable": ErrorSpec("aes_key_unavailable", 503, "failed", True, "AES key is unavailable."),
     "client_session_conflict": ErrorSpec("client_session_conflict", 409, "failed", False, "client_session_id conflicts with a different payload."),
+    # Round 2 M5-8：稽核寫不進去且 fail closed（正式環境預設）時不交出臨床結果。
+    "audit_unavailable": ErrorSpec("audit_unavailable", 503, "failed", True, "Audit log is unavailable; result withheld."),
     "demo_fixture_disabled": ErrorSpec("demo_fixture_disabled", 409, "failed", False, "Demo Fixture is not enabled on this server."),
     # 202 類：系統安全降級。醫師端應顯示 review，不可當成 evidence-backed。
     "rag_not_ready": ErrorSpec("rag_not_ready", 202, "not_evaluable", True, "RAG is not ready."),

@@ -9,6 +9,10 @@
 # 輸出契約: 紀錄只含白名單欄位與系統產生的 reason code；永遠不含 dx_summary、case_context、
 #   rag_comments 文字、模型自由文字 warnings 或任何病患識別資料（ebm-rag 本來就收不到病患 ID）。
 # 安全邊界: 寫入失敗只記 log 並回 False，不改變臨床結果；路徑只從環境變數或呼叫端指定。
+# Round 2 M5-8（審查 F9）: llm_calls 涵蓋 ebm_generate、claim_verify、rag_query_strategy、embedding、
+#   demo_claim_verify、synthetic_ebm_candidate；任一呼叫的 token 數不明時 token_usage.complete=false
+#   （embedding 只需要 input_tokens）。寫入改走 audit_chain.append_chained（雜湊鏈、檔案鎖、fsync）；
+#   寫入失敗時由 pipeline.run_query 依 audit_fail_closed() 決定是否拒絕回傳臨床結果。
 # Round 2 M5-6: 紀錄含 client_id（具名 client key、service-master-key 或 dev-bypass-unauthenticated）。
 # 維護提醒: 新增 pipeline warning code 時，若要讓它出現在稽核裡，必須加進 SYSTEM_REASON_CODES；
 #   未知 code 只計數，不寫原文（模型可能把任意文字塞進 warnings[].code）。
@@ -22,12 +26,15 @@ import os
 from datetime import datetime, timezone
 from typing import Any, Iterable
 
+from rag_core.common.audit_chain import append_chained
 from rag_core.common.config import DATA_DIR
 from rag_core.common.service_auth import current_client_id
 
 LOGGER = logging.getLogger("rootmedicals.audit")
 
-AUDIT_SCHEMA = "rootmedicals-ebm-query-audit.v1"
+AUDIT_SCHEMA = "rootmedicals-ebm-query-audit.v2"
+# 這些任務只有輸入 token（沒有生成文字），output_tokens 不計入「是否完整」。
+INPUT_ONLY_TASKS = frozenset({"embedding"})
 AUDIT_LOG_ENV = "EBM_RAG_AUDIT_LOG_PATH"
 MODEL_PRICES_ENV = "EBM_RAG_MODEL_PRICES_JSON"
 DEFAULT_AUDIT_LOG_PATH = os.path.join(DATA_DIR, "audit", "ebm_query_audit.jsonl")
@@ -101,11 +108,15 @@ def estimate_cost_usd(calls: Iterable[dict], environ=None) -> float | None:
         model = call.get("model") or {}
         usage = call.get("usage") or {}
         price = prices.get(str(model.get("model_id") or ""))
-        if not isinstance(price, dict) or usage.get("input_tokens") is None or usage.get("output_tokens") is None:
+        output_tokens = usage.get("output_tokens")
+        if output_tokens is None and call.get("task") in INPUT_ONLY_TASKS:
+            output_tokens = 0
+        if not isinstance(price, dict) or usage.get("input_tokens") is None or output_tokens is None:
             return None
         try:
             total += usage["input_tokens"] / 1e6 * float(price["input_per_mtok_usd"])
-            total += usage["output_tokens"] / 1e6 * float(price["output_per_mtok_usd"])
+            if output_tokens:
+                total += output_tokens / 1e6 * float(price["output_per_mtok_usd"])
         except (KeyError, TypeError, ValueError):
             return None
         counted += 1
@@ -172,7 +183,8 @@ def build_query_audit_record(
         usage = call.get("usage") or {}
         for key in totals:
             if usage.get(key) is None:
-                complete = False
+                if not (key == "output_tokens" and call.get("task") in INPUT_ONLY_TASKS):
+                    complete = False
             else:
                 totals[key] = (totals[key] or 0) + usage[key]
     basis = safe_hits.get("evidence_basis") if isinstance(safe_hits.get("evidence_basis"), dict) else {}
@@ -216,16 +228,5 @@ def audit_log_path(environ=None) -> str:
 
 
 def append_audit_record(record: dict, path: str | None = None) -> bool:
-    target = path or audit_log_path()
-    line = (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
-    try:
-        os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
-        fd = os.open(target, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-        try:
-            os.write(fd, line)
-        finally:
-            os.close(fd)
-        return True
-    except OSError as exc:
-        LOGGER.error("EBM query audit write failed (%s); clinical result is unchanged.", type(exc).__name__)
-        return False
+    """Hash-chained append (M5-8). False on failure; the caller decides fail-open / fail-closed."""
+    return append_chained(record, path or audit_log_path())

@@ -9,7 +9,7 @@
 
 # File Path: ebm-rag/rag_core/core4_ragging/retriever.py
 # Timestamp: 2026-06-16
-# Version: v0.8
+# Version: v0.10 (2026-12-11, Round 2 M5-8 / 審查 F9：回報 query strategy 與 embedding 呼叫供稽核計數)
 # Description: Core4 Hybrid Retriever。
 #              單一 dx_summary 拆成 deterministic 4 個 sub-query，必要時可選 LLM 擴充。
 #              v0.8 優先使用 rag_query_strategy task，失敗時回退 deterministic。
@@ -168,7 +168,11 @@ async def _build_query_plan(dx_summary: str, case_context: dict, filters: dict) 
         "llm_model": None,
         "connection_id": None,
         "llm_task_id": "rag_query_strategy" if mode == "llm_assisted" else None,
-        "fallback_reason": None
+        "fallback_reason": None,
+        # M5-8（審查 F9）：給稽核計數用；llm_called=True 表示真的打了模型（即使逾時或失敗）。
+        "llm_called": False,
+        "llm_provider": None,
+        "llm_usage": None,
     }
     if mode != "llm_assisted":
         return plan
@@ -184,10 +188,12 @@ async def _build_query_plan(dx_summary: str, case_context: dict, filters: dict) 
             timeout=_QUERY_DECOMPOSE_TIMEOUT_SECONDS
         )
     except asyncio.TimeoutError:
+        plan["llm_called"] = True
         plan["llm_status"] = "timeout"
         plan["fallback_reason"] = f"rag_query_strategy timed out after {_QUERY_DECOMPOSE_TIMEOUT_SECONDS}s"
         return plan
     except Exception as e:
+        plan["llm_called"] = True
         plan["llm_status"] = "failed"
         plan["fallback_reason"] = str(e)
         return plan
@@ -198,6 +204,9 @@ async def _build_query_plan(dx_summary: str, case_context: dict, filters: dict) 
         return plan
 
     plan["llm_status"] = str(result.get("status") or "unknown")
+    plan["llm_called"] = plan["llm_status"] != "unconfigured"
+    plan["llm_provider"] = result.get("provider")
+    plan["llm_usage"] = result.get("usage") if isinstance(result.get("usage"), dict) else None
     plan["llm_model"] = result.get("model")
     plan["connection_id"] = result.get("connection_id")
     extra_queries = _dedupe_queries(list(result.get("queries", [])))
@@ -390,13 +399,18 @@ async def retrieve(
             "hits": [],
             "queries": queries,
             "query_plan": query_plan,
-            "phases": []
+            "phases": [],
+            # M5-8：嵌入模型已被呼叫（失敗），稽核仍要計一次呼叫。
+            "embedding_call": {"status": "failed", "provider": None, "model": None, "usage": None},
         }
 
     vectors = embedding_result.get("vectors", [])
     embedding_model = embedding_result.get("model")
     embedding_provider = embedding_result.get("provider")
     embedding_dim = embedding_result.get("dim")
+    # M5-8（審查 F9）：嵌入也是一次模型呼叫；目前 adapter 不回報 token，usage 為 None → 稽核 complete=false。
+    embedding_call = {"status": "ok", "provider": embedding_provider, "model": embedding_model,
+                      "usage": embedding_result.get("usage") if isinstance(embedding_result.get("usage"), dict) else None}
 
     if not vectors or not embedding_model or not embedding_provider or not embedding_dim:
         return {
@@ -405,7 +419,9 @@ async def retrieve(
             "hits": [],
             "queries": queries,
             "query_plan": query_plan,
-            "phases": []
+            "phases": [],
+            "embedding_call": {"status": "failed", "provider": embedding_provider, "model": embedding_model,
+                               "usage": embedding_result.get("usage") if isinstance(embedding_result, dict) else None},
         }
 
     collection = collection_name(embedding_provider, embedding_model, int(embedding_dim))
@@ -421,6 +437,7 @@ async def retrieve(
             "query_plan": query_plan,
             "phases": [],
             "collection": collection,
+            "embedding_call": embedding_call,
             "embedding": {
                 "provider": embedding_provider,
                 "model": embedding_model,
@@ -436,6 +453,7 @@ async def retrieve(
             "query_plan": query_plan,
             "phases": [],
             "collection": collection,
+            "embedding_call": embedding_call,
             "embedding": {
                 "provider": embedding_provider,
                 "model": embedding_model,
@@ -525,6 +543,7 @@ async def retrieve(
         "query_plan": query_plan,
         "phases": phases,
         "collection": collection,
+        "embedding_call": embedding_call,
         "embedding": {
             "provider": embedding_provider,
             "model": embedding_model,

@@ -7,7 +7,7 @@
 
 # File Path: ebm-rag/lava/matching_tasks/query_decompose.py
 # Timestamp: 2026-06-16
-# Version: v0.2
+# Version: v0.3 (2026-12-11, Round 2 M5-8 / 審查 F9：回傳 provider 與 token usage 供稽核計數)
 # Description: Optional LAVA matching task for Core4 query decomposition.
 #              The output is strictly validated before Core4 can use it.
 # Change Notes:
@@ -270,6 +270,7 @@ async def _execute_query_decompose_for_task(task_id: str, payload: dict) -> dict
 
     try:
         result = await adapter.chat(conn["api_key"], conn["model_id"], messages, temperature=0.0, max_tokens=900)
+        usage = result.get("usage") if isinstance(result, dict) and isinstance(result.get("usage"), dict) else None
         raw = result.get("content", "")
         parsed, parse_error = _load_json_object(raw)
         if parsed is None:
@@ -283,6 +284,8 @@ async def _execute_query_decompose_for_task(task_id: str, payload: dict) -> dict
                     "connection_id": conn["id"],
                     "error": f"LLM returned invalid JSON: {parse_error}",
                     "validation_errors": validation_errors[:6],
+                    "provider": conn.get("provider"),
+                    "usage": usage,
                 }
         else:
             items, validation_errors = _validated_queries(parsed.get("queries"), base_queries, anchors)
@@ -294,6 +297,8 @@ async def _execute_query_decompose_for_task(task_id: str, payload: dict) -> dict
             "connection_id": conn["id"],
             "error": None if items else "no_valid_extra_queries",
             "validation_errors": validation_errors[:6],
+            "provider": conn.get("provider"),
+            "usage": usage,
         }
     except json.JSONDecodeError as e:
         return {

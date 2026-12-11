@@ -8,25 +8,31 @@
 # 輸入契約: patient_ref 必須是 infra/security.patient_uid_ref() 的輸出；其他格式一律改寫為 [REDACTED]。
 # 輸出契約: 紀錄永遠不含 Dx/Tx/Hx、SOAP、OCR 文字、rag_comments 文字、patient_uid 明文或錯誤訊息原文。
 # 安全邊界: reason code 與 chunk id 只收符合固定格式的字串；上游 audit 只取已知欄位並重新檢查型別。
+# Round 2 M5-8（審查 F9）: 路徑新增 rejected（intake 驗證拒絕）、conflict（client_session_conflict）、
+#   replay（重送相同 payload 取快取）。llmxx 自己的 LLM 呼叫（clinical_soap_parse、llmaaj_adjudicate）
+#   由 lava_client 記到本次請求的 collector，寫進 llm_calls / token_usage（usage 不明 → complete=false）。
+#   寫入走 audit_chain.append_chained（雜湊鏈）；寫入失敗時 api/main.py 依 audit_fail_closed() 回 503。
 # Round 2 M5-6: 紀錄含 client_id（具名 client key、service-master-key 或 dev-bypass-unauthenticated）。
 # 維護提醒: 想加欄位前先問「這會不會帶出病歷文字」；需要病歷內容追查請走 state DB（另有存取控管）。
 # ----------------------------------------------------------------------------------------------------
 
 from __future__ import annotations
 
-import json
+import contextvars
 import logging
 import os
 import re
 from datetime import datetime, timezone
 from typing import Any
 
+from .audit_chain import append_chained
+
 from .service_auth import current_client_id
 from .settings import DATA_DIR
 
 LOGGER = logging.getLogger("rootmedicals.audit")
 
-AUDIT_SCHEMA = "rootmedicals-llmxx-intake-audit.v1"
+AUDIT_SCHEMA = "rootmedicals-llmxx-intake-audit.v2"
 AUDIT_LOG_ENV = "LLMXX_AUDIT_LOG_PATH"
 DEFAULT_AUDIT_LOG_PATH = DATA_DIR / "audit" / "intake_audit.jsonl"
 
@@ -34,7 +40,48 @@ _CODE_RE = re.compile(r"^[a-z0-9_:]{1,80}$")
 _CHUNK_ID_RE = re.compile(r"^[A-Za-z0-9_.:/\-]{1,160}$")
 _PATIENT_REF_RE = re.compile(r"^hmac-sha256:[0-9a-f]{64}$")
 _ID_RE = re.compile(r"^[A-Za-z0-9_.:\-]{1,80}$")
-PATHS = {"demo_fixture", "degraded", "live", "background"}
+PATHS = {"demo_fixture", "degraded", "live", "background", "rejected", "conflict", "replay"}
+
+# 本次請求 llmxx 自己發出的 LLM（LAVA）呼叫；intake 開頭 start_llm_call_collection()，lava_client 寫入。
+_LLM_CALLS: contextvars.ContextVar = contextvars.ContextVar("llmxx_llm_calls", default=None)
+
+
+def start_llm_call_collection() -> list:
+    calls: list = []
+    _LLM_CALLS.set(calls)
+    return calls
+
+
+def record_llm_call(task: str, status: str, model: Any = None, usage: Any = None) -> None:
+    """Called by lava_client for every task call that reached a model (or may have: timeouts count too)."""
+    calls = _LLM_CALLS.get()
+    if calls is None:
+        return
+    model = model if isinstance(model, dict) else ({"model_id": model} if isinstance(model, str) else {})
+    usage = usage if isinstance(usage, dict) else {}
+    calls.append({
+        "task": _short(task, 40),
+        "status": _short(status, 30),
+        "model": {"provider": _short(model.get("provider"), 40), "model_id": _short(model.get("model_id"), 120)}
+        if model else None,
+        "usage": {"input_tokens": _int_or_none(usage.get("input_tokens")),
+                  "output_tokens": _int_or_none(usage.get("output_tokens"))} if usage else None,
+    })
+
+
+def _local_token_usage(calls: list) -> dict | None:
+    if not calls:
+        return None
+    totals: dict = {"input_tokens": None, "output_tokens": None}
+    complete = True
+    for call in calls:
+        usage = call.get("usage") or {}
+        for key in totals:
+            if usage.get(key) is None:
+                complete = False
+            else:
+                totals[key] = (totals[key] or 0) + usage[key]
+    return {**totals, "complete": complete}
 
 
 def _utc_now_iso() -> str:
@@ -113,6 +160,7 @@ def build_intake_audit_record(
     rag_payload: Any,
     latency_ms: float,
     client_id: Any = None,
+    llm_calls: list | None = None,
 ) -> dict:
     # M5-6（審查 F5）：是哪個具名 client（或服務主金鑰）送進這筆 intake；預設取 middleware 的 contextvar。
     client = _safe_id(client_id if client_id is not None else current_client_id())
@@ -148,6 +196,8 @@ def build_intake_audit_record(
         "cited_chunk_ids": _cited_chunk_ids(ebm),
         "final_light": light if light in {"green", "yellow", "orange", "red", "gray"} else None,
         "evidence_backed": evidence_backed,
+        "llm_calls": list(llm_calls if llm_calls is not None else (_LLM_CALLS.get() or []))[:20],
+        "token_usage": _local_token_usage(list(llm_calls if llm_calls is not None else (_LLM_CALLS.get() or []))),
     }
 
 
@@ -157,16 +207,5 @@ def audit_log_path(environ=None) -> str:
 
 
 def append_intake_audit(record: dict, path: str | None = None) -> bool:
-    target = path or audit_log_path()
-    line = (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
-    try:
-        os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
-        fd = os.open(target, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-        try:
-            os.write(fd, line)
-        finally:
-            os.close(fd)
-        return True
-    except OSError as exc:
-        LOGGER.error("llmxx intake audit write failed (%s); response is unchanged.", type(exc).__name__)
-        return False
+    """Hash-chained append (M5-8). False on failure; api/main.py applies the fail-closed policy."""
+    return append_chained(record, path or audit_log_path())

@@ -11,7 +11,7 @@
 
 # File Path: ebm-rag/rag_core/core4_ragging/pipeline.py
 # Timestamp: 2026-06-17 14:45 +08:00
-# Version: v1.7
+# Version: v1.8
 # Description: Core4 RAG Pipeline 入口。
 #              retrieve → local calculators → ebm_generate → always-on traffic_light hard rules → retrieval_log。
 #              檢索失敗、schema/source validation 失敗時回傳 not_evaluable，避免醫療查詢誤用。
@@ -25,6 +25,8 @@
 #              - M4-3: claim_verify 進入 production 路徑；逐條主張都 supported 才可能綠燈，
 #                驗證器錯誤/未設定一律 fail closed（不綠）。模型自稱缺直接證據的回答不綠；
 #                沒附來源的 alternatives 不輸出。
+#              v1.8 (2026-12-11, Round 2 M5-8 / 審查 F9): 稽核計入 rag_query_strategy、embedding、
+#                demo_claim_verify 呼叫；稽核寫不進去且 audit_fail_closed() 時回 not_evaluable（不交出臨床結果）。
 #              v1.7 (2026-12-11, Round 2 M5-7 / 審查 F6): 缺直接證據的判斷以 evidence_sufficiency 結構化欄位為主
 #                （缺欄位或不是 sufficient → 不綠），文字 regex 只當備援。
 #              v1.6 (2026-12-11, Round 2 M5-2 / M5-3 / 審查 F2、F7、F8): short_comment 也是要驗證的主張；
@@ -45,6 +47,7 @@ import uuid
 
 from rag_core.common import state_db as sdb
 from rag_core.common.chunk_quality import summarize_chunk_quality
+from rag_core.common.audit_chain import audit_fail_closed
 from rag_core.common.query_audit import append_audit_record, build_query_audit_record, public_audit_summary
 from rag_core.core4_ragging.calculators import run_requested_calculators
 from rag_core.core4_ragging.demo_verifier import demo_synthetic_fallback_enabled, score_candidate
@@ -489,7 +492,8 @@ async def _run_synthetic_demo_candidate(
             ebm_hits=candidate,
             candidate_kind="synthetic_ebm_candidate",
             validation_errors=validation_errors,
-            claim_verification=claim_raw
+            claim_verification=claim_raw,
+            llm_calls=llm_calls
         )
         candidate["demo_verifier"] = demo_verifier
 
@@ -557,7 +561,8 @@ async def _apply_demo_verifier_gate(
     chunks: list,
     calculator_results: list,
     ebm_hits: dict,
-    claim_verification: dict | None = None
+    claim_verification: dict | None = None,
+    llm_calls: list | None = None
 ) -> dict:
     demo_verifier = await score_candidate(
         dx_summary=dx_summary,
@@ -566,7 +571,8 @@ async def _apply_demo_verifier_gate(
         ebm_hits=ebm_hits,
         candidate_kind="retrieved_ebm_generation",
         validation_errors=[],
-        claim_verification=claim_verification
+        claim_verification=claim_verification,
+        llm_calls=llm_calls
     )
     ebm_hits["demo_verifier"] = demo_verifier
     ebm_hits = _append_warning(ebm_hits, {
@@ -786,6 +792,31 @@ def _record_llm_call(llm_calls: list | None, task: str, result, prompt_version: 
     })
 
 
+def _record_retrieval_calls(llm_calls: list | None, retrieval_payload) -> None:
+    """M5-8（審查 F9）：retriever 內的 LLM 查詢策略與 embedding 呼叫也記進 llm_calls（usage 不明時記 None）。"""
+    if llm_calls is None or not isinstance(retrieval_payload, dict):
+        return
+    plan = retrieval_payload.get("query_plan") if isinstance(retrieval_payload.get("query_plan"), dict) else {}
+    if plan.get("llm_called"):
+        llm_calls.append({
+            "task": "rag_query_strategy",
+            "model": {"provider": plan.get("llm_provider"), "model_id": plan.get("llm_model")} if plan.get("llm_model") else None,
+            "usage": plan.get("llm_usage") if isinstance(plan.get("llm_usage"), dict) else None,
+            "status": plan.get("llm_status"),
+            "prompt_version": None,
+        })
+    embedding_call = retrieval_payload.get("embedding_call")
+    if isinstance(embedding_call, dict):
+        llm_calls.append({
+            "task": "embedding",
+            "model": {"provider": embedding_call.get("provider"), "model_id": embedding_call.get("model")}
+            if embedding_call.get("model") else None,
+            "usage": embedding_call.get("usage") if isinstance(embedding_call.get("usage"), dict) else None,
+            "status": embedding_call.get("status"),
+            "prompt_version": None,
+        })
+
+
 def record_query_audit(record: dict) -> bool:
     """寫入 append-only 稽核檔；失敗不影響臨床結果（測試會 patch 這個函式）。"""
     return append_audit_record(record)
@@ -800,7 +831,9 @@ async def run_query(dx_summary: str, case_context: dict = None, filters: dict = 
     ebm_hits = _finalize_display_mode(ebm_hits)
     retrieval = ebm_hits.get("retrieval") if isinstance(ebm_hits.get("retrieval"), dict) else {}
     chunk_count = len(retrieval.get("chunks") or []) if isinstance(retrieval.get("chunks"), list) else 0
-    try:
+    written = False
+    record = None
+    try:  # 只有真的寫進稽核檔，才把稽核摘要附在回應上。
         record = build_query_audit_record(
             query_id=str(ebm_hits.get("query_id") or ""),
             ebm_hits=ebm_hits,
@@ -809,11 +842,32 @@ async def run_query(dx_summary: str, case_context: dict = None, filters: dict = 
             retrieved_chunk_count=chunk_count,
             demo_synthetic_fallback=demo_synthetic_fallback_enabled(dict(filters or {})),
         )
-        record_query_audit(record)
-        ebm_hits["audit"] = public_audit_summary(record)
-    except Exception as exc:  # noqa: BLE001 - audit must never change the clinical result
+        written = bool(record_query_audit(record))
+    except Exception as exc:  # noqa: BLE001 - handled below by the fail-closed policy
         logging.getLogger("rootmedicals.audit").error("EBM query audit failed (%s)", type(exc).__name__)
+    if not written and audit_fail_closed():
+        # M5-8（審查 F9）：正式環境寫不進稽核就不交出臨床結果（ROOTMEDICALS_AUDIT_FAIL_CLOSED 可明確關閉）。
+        return _audit_unavailable_result(ebm_hits)
+    if written and record is not None:
+        ebm_hits["audit"] = public_audit_summary(record)
     return ebm_hits
+
+
+def _audit_unavailable_result(ebm_hits: dict) -> dict:
+    """Clinical content withheld because the audit record could not be written (fail closed)."""
+    return {
+        "status": "not_evaluable",
+        "error": "audit_write_failed",
+        "query_id": ebm_hits.get("query_id") if isinstance(ebm_hits, dict) else None,
+        "light_color": "yellow",
+        "display_mode": "not_evaluable",
+        "short_comment": "",
+        "summary": "",
+        "rag_comments": [],
+        "alternatives": [],
+        "warnings": [{"code": "audit_write_failed",
+                      "message": "The audit record could not be written; the clinical result is withheld."}],
+    }
 
 
 async def _run_query_impl(dx_summary: str, case_context: dict, filters: dict, top_k: int, llm_calls: list) -> dict:
@@ -828,6 +882,7 @@ async def _run_query_impl(dx_summary: str, case_context: dict, filters: dict, to
     generation_context["calculator_results"] = calculator_results
 
     retrieval_payload = await retrieve(dx_summary, safe_case_context, safe_filters, safe_top_k)
+    _record_retrieval_calls(llm_calls, retrieval_payload)
     chunks = retrieval_payload.get("hits", [])
 
     if retrieval_payload.get("status") != "ok" or not chunks:
@@ -1010,7 +1065,8 @@ async def _run_query_impl(dx_summary: str, case_context: dict, filters: dict, to
             chunks=chunks,
             calculator_results=calculator_results,
             ebm_hits=ebm_hits,
-            claim_verification=claim_raw
+            claim_verification=claim_raw,
+            llm_calls=llm_calls
         )
         if verified_hits.get("status") == "ok":
             ebm_hits = verified_hits

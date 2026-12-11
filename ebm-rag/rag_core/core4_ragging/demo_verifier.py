@@ -331,13 +331,23 @@ async def score_candidate(
     ebm_hits: dict,
     candidate_kind: str,
     validation_errors: list[str] | None = None,
-    claim_verification: dict | None = None
+    claim_verification: dict | None = None,
+    llm_calls: list | None = None
 ) -> dict:
     safe_case_context = case_context if isinstance(case_context, dict) else {}
     safe_chunks = chunks if isinstance(chunks, list) else []
     safe_ebm_hits = ebm_hits if isinstance(ebm_hits, dict) else {}
     if not isinstance(claim_verification, dict):
         claim_verification = await run_claim_verifier(dx_summary, safe_case_context, safe_chunks, safe_ebm_hits, candidate_kind)
+        # M5-8（審查 F9）：demo 驗證器自己呼叫的 claim_verify 也要進稽核（usage 不明時 complete=false）。
+        if llm_calls is not None:
+            llm_calls.append({
+                "task": "demo_claim_verify",
+                "model": claim_verification.get("model") if isinstance(claim_verification.get("model"), dict) else None,
+                "usage": claim_verification.get("usage") if isinstance(claim_verification.get("usage"), dict) else None,
+                "status": claim_verification.get("status"),
+                "prompt_version": None,
+            })
     elif claim_verification.get("status") != "ok":
         claim_verification = _claim_verifier_unavailable(len(_comment_claims(safe_ebm_hits)), str(claim_verification.get("error") or "claim_verify failed"))
 
