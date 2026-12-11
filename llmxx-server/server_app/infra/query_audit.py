@@ -8,6 +8,7 @@
 # 輸入契約: patient_ref 必須是 infra/security.patient_uid_ref() 的輸出；其他格式一律改寫為 [REDACTED]。
 # 輸出契約: 紀錄永遠不含 Dx/Tx/Hx、SOAP、OCR 文字、rag_comments 文字、patient_uid 明文或錯誤訊息原文。
 # 安全邊界: reason code 與 chunk id 只收符合固定格式的字串；上游 audit 只取已知欄位並重新檢查型別。
+# Round 2 M5-6: 紀錄含 client_id（具名 client key、service-master-key 或 dev-bypass-unauthenticated）。
 # 維護提醒: 想加欄位前先問「這會不會帶出病歷文字」；需要病歷內容追查請走 state DB（另有存取控管）。
 # ----------------------------------------------------------------------------------------------------
 
@@ -20,6 +21,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
+from .service_auth import current_client_id
 from .settings import DATA_DIR
 
 LOGGER = logging.getLogger("rootmedicals.audit")
@@ -110,7 +112,10 @@ def build_intake_audit_record(
     response: dict,
     rag_payload: Any,
     latency_ms: float,
+    client_id: Any = None,
 ) -> dict:
+    # M5-6（審查 F5）：是哪個具名 client（或服務主金鑰）送進這筆 intake；預設取 middleware 的 contextvar。
+    client = _safe_id(client_id if client_id is not None else current_client_id())
     response = response if isinstance(response, dict) else {}
     final_gate = response.get("final_gate") if isinstance(response.get("final_gate"), dict) else {}
     ebm = response.get("ebm") if isinstance(response.get("ebm"), dict) else {}
@@ -130,6 +135,7 @@ def build_intake_audit_record(
         "ts": _utc_now_iso(),
         "service": "llmxx-server",
         "request_id": _safe_id(correlation_id),
+        "client_id": client,
         "session_id": _safe_id(session_id),
         "patient_ref": _safe_patient_ref(patient_ref),
         "path": path if path in PATHS else "unknown",

@@ -1,49 +1,27 @@
 /*
- * 模組定位: RootMedicals 管理頁共用的 API key 前端掛勾（M0-1）。
- * 主要責任: 對同源 fetch 自動加上 X-API-Key；收到 401 時請操作者輸入金鑰並重試一次（503 = 伺服器未設定金鑰，不提示）。
+ * 模組定位: RootMedicals 管理頁共用的 API 驗證前端掛勾（M0-1；Round 2 M5-6 v0.2 改為伺服器 session）。
+ * 主要責任: 對同源 fetch 加上 X-RM-Session header；收到 401 時請操作者輸入金鑰，只用這一次去
+ *   POST /auth/session 換取伺服器簽發的 HttpOnly session cookie，再重試原請求一次（503 = 伺服器未設定金鑰，不提示）。
  * 呼叫來源: ebm-rag 的 _header.html / lava_setup.html，llmxx-server 的 demo_latest.html，
  *   llmebm 的 index/specialty/admin 模板（M4-6；必須在其他 script 之前載入）。
- * 輸入契約: 金鑰由操作者輸入，只存在 sessionStorage（關閉分頁即清除），不寫 localStorage、URL 或 log。
- * 輸出契約: 同源請求帶 X-API-Key；跨來源請求完全不動。
- * 安全邊界: 若 script 設定 data-cookie-path，另寫 SameSite=Strict cookie 只給該路徑的 <img> GET 使用。
+ * 輸入契約: 金鑰由操作者輸入，只存在這個函式的區域變數裡；不寫 sessionStorage、localStorage、cookie、URL 或 log
+ *   （審查 F5：舊版把主金鑰寫進 JS 可讀的 rm_api_key cookie 與 sessionStorage）。
+ * 輸出契約: 同源請求帶 X-RM-Session: 1（CSRF 防護：跨站表單送不出自訂 header）；跨來源請求完全不動。
+ *   session cookie 是 HttpOnly、SameSite=Strict、內容是簽章的 client_id + 到期時間，JS 讀不到，也不是金鑰。
+ * 安全邊界: 建議操作者使用具名 client key（ROOTMEDICALS_CLIENT_KEYS_FILE），不要在瀏覽器輸入服務主金鑰。
  * 維護提醒: 本檔在 ebm-rag、llmxx-server、llmebm 各一份，內容必須相同。
  *   操作者取消輸入後，本分頁不再追問（避免搜尋框每個字都跳出提示），重新整理頁面才會再問。
  */
 (function () {
   "use strict";
-  var STORAGE_KEY = "rootmedicals_api_key";
-  var COOKIE_NAME = "rm_api_key";
-  var script = document.currentScript;
-  var cookiePath = script && script.getAttribute("data-cookie-path");
+  var SESSION_PATH = "/auth/session";
   var originalFetch = window.fetch.bind(window);
   var declined = false;
-
-  function readKey() {
-    try {
-      return window.sessionStorage.getItem(STORAGE_KEY) || "";
-    } catch (error) {
-      return "";
-    }
-  }
-
-  function writeCookie(key) {
-    if (!cookiePath) return;
-    var secure = window.location.protocol === "https:" ? "; Secure" : "";
-    document.cookie = COOKIE_NAME + "=" + encodeURIComponent(key) + "; Path=" + cookiePath + "; SameSite=Strict" + secure;
-  }
-
-  function storeKey(key) {
-    try {
-      window.sessionStorage.setItem(STORAGE_KEY, key);
-    } catch (error) {
-      /* sessionStorage unavailable: key lives only for this request */
-    }
-    writeCookie(key);
-  }
+  var pending = null;
 
   function askForKey() {
     if (declined) return "";
-    var value = window.prompt("This page needs the RootMedicals API key (X-API-Key).", "");
+    var value = window.prompt("This page needs a RootMedicals API key (X-API-Key). It is exchanged for a session and not stored.", "");
     var key = value ? value.trim() : "";
     if (!key) declined = true;
     return key;
@@ -58,26 +36,44 @@
     }
   }
 
-  function withKey(init, key) {
+  function withSessionHeader(init) {
     var next = Object.assign({}, init || {});
     var headers = new Headers((init && init.headers) || {});
-    if (key) headers.set("X-API-Key", key);
+    headers.set("X-RM-Session", "1");
     next.headers = headers;
+    next.credentials = "same-origin";
     return next;
+  }
+
+  function openSession() {
+    if (pending) return pending;
+    var key = askForKey();
+    if (!key) return Promise.resolve(false);
+    pending = originalFetch(SESSION_PATH, {
+      method: "POST",
+      headers: { "X-API-Key": key },
+      credentials: "same-origin",
+      cache: "no-store"
+    }).then(function (response) {
+      return response.ok;
+    }, function () {
+      return false;
+    }).then(function (ok) {
+      key = "";
+      pending = null;
+      return ok;
+    });
+    return pending;
   }
 
   window.fetch = function (input, init) {
     if (!isSameOrigin(input)) return originalFetch(input, init);
-    var key = readKey();
-    return originalFetch(input, withKey(init, key)).then(function (response) {
+    return originalFetch(input, withSessionHeader(init)).then(function (response) {
       if (response.status !== 401) return response;
-      var entered = askForKey();
-      if (!entered) return response;
-      storeKey(entered);
-      return originalFetch(input, withKey(init, entered));
+      return openSession().then(function (ok) {
+        if (!ok) return response;
+        return originalFetch(input, withSessionHeader(init));
+      });
     });
   };
-
-  var existing = readKey();
-  if (existing) writeCookie(existing);
 })();

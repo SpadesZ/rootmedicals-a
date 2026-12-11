@@ -7,6 +7,10 @@
 #   回應 body 與 ebm-rag / llmxx-server 的 middleware 相同形狀，前端 auth_fetch.js 收到 401 會請操作者輸入。
 # 安全邊界: 不記錄、不回傳金鑰；dev bypass 只在 ROOTMEDICALS_ENV=local/dev/development/test 且
 #   ROOTMEDICALS_AUTH_DEV_BYPASS=1 時生效，且一旦設定了金鑰就一律驗證。
+# Round 2 M5-6（2026-12-11, v0.2，審查 F5）: 改用 service_auth.authenticate()，接受主金鑰或具名 client key
+#   （ROOTMEDICALS_CLIENT_KEYS_FILE），以及伺服器簽發的 HttpOnly session cookie（需同時帶 X-RM-Session header）；
+#   不再接受 JS 可讀的 rm_api_key cookie。驗證通過的 client_id 放進 request.state 與 contextvar。
+#   install_session_route() 提供 POST/DELETE /auth/session（與 ebm-rag / llmxx-server middleware 相同行為）。
 # 維護提醒: llmebm 的閱讀頁（topic、sidebar、content、manifest）仍是公開的；這裡只保護 M4-6 列出的端點。
 #   若改成整站 default-deny，請改用 service_auth.ApiKeyAuthMiddleware 並列出公開路由。
 # ----------------------------------------------------------------------------------------------------
@@ -17,11 +21,11 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.service_auth import (
-    configured_api_key,
+    SESSION_PATH,
+    authenticate,
     denial_body,
-    dev_bypass_enabled,
-    evaluate_api_key,
-    extract_api_key,
+    session_endpoint_response,
+    set_current_client_id,
 )
 
 LLMEBM_API_KEY_ENV = "LLMEBM_API_KEY"
@@ -35,23 +39,47 @@ class ApiKeyDenied(HTTPException):
         self.body = body
 
 
+def _lower_headers(headers) -> dict:
+    return {str(k).lower(): v for k, v in dict(headers).items()}
+
+
+def authenticate_llmebm(method: str, path: str, headers):
+    return authenticate(method, path, _lower_headers(headers), key_env=LLMEBM_API_KEY_ENV)
+
+
 def check_llmebm_api_key(method: str, path: str, headers) -> tuple[bool, int, dict]:
-    decision = evaluate_api_key(
-        extract_api_key(method, path, {str(k).lower(): v for k, v in dict(headers).items()}),
-        configured=configured_api_key(LLMEBM_API_KEY_ENV),
-        dev_bypass=dev_bypass_enabled(),
-    )
+    decision = authenticate_llmebm(method, path, headers)
     return decision.allowed, decision.status_code, denial_body(decision, LLMEBM_API_KEY_ENV)
 
 
 async def require_llmebm_api_key(request: Request) -> None:
-    allowed, status_code, body = check_llmebm_api_key(request.method, request.url.path, request.headers)
-    if allowed:
+    decision = authenticate_llmebm(request.method, request.url.path, request.headers)
+    if decision.allowed:
+        request.state.rootmedicals_client_id = decision.client_id
+        # 只在這個請求的 context 內有效（FastAPI 依賴與路由在同一個 task context）。
+        set_current_client_id(decision.client_id)
         return
+    status_code, body = decision.status_code, denial_body(decision, LLMEBM_API_KEY_ENV)
     headers = {"Cache-Control": "no-store"}
     if status_code == 401:
         headers["WWW-Authenticate"] = 'ApiKey header="X-API-Key"'
     raise ApiKeyDenied(status_code, body, headers)
+
+
+def install_session_route(app: FastAPI) -> None:
+    """POST /auth/session (X-API-Key header) -> HttpOnly session cookie; DELETE clears it."""
+
+    async def _session(request: Request):
+        status, payload, extra = session_endpoint_response(
+            request.method, _lower_headers(request.headers), key_env=LLMEBM_API_KEY_ENV,
+            scheme=request.url.scheme,
+        )
+        response = JSONResponse(status_code=status, content=payload, headers={"Cache-Control": "no-store"})
+        for name, value in extra:
+            response.headers.append(name, value)
+        return response
+
+    app.add_api_route(SESSION_PATH, _session, methods=["POST", "DELETE"], include_in_schema=False)
 
 
 def install_api_key_error_handler(app: FastAPI) -> None:

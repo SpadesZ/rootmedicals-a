@@ -6,6 +6,7 @@
 # 安全邊界: 生成端點限 operator/reviewer token；dev review cookie 僅 local/dev、HttpOnly、SameSite 且仍做 token compare。
 #   M4-6：Medpilot 查詢、source-details、搜尋、user-state 更新需 X-API-Key（LLMEBM_API_KEY，app/endpoint_auth.py）。
 #   Round 2 M5-5（2026-12-11）：`python main_ebm.py` 只綁 127.0.0.1 且不開 reload。
+#   Round 2 M5-6（2026-12-11）：POST/DELETE /auth/session 換發 HttpOnly session cookie（app/endpoint_auth.py）。
 # 維護提醒: scoped revision 查詢失敗才可退回 global fail-safe；本機 job 多 instance 前換 durable queue。
 # ----------------------------------------------------------------------------------------------------
 
@@ -41,7 +42,7 @@ from app.model.topic_content_model import (
     topic_content_db,
     validate_evidence_revision,
 )
-from app.endpoint_auth import install_api_key_error_handler, require_llmebm_api_key
+from app.endpoint_auth import install_api_key_error_handler, install_session_route, require_llmebm_api_key
 from app.medpilot import build_medpilot_response, smalltalk_response
 from app.topic_security import (
     development_review_session_enabled,
@@ -81,6 +82,8 @@ app.add_middleware(
 # （未設定時 503 fail closed）。閱讀頁與 topic 內容 GET 仍公開。
 API_KEY_REQUIRED = [Depends(require_llmebm_api_key)]
 install_api_key_error_handler(app)
+# Round 2 M5-6：瀏覽器用金鑰換 HttpOnly session cookie，不在 JS 保存金鑰。
+install_session_route(app)
 
 
 @app.middleware("http")

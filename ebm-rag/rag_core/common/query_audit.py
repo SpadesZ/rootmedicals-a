@@ -9,6 +9,7 @@
 # 輸出契約: 紀錄只含白名單欄位與系統產生的 reason code；永遠不含 dx_summary、case_context、
 #   rag_comments 文字、模型自由文字 warnings 或任何病患識別資料（ebm-rag 本來就收不到病患 ID）。
 # 安全邊界: 寫入失敗只記 log 並回 False，不改變臨床結果；路徑只從環境變數或呼叫端指定。
+# Round 2 M5-6: 紀錄含 client_id（具名 client key、service-master-key 或 dev-bypass-unauthenticated）。
 # 維護提醒: 新增 pipeline warning code 時，若要讓它出現在稽核裡，必須加進 SYSTEM_REASON_CODES；
 #   未知 code 只計數，不寫原文（模型可能把任意文字塞進 warnings[].code）。
 # ----------------------------------------------------------------------------------------------------
@@ -22,6 +23,7 @@ from datetime import datetime, timezone
 from typing import Any, Iterable
 
 from rag_core.common.config import DATA_DIR
+from rag_core.common.service_auth import current_client_id
 
 LOGGER = logging.getLogger("rootmedicals.audit")
 
@@ -150,7 +152,10 @@ def build_query_audit_record(
     retrieved_chunk_count: int,
     demo_synthetic_fallback: bool,
     environ=None,
+    client_id: str | None = None,
 ) -> dict:
+    # M5-6（審查 F5）：記錄是哪個具名 client（或服務主金鑰）發出的請求；預設取 middleware 設定的 contextvar。
+    client = _safe_text(client_id if client_id is not None else current_client_id(), 80)
     safe_hits = ebm_hits if isinstance(ebm_hits, dict) else {}
     calls = [{
         "task": _safe_text(call.get("task"), 40),
@@ -178,6 +183,7 @@ def build_query_audit_record(
         "ts": utc_now_iso(),
         "service": "ebm-rag",
         "request_id": _safe_text(query_id, 64),
+        "client_id": client,
         "status": _safe_text(safe_hits.get("status"), 40),
         "model": generation.get("model"),
         "prompt_version": generation.get("prompt_version"),

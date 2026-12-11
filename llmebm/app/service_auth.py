@@ -5,16 +5,32 @@
 # 輸入契約: ASGI scope 的 method/path/headers；金鑰只從環境變數讀取，不從 request、檔案或 query string 讀取。
 # 輸出契約: 公開路徑或金鑰正確時放行；否則回 401（金鑰缺失/錯誤）或 503（伺服器未設定金鑰）JSON。
 # 安全邊界: 不記錄、不回傳金鑰值；dev bypass 只在 ROOTMEDICALS_ENV 為 local/dev/development/test 且明確開啟時生效。
+# Round 2 M5-6（2026-12-11, v0.2，審查 F5）:
+#   1. 具名、可撤銷的 client key：ROOTMEDICALS_CLIENT_KEYS_FILE 指向 JSON 登錄檔，只存每把金鑰的 SHA-256、
+#      client_id、可用的服務（key_env 名稱或 "*"）與 revoked 旗標；每次請求依檔案 mtime 重新載入，撤銷即時生效。
+#      主金鑰（key_env）仍可用，身分記為 service-master-key（給服務間呼叫用）。
+#   2. 稽核身分：驗證通過後把 client_id 放進 contextvar（current_client_id()）與 scope["state"]，
+#      ebm-rag / llmxx-server 的稽核紀錄寫入 client_id。
+#   3. 瀏覽器不再保存金鑰：POST /auth/session（帶 X-API-Key）換到伺服器簽發的 HttpOnly、SameSite=Strict
+#      session cookie（rm_session，內容是 HMAC 簽章的 client_id+到期時間，不是金鑰）。舊的 JS 可讀
+#      rm_api_key cookie 一律不再接受。session cookie 可用於：帶 X-RM-Session header 的請求（CSRF 防護），
+#      或 cookie_paths 底下的 GET/HEAD（<img> 載入）。client 被撤銷或主金鑰輪替時，session 立即失效。
 # 維護提醒: 本檔在 ebm-rag、llmxx-server、llmebm 各有一份且必須逐位元組相同
 #   （llmxx-server/tests/test_security_hardening.py 與 llmebm/tests/test_endpoint_auth.py 會比對）。
 # ----------------------------------------------------------------------------------------------------
 
 from __future__ import annotations
 
+import base64
+import contextvars
+import hashlib
 import hmac
 import json
 import logging
 import os
+import secrets
+import threading
+import time
 from dataclasses import dataclass
 from http.cookies import CookieError, SimpleCookie
 from typing import Any, Awaitable, Callable, Iterable, Mapping
@@ -22,7 +38,16 @@ from typing import Any, Awaitable, Callable, Iterable, Mapping
 LOGGER = logging.getLogger("rootmedicals.auth")
 
 API_KEY_HEADER = "x-api-key"
+# 舊版 auth_fetch.js 把金鑰寫進這個 JS 可讀 cookie（審查 F5）；v0.2 起伺服器不再接受它。
 API_KEY_COOKIE = "rm_api_key"
+SESSION_COOKIE = "rm_session"
+SESSION_HEADER = "x-rm-session"
+SESSION_PATH = "/auth/session"
+SESSION_TTL_ENV = "ROOTMEDICALS_SESSION_TTL_SECONDS"
+DEFAULT_SESSION_TTL_SECONDS = 8 * 3600
+CLIENT_KEYS_FILE_ENV = "ROOTMEDICALS_CLIENT_KEYS_FILE"
+MASTER_CLIENT_ID = "service-master-key"
+DEV_BYPASS_CLIENT_ID = "dev-bypass-unauthenticated"
 DEV_BYPASS_ENV = "ROOTMEDICALS_AUTH_DEV_BYPASS"
 ENVIRONMENT_ENV = "ROOTMEDICALS_ENV"
 DEV_ENVIRONMENTS = frozenset({"local", "dev", "development", "test"})
@@ -37,6 +62,24 @@ class AuthDecision:
     allowed: bool
     status_code: int
     reason: str
+    client_id: str | None = None
+
+
+_CURRENT_CLIENT: contextvars.ContextVar = contextvars.ContextVar("rootmedicals_client_id", default=None)
+
+
+def current_client_id() -> str | None:
+    """client_id of the request being handled (set by the middleware / llmebm dependency), for audit records."""
+    return _CURRENT_CLIENT.get()
+
+
+def set_current_client_id(client_id: str | None):
+    """Returns a token for _CURRENT_CLIENT.reset(); used by the middleware and llmebm's route dependency."""
+    return _CURRENT_CLIENT.set(client_id)
+
+
+def reset_current_client_id(token) -> None:
+    _CURRENT_CLIENT.reset(token)
 
 
 @dataclass(frozen=True)
@@ -81,14 +124,171 @@ def keys_match(provided: str | None, configured: str | None) -> bool:
     return hmac.compare_digest(provided.encode("utf-8"), configured.encode("utf-8"))
 
 
-def evaluate_api_key(provided: str | None, *, configured: str | None, dev_bypass: bool) -> AuthDecision:
-    """Pure decision function. A configured key is always enforced, even when the dev flag is set."""
+def key_fingerprint(key: str) -> str:
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+class ClientKeyRegistry:
+    """Named, revocable client keys from a JSON file that stores only SHA-256 fingerprints.
+
+    File shape: {"clients": [{"client_id": "ward-3-workstation", "sha256": "<hex>",
+                              "services": ["LLMXX_SERVER_API_KEY"] | ["*"], "revoked": false}]}
+    The file is re-read whenever its mtime/size changes, so revocation needs no restart.
+    An unreadable or malformed file yields no clients (fail closed) and is logged.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._signature: tuple | None = None
+        self._clients: tuple = ()
+
+    def _load(self, path: str) -> tuple:
+        try:
+            stat = os.stat(path)
+        except OSError:
+            self._signature, self._clients = None, ()
+            return ()
+        signature = (path, stat.st_mtime_ns, stat.st_size)
+        with self._lock:
+            if signature == self._signature:
+                return self._clients
+            clients = []
+            try:
+                with open(path, "r", encoding="utf-8") as handle:
+                    data = json.load(handle)
+                for entry in data.get("clients", []) if isinstance(data, dict) else []:
+                    if not isinstance(entry, dict):
+                        continue
+                    client_id = str(entry.get("client_id") or "").strip()
+                    digest = str(entry.get("sha256") or "").strip().lower()
+                    services = entry.get("services") or []
+                    if not client_id or len(digest) != 64 or client_id in {MASTER_CLIENT_ID, DEV_BYPASS_CLIENT_ID}:
+                        continue
+                    clients.append((client_id[:80], digest, frozenset(str(x) for x in services),
+                                    bool(entry.get("revoked"))))
+            except (OSError, ValueError, AttributeError) as exc:
+                LOGGER.error("Client key registry %s unreadable (%s); no named client keys accepted.",
+                             path, type(exc).__name__)
+                clients = []
+            self._signature, self._clients = signature, tuple(clients)
+            return self._clients
+
+    def entries(self, environ: Mapping[str, str] | None = None) -> tuple:
+        env = os.environ if environ is None else environ
+        path = str(env.get(CLIENT_KEYS_FILE_ENV, "") or "").strip()
+        return self._load(path) if path else ()
+
+    def lookup(self, provided: str | None, key_env: str, environ: Mapping[str, str] | None = None) -> str | None:
+        if not provided or len(provided) < MIN_KEY_LENGTH:
+            return None
+        digest = key_fingerprint(provided)
+        found = None
+        for client_id, stored, services, revoked in self.entries(environ):
+            match = hmac.compare_digest(digest, stored)
+            if match and not revoked and ("*" in services or key_env in services):
+                found = client_id
+        return found
+
+    def is_active(self, client_id: str, key_env: str, environ: Mapping[str, str] | None = None) -> bool:
+        return any(cid == client_id and not revoked and ("*" in services or key_env in services)
+                   for cid, _digest, services, revoked in self.entries(environ))
+
+
+CLIENT_REGISTRY = ClientKeyRegistry()
+
+
+def identify_api_key(provided: str | None, *, key_env: str, configured: str | None,
+                     environ: Mapping[str, str] | None = None) -> str | None:
+    """client_id for a presented key: the master key, or an active named key allowed on this service."""
+    if not provided or not configured:
+        return None
+    if keys_match(provided, configured):
+        return MASTER_CLIENT_ID
+    return CLIENT_REGISTRY.lookup(provided, key_env, environ)
+
+
+def client_is_active(client_id: str | None, *, key_env: str, environ: Mapping[str, str] | None = None) -> bool:
+    if not client_id or not configured_api_key(key_env, environ):
+        return False
+    if client_id == MASTER_CLIENT_ID:
+        return True
+    return CLIENT_REGISTRY.is_active(client_id, key_env, environ)
+
+
+def session_ttl_seconds(environ: Mapping[str, str] | None = None) -> int:
+    env = os.environ if environ is None else environ
+    try:
+        value = int(str(env.get(SESSION_TTL_ENV, "") or DEFAULT_SESSION_TTL_SECONDS))
+    except ValueError:
+        value = DEFAULT_SESSION_TTL_SECONDS
+    return max(300, min(value, 12 * 3600))
+
+
+def _session_secret(key_env: str, environ: Mapping[str, str] | None = None) -> bytes | None:
+    master = configured_api_key(key_env, environ)
+    if not master:
+        return None
+    return hmac.new(master.encode("utf-8"), b"rootmedicals-session-v1|" + key_env.encode("utf-8"),
+                    hashlib.sha256).digest()
+
+
+def _b64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
+
+
+def _unb64(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def issue_session_token(client_id: str, *, key_env: str, environ: Mapping[str, str] | None = None,
+                        now: float | None = None) -> str | None:
+    """Signed, expiring session token. It carries the client_id, never the key."""
+    secret = _session_secret(key_env, environ)
+    if not secret or not client_id:
+        return None
+    expires = int((time.time() if now is None else now) + session_ttl_seconds(environ))
+    body = f"v1.{_b64(client_id.encode('utf-8'))}.{expires}.{secrets.token_urlsafe(12)}"
+    signature = _b64(hmac.new(secret, body.encode("ascii"), hashlib.sha256).digest())
+    return f"{body}.{signature}"
+
+
+def verify_session_token(token: str | None, *, key_env: str, environ: Mapping[str, str] | None = None,
+                         now: float | None = None) -> str | None:
+    """client_id of a valid, unexpired token whose client is still active; otherwise None."""
+    secret = _session_secret(key_env, environ)
+    if not secret or not token:
+        return None
+    parts = str(token).split(".")
+    if len(parts) != 5 or parts[0] != "v1":
+        return None
+    body = ".".join(parts[:4])
+    expected = _b64(hmac.new(secret, body.encode("ascii"), hashlib.sha256).digest())
+    if not hmac.compare_digest(expected, parts[4]):
+        return None
+    try:
+        client_id = _unb64(parts[1]).decode("utf-8")
+        expires = int(parts[2])
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if expires < (time.time() if now is None else now):
+        return None
+    return client_id if client_is_active(client_id, key_env=key_env, environ=environ) else None
+
+
+def evaluate_api_key(provided: str | None, *, configured: str | None, dev_bypass: bool,
+                     key_env: str | None = None, environ: Mapping[str, str] | None = None) -> AuthDecision:
+    """Pure decision function. A configured key is always enforced, even when the dev flag is set.
+
+    With key_env, named client keys from the registry are accepted too (M5-6); the result names the client.
+    """
     if configured:
-        if keys_match(provided, configured):
-            return AuthDecision(True, 200, "api_key_ok")
+        client_id = (identify_api_key(provided, key_env=key_env, configured=configured, environ=environ)
+                     if key_env else (MASTER_CLIENT_ID if keys_match(provided, configured) else None))
+        if client_id:
+            return AuthDecision(True, 200, "api_key_ok", client_id)
         return AuthDecision(False, 401, "invalid_or_missing_api_key")
     if dev_bypass:
-        return AuthDecision(True, 200, "dev_bypass_unauthenticated")
+        return AuthDecision(True, 200, "dev_bypass_unauthenticated", DEV_BYPASS_CLIENT_ID)
     return AuthDecision(False, 503, "auth_not_configured")
 
 
@@ -134,14 +334,101 @@ def extract_api_key(
     headers: Mapping[str, str],
     cookie_paths: Iterable[str] = (),
 ) -> str | None:
-    """Header first. A cookie is accepted only for read-only requests under explicit prefixes (e.g. <img> loads)."""
+    """Only the X-API-Key header carries a key. The legacy JS-readable rm_api_key cookie is ignored (M5-6 / F5)."""
     header_value = str(headers.get(API_KEY_HEADER, "") or "").strip()
-    if header_value:
-        return header_value
-    if method.upper() in _SAFE_METHODS and not path_is_suspicious(path):
-        if any(path.startswith(prefix) for prefix in cookie_paths):
-            return _cookie_value(headers.get("cookie", ""), API_KEY_COOKIE)
+    return header_value or None
+
+
+def extract_session_token(method: str, path: str, headers: Mapping[str, str],
+                          cookie_paths: Iterable[str] = ()) -> str | None:
+    """The HttpOnly session cookie counts when the request carries X-RM-Session (a header a cross-site form
+    cannot send), or for GET/HEAD under cookie_paths (e.g. <img> loads)."""
+    if path_is_suspicious(path):
+        return None
+    token = _cookie_value(headers.get("cookie", ""), SESSION_COOKIE)
+    if not token:
+        return None
+    if str(headers.get(SESSION_HEADER, "") or "").strip():
+        return token
+    if method.upper() in _SAFE_METHODS and any(path.startswith(prefix) for prefix in cookie_paths):
+        return token
     return None
+
+
+def authenticate(
+    method: str,
+    path: str,
+    headers: Mapping[str, str],
+    *,
+    key_env: str,
+    cookie_paths: Iterable[str] = (),
+    environ: Mapping[str, str] | None = None,
+) -> AuthDecision:
+    """X-API-Key (master or named client key) first, then a valid server-issued session cookie."""
+    provided = extract_api_key(method, path, headers, cookie_paths)
+    decision = evaluate_api_key(
+        provided,
+        configured=configured_api_key(key_env, environ),
+        dev_bypass=dev_bypass_enabled(environ),
+        key_env=key_env,
+        environ=environ,
+    )
+    if decision.allowed or decision.status_code != 401 or provided:
+        return decision
+    client_id = verify_session_token(extract_session_token(method, path, headers, cookie_paths),
+                                     key_env=key_env, environ=environ)
+    if client_id:
+        return AuthDecision(True, 200, "session_ok", client_id)
+    return decision
+
+
+def _request_is_https(headers: Mapping[str, str], scheme: str = "") -> bool:
+    forwarded = str(headers.get("x-forwarded-proto", "") or "").split(",")[0].strip().lower()
+    return scheme.lower() in {"https", "wss"} or forwarded == "https"
+
+
+def session_cookie_header(token: str, *, secure: bool, environ: Mapping[str, str] | None = None) -> str:
+    parts = [f"{SESSION_COOKIE}={token}", "Path=/", f"Max-Age={session_ttl_seconds(environ)}", "HttpOnly",
+             "SameSite=Strict"]
+    if secure:
+        parts.append("Secure")
+    return "; ".join(parts)
+
+
+def clear_session_cookie_header(*, secure: bool) -> str:
+    parts = [f"{SESSION_COOKIE}=", "Path=/", "Max-Age=0", "HttpOnly", "SameSite=Strict"]
+    if secure:
+        parts.append("Secure")
+    return "; ".join(parts)
+
+
+def session_endpoint_response(method: str, headers: Mapping[str, str], *, key_env: str, scheme: str = "",
+                              environ: Mapping[str, str] | None = None) -> tuple[int, dict, list[tuple[str, str]]]:
+    """POST /auth/session with X-API-Key -> HttpOnly session cookie; DELETE clears it.
+
+    Only the header is accepted here (never a cookie), so a session cannot extend itself.
+    """
+    secure = _request_is_https(headers, scheme)
+    method = method.upper()
+    if method == "DELETE":
+        return 200, {"ok": True, "status": "signed_out"}, [("set-cookie", clear_session_cookie_header(secure=secure))]
+    if method != "POST":
+        return 405, {"ok": False, "status": "method_not_allowed"}, [("allow", "POST, DELETE")]
+    decision = evaluate_api_key(
+        extract_api_key(method, SESSION_PATH, headers),
+        configured=configured_api_key(key_env, environ),
+        dev_bypass=False,
+        key_env=key_env,
+        environ=environ,
+    )
+    if not decision.allowed:
+        return decision.status_code, denial_body(decision, key_env), []
+    token = issue_session_token(decision.client_id or "", key_env=key_env, environ=environ)
+    if not token:
+        return 503, denial_body(AuthDecision(False, 503, "auth_not_configured"), key_env), []
+    body = {"ok": True, "status": "session_issued", "client_id": decision.client_id,
+            "expires_in": session_ttl_seconds(environ)}
+    return 200, body, [("set-cookie", session_cookie_header(token, secure=secure, environ=environ))]
 
 
 def authorize_request(
@@ -156,11 +443,7 @@ def authorize_request(
 ) -> AuthDecision:
     if is_public_route(method, path, public_routes):
         return AuthDecision(True, 200, "public_route")
-    return evaluate_api_key(
-        extract_api_key(method, path, headers, cookie_paths),
-        configured=configured_api_key(key_env, environ),
-        dev_bypass=dev_bypass_enabled(environ),
-    )
+    return authenticate(method, path, headers, key_env=key_env, cookie_paths=cookie_paths, environ=environ)
 
 
 def denial_body(decision: AuthDecision, key_env: str) -> dict[str, Any]:
@@ -227,10 +510,17 @@ class ApiKeyAuthMiddleware:
             return
         method = "GET" if scope_type == "websocket" else str(scope.get("method") or "GET").upper()
         path = str(scope.get("path") or "/")
+        headers = _header_map(scope.get("headers") or [])
+        if scope_type == "http" and path == SESSION_PATH:
+            status, payload, extra = session_endpoint_response(
+                method, headers, key_env=self.key_env, scheme=str(scope.get("scheme") or ""), environ=self._environ,
+            )
+            await self._send_json(send, status, payload, extra)
+            return
         decision = authorize_request(
             method,
             path,
-            _header_map(scope.get("headers") or []),
+            headers,
             key_env=self.key_env,
             public_routes=self.public_routes,
             cookie_paths=self.cookie_paths,
@@ -239,20 +529,32 @@ class ApiKeyAuthMiddleware:
         if decision.allowed:
             if decision.reason == "dev_bypass_unauthenticated":
                 self._warn_bypass()
-            await self.app(scope, receive, send)
+            if decision.client_id:
+                state = scope.setdefault("state", {})
+                if isinstance(state, dict):
+                    state["rootmedicals_client_id"] = decision.client_id
+            token = set_current_client_id(decision.client_id)
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                reset_current_client_id(token)
             return
         if scope_type == "websocket":
             await send({"type": "websocket.close", "code": 1008})
             return
-        body = json.dumps(denial_body(decision, self.key_env)).encode("utf-8")
+        extra = [("www-authenticate", 'ApiKey header="X-API-Key"')] if decision.status_code == 401 else []
+        await self._send_json(send, decision.status_code, denial_body(decision, self.key_env), extra)
+
+    @staticmethod
+    async def _send_json(send, status: int, payload: dict, extra: Iterable[tuple[str, str]] = ()) -> None:
+        body = json.dumps(payload).encode("utf-8")
         headers = [
             (b"content-type", b"application/json"),
             (b"content-length", str(len(body)).encode("ascii")),
             (b"cache-control", b"no-store"),
         ]
-        if decision.status_code == 401:
-            headers.append((b"www-authenticate", b'ApiKey header="X-API-Key"'))
-        await send({"type": "http.response.start", "status": decision.status_code, "headers": headers})
+        headers.extend((name.encode("latin-1"), value.encode("latin-1")) for name, value in extra)
+        await send({"type": "http.response.start", "status": status, "headers": headers})
         await send({"type": "http.response.body", "body": body})
 
 

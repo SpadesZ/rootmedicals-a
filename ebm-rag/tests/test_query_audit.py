@@ -35,7 +35,7 @@ CASE = {"dx": "allergic rhinitis", "dx_text": "allergic rhinitis SYNTHPHI-DXTEXT
         "patient_uid": "SYNTHPHI-UID-0042", "patient_name": "SYNTHPHI-NAME Doe"}
 COMMENT_MARKER = "SYNTHPHI-COMMENT-w5 claim supported by the cited passage."
 ALLOWED_KEYS = {
-    "schema", "ts", "service", "request_id", "status", "model", "prompt_version", "llm_calls", "token_usage",
+    "schema", "ts", "service", "request_id", "client_id", "status", "model", "prompt_version", "llm_calls", "token_usage",
     "latency_ms", "cost_estimate_usd", "refusal_reason", "reason_codes", "unlisted_warning_count",
     "cited_chunk_ids", "evidence_basis", "claim_verdict", "retrieved_chunk_count", "final_light",
     "demo_synthetic_fallback",

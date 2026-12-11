@@ -41,7 +41,7 @@ from server_app.integrations.lava_client import LavaInvokeResult  # noqa: E402
 from server_app.integrations.rag_client import RagResult  # noqa: E402
 
 ALLOWED_KEYS = {
-    "schema", "ts", "service", "request_id", "session_id", "patient_ref", "path", "status", "rag_query_id",
+    "schema", "ts", "service", "request_id", "client_id", "session_id", "patient_ref", "path", "status", "rag_query_id",
     "upstream", "latency_ms", "refusal_reason", "reason_codes", "cited_chunk_ids", "final_light", "evidence_backed",
 }
 PATIENT_UID = "SYNTHPHI-UID-777"

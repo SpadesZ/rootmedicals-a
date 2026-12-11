@@ -189,9 +189,16 @@ class MiddlewareTests(unittest.TestCase):
             status, reached, _ = _run(self._mw({KEY_ENV: self.key}), "GET", path)
             self.assertEqual(status, 401, path)
 
-    def test_cookie_accepted_only_for_get_under_outputs(self):
-        mw = self._mw({KEY_ENV: self.key})
-        cookie = {"Cookie": f"{sa.API_KEY_COOKIE}={self.key}"}
+    def test_session_cookie_accepted_only_for_get_under_outputs(self):
+        # Round 2 M5-6（審查 F5）：原本這裡鎖住「JS 可讀的 rm_api_key cookie 直接放主金鑰」的行為，
+        # 那正是審查指出的問題。現在 raw key cookie 一律拒絕；<img> 載入改用伺服器簽發的 HttpOnly session
+        # cookie，而且同樣只限 /outputs/ 底下的 GET（其他路徑需另帶 X-RM-Session header）。
+        env = {KEY_ENV: self.key}
+        mw = self._mw(env)
+        legacy = {"Cookie": f"{sa.API_KEY_COOKIE}={self.key}"}
+        self.assertEqual(_run(mw, "GET", "/outputs/RM_ABCDEF12/crop/a.png", headers=legacy)[0], 401)
+        token = sa.issue_session_token(sa.MASTER_CLIENT_ID, key_env=KEY_ENV, environ=env)
+        cookie = {"Cookie": f"{sa.SESSION_COOKIE}={token}"}
         self.assertEqual(_run(mw, "GET", "/outputs/RM_ABCDEF12/crop/a.png", headers=cookie)[0], 200)
         self.assertEqual(_run(mw, "GET", "/api/v1/history", headers=cookie)[0], 401)
         self.assertEqual(_run(mw, "DELETE", "/outputs/RM_ABCDEF12/x", headers=cookie)[0], 401)
