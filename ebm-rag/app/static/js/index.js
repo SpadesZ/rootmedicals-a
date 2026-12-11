@@ -1,7 +1,7 @@
 /*
  * 檔案路徑: rootmedicals-a/ebm-rag/app/static/js/index.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.1-交付整理
+ * 版本: v1.2（Round 3 Fix-3, 2026-12-11）
  * 說明: RAG 管理介面前端靜態資源。
  * 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
  * ----------------------------------------------------------------------------------------------------
@@ -10,8 +10,12 @@
 /*
 File Path: ebm-rag/app/static/js/index.js
 Timestamp: 2026-06-11
-Version: v1.1
+Version: v1.2
 Description: Main RAG upload UI script. Wires upload execution, history refresh/minimize, and history-to-admin navigation.
+Round 3 Fix-3 (2026-12-11): log lines use textContent (a file name or server text can no longer inject HTML); upload
+  errors are shown next to the file field instead of alert(); the run is confirmed with RMUI.confirm and can be stopped
+  (POST /api/v1/paper/{id}/cancel); failed uploads and polling outages reset the button and say what to do; history
+  shows loading/empty/error states; processing rows are gray, failed rows red, done rows green.
 ----------------------------------------------------------------------------------------------------
 */
 
@@ -31,8 +35,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const btnToggleView = document.getElementById('btn-toggle-view');
     const btnRefresh = document.getElementById('btn-refresh');
     
-    const modalOverlay = document.getElementById('confirm-modal');
     const consoleBox = document.getElementById('log-console');
+    const runStatus = document.getElementById('run-status');
+    const btnCancel = document.getElementById('btn-cancel-run');
+    const fileError = document.getElementById('file-error');
+    const EXECUTE_LABEL = 'Extract';
+    const MAX_POLL_FAILURES = 8;
+    let pollFailures = 0;
     
     // ==========================================
     // 全域狀態變數宣告區
@@ -79,21 +88,20 @@ document.addEventListener("DOMContentLoaded", () => {
         const dateObj = new Date();
         const timeString = dateObj.toLocaleTimeString('zh-TW', { hour12: false });
         
-        let colorCode = '#10b981'; // 正常狀態：綠色
+        let colorCode = '#34d399'; // 正常狀態：綠色（深底對比 ≥4.5）
         
         if (isError === true) {
-            colorCode = '#dc2626'; // 致命錯誤：紅色
+            colorCode = '#fca5a5'; // 致命錯誤：紅色（深底對比 ≥4.5）
         } else if (isWarning === true) {
             colorCode = '#f59e0b'; // 降級/超時警告：橘黃色
         }
         
-        const logHtml = `
-            <div style="color: ${colorCode}; margin-bottom: 4px;">
-                [${timeString}] ${msg}
-            </div>
-        `;
-        
-        consoleBox.insertAdjacentHTML('beforeend', logHtml);
+        // F7: msg can contain a file name or server text, so it is written as text, never as HTML.
+        const line = document.createElement('div');
+        line.style.color = colorCode;
+        line.style.marginBottom = '4px';
+        line.textContent = `[${timeString}] ${msg}`;
+        consoleBox.appendChild(line);
         
         // 強制容器自動捲動至最底部
         consoleBox.scrollTop = consoleBox.scrollHeight;
@@ -103,7 +111,7 @@ document.addEventListener("DOMContentLoaded", () => {
      * 清空日誌主控台，並重置狀態計數鎖。
      */
     const clearLog = () => {
-        consoleBox.innerHTML = '';
+        consoleBox.replaceChildren();
         lastLogState.rasterized = 0;
         lastLogState.layout = 0;
         lastLogState.recognized = 0;
@@ -120,17 +128,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const fetchHistory = async () => {
         try {
             const response = await fetch('/api/v1/history');
+            if (!response.ok) throw new Error(`history_${response.status}`);
             const data = await response.json();
             
-            historyContainer.innerHTML = '';
+            historyContainer.replaceChildren();
             
-            if (data.length === 0) {
-                const emptyMsg = `
-                    <div style="text-align:center; color:#9ca3af; padding:15px; font-weight:bold; font-size: 10px;">
-                        No historical records found.
-                    </div>
-                `;
-                historyContainer.innerHTML = emptyMsg;
+            if (!Array.isArray(data) || data.length === 0) {
+                setHistoryMessage('No files processed yet. Choose a PDF above and press Extract.');
                 return;
             }
             
@@ -139,8 +143,15 @@ document.addEventListener("DOMContentLoaded", () => {
             });
             
         } catch (error) { 
-            console.error("History Fetch Error Occurred:", error); 
+            setHistoryMessage('Could not load the processed files. Press Refresh to try again.', true);
         }
+    };
+
+    const setHistoryMessage = (text, isError) => {
+        const box = document.createElement('div');
+        box.className = isError ? 'rm-status rm-status--error' : 'rm-status';
+        box.textContent = text;
+        historyContainer.replaceChildren(box);
     };
 
     /**
@@ -155,11 +166,12 @@ document.addEventListener("DOMContentLoaded", () => {
         const safeDuration = escapeHtml(item.duration);
         const safeStatus = escapeHtml(String(item.status || '').toUpperCase());
         
-        let statusColor = '';
+        // Done = green, still running = gray, anything else (failed / cancelled) = red. Text always says which.
+        let statusColor = '#b91c1c';
         if (item.status === 'Success') {
-            statusColor = 'var(--rag-green)';
-        } else {
-            statusColor = 'var(--rag-red)';
+            statusColor = '#166534';
+        } else if (String(item.status || '').toLowerCase() === 'processing') {
+            statusColor = '#4b5563';
         }
         
         const stripHTML = `
@@ -172,7 +184,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     ID: ${safePaperId}
                 </div>
                 
-                <div class="strip-item" style="flex: 2; color: #6b7280; font-size: 9px;">
+                <div class="strip-item" style="flex: 2; color: #4b5563;">
                     ${dateString}
                 </div>
                 
@@ -185,8 +197,8 @@ document.addEventListener("DOMContentLoaded", () => {
                         ${safeStatus}
                     </span>
                     
-                    <button type="button" class="btn-history-execution" data-paper-id="${safePaperId}" title="Open this paper in Admin Viewer">
-                        <svg viewBox="0 0 24 24">
+                    <button type="button" class="btn-history-execution" data-paper-id="${safePaperId}" title="Open this paper in Admin Viewer" aria-label="Open ${safeFilename} in Admin Viewer">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                             <path d="M8,5.14V19.14L19,12.14L8,5.14Z" />
                         </svg>
                     </button>
@@ -206,22 +218,19 @@ document.addEventListener("DOMContentLoaded", () => {
         if (isMinimized === false) {
             isMinimized = true;
             historyContainer.classList.add('minimized');
-            btnToggleView.textContent = 'SHOW ALL';
+            btnToggleView.textContent = 'Show all';
+            btnToggleView.setAttribute('aria-expanded', 'false');
         } else {
             isMinimized = false;
             historyContainer.classList.remove('minimized');
-            btnToggleView.textContent = 'MINIMIZE';
+            btnToggleView.textContent = 'Show latest only';
+            btnToggleView.setAttribute('aria-expanded', 'true');
         }
     });
 
     // 綁定「重新整理」歷史清單按鈕事件
     btnRefresh.addEventListener('click', () => {
-        const refreshMsg = `
-            <div style="text-align:center; padding:10px; color:#9ca3af; font-weight:bold; font-size: 10px;">
-                Refreshing data from server...
-            </div>
-        `;
-        historyContainer.innerHTML = refreshMsg;
+        setHistoryMessage('Refreshing…');
         fetchHistory();
     });
 
@@ -232,7 +241,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         const paperId = targetBtn.getAttribute('data-paper-id');
         if (paperId === null || paperId.trim() === '') {
-            alert('System Warning: Unable to locate the selected paper ID.');
+            window.RMUI.notify('This row has no paper ID, so it cannot be opened. Press Refresh and try again.', 'error');
             return;
         }
         window.location.href = `/admin?paper_id=${encodeURIComponent(paperId.trim())}`;
@@ -242,39 +251,113 @@ document.addEventListener("DOMContentLoaded", () => {
         fileInput.click();
     });
 
+    const setFileError = (text) => {
+        fileError.textContent = text || '';
+        if (text) btnTrigger.setAttribute('aria-invalid', 'true');
+        else btnTrigger.removeAttribute('aria-invalid');
+    };
+
+    // F3: the same rules the server enforces (PDF only, size limit) are checked here first, next to the field.
+    const validateFile = (file) => {
+        if (!file) return 'Choose a PDF file first.';
+        const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
+        if (!isPdf) return 'This file is not a PDF. Choose a .pdf file.';
+        if (file.size === 0) return 'This file is empty. Choose another PDF.';
+        return '';
+    };
+
     fileInput.addEventListener('change', () => {
         if (fileInput.files.length > 0) {
             const selectedFile = fileInput.files[0];
             filenameText.textContent = selectedFile.name;
             filenameText.style.color = '#1f2937';
             filenameText.style.fontWeight = 'bold';
+            setFileError(validateFile(selectedFile));
         }
     });
 
-    btnExecute.addEventListener('click', () => {
-        if (fileInput.files.length === 0) {
-            alert("System Warning: Please select a valid Medical Document (PDF) before requesting execution.");
+    const setRunStatus = (text, isError) => {
+        runStatus.textContent = text;
+        runStatus.classList.toggle('run-status--error', Boolean(isError));
+    };
+
+    const resetExecute = () => {
+        btnExecute.disabled = false;
+        btnExecute.replaceChildren(document.createTextNode(EXECUTE_LABEL + ' '));
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', 'M8,5.14V19.14L19,12.14L8,5.14Z');
+        svg.appendChild(path);
+        btnExecute.appendChild(svg);
+        btnCancel.hidden = true;
+        btnCancel.disabled = false;
+    };
+
+    const readError = async (response) => {
+        try {
+            const payload = await response.json();
+            if (payload && typeof payload.detail === 'string') return payload.detail;
+        } catch (error) {
+            // fall through to the generic text
+        }
+        if (response.status === 413) return 'The file is larger than the upload limit. Choose a smaller PDF.';
+        if (response.status === 401 || response.status === 403) return 'You are not signed in. Sign in and try again.';
+        return 'The server could not accept the file. Try again in a moment.';
+    };
+
+    btnExecute.addEventListener('click', async () => {
+        const problem = validateFile(fileInput.files[0]);
+        if (problem) {
+            setFileError(problem);
+            btnTrigger.focus();
             return;
         }
-        
-        const selectedFileName = fileInput.files[0].name;
-        document.getElementById('modal-filename').textContent = selectedFileName;
-        modalOverlay.style.display = 'flex';
+        setFileError('');
+        const ok = await window.RMUI.confirm({
+            title: 'Extract this PDF?',
+            message: `The file "${fileInput.files[0].name}" will be uploaded and processed in five steps (it can take several minutes).`,
+            detail: 'You can stop it while it runs. Nothing is added to the evidence index until an administrator indexes it.',
+            confirmLabel: 'Start extraction'
+        });
+        if (ok) runPipeline();
     });
 
-    document.getElementById('btn-modal-cancel').addEventListener('click', () => {
-        modalOverlay.style.display = 'none';
+    btnCancel.addEventListener('click', async () => {
+        if (!currentPaperId) return;
+        const ok = await window.RMUI.confirm({
+            title: 'Stop processing this PDF?',
+            message: 'Processing stops after the current step finishes. Pages already processed are kept; you can upload the file again later.',
+            confirmLabel: 'Stop processing',
+            cancelLabel: 'Keep processing',
+            danger: true
+        });
+        if (!ok) return;
+        btnCancel.disabled = true;
+        try {
+            const response = await fetch(`/api/v1/paper/${encodeURIComponent(currentPaperId)}/cancel`, { method: 'POST' });
+            if (!response.ok) {
+                setRunStatus(await readError(response), true);
+                btnCancel.disabled = false;
+                return;
+            }
+            setRunStatus('Stopping after the current step…');
+            log('Stop requested. Waiting for the current step to finish…', true);
+        } catch (error) {
+            setRunStatus('Could not reach the server to stop processing. Check the connection and try again.', true);
+            btnCancel.disabled = false;
+        }
     });
 
     // ==========================================
     // 4. 管線啟動與非同步輪詢 (Pipeline & Polling)
     // ==========================================
     
-    document.getElementById('btn-modal-confirm').addEventListener('click', async () => {
-        modalOverlay.style.display = 'none';
-        
+    const runPipeline = async () => {
         btnExecute.disabled = true; 
-        btnExecute.innerHTML = 'PROCESSING...';
+        btnExecute.textContent = 'Processing…';
+        setRunStatus('Uploading…');
         
         clearLog();
         const targetFile = fileInput.files[0];
@@ -288,28 +371,34 @@ document.addEventListener("DOMContentLoaded", () => {
                 method: 'POST', 
                 body: formData 
             });
+            if (!response.ok) {
+                const message = await readError(response);
+                setFileError(message);
+                setRunStatus('The file was not accepted. See the message next to the file field.', true);
+                log(message, false, true);
+                resetExecute();
+                return;
+            }
             const data = await response.json();
             
             if (data.status === 'success') {
                 currentPaperId = data.paper_id;
-                log(`Paper ID successfully assigned: ${currentPaperId}`);
-                log(`Initializing Rasterize Engine...`);
-                
+                log(`Paper ID assigned: ${currentPaperId}`);
+                log(`Step 1 of 5: rasterizing pages…`);
+                setRunStatus('Processing step 1 of 5…');
+                btnCancel.hidden = false;
                 startPolling();
+            } else {
+                setRunStatus('The server did not start the extraction. Try again.', true);
+                resetExecute();
             }
         } catch (error) {
-            // 上傳失敗的致命錯誤
-            log(`Upload sequence failed: ${error.message}`, false, true);
-            
-            btnExecute.disabled = false; 
-            btnExecute.innerHTML = `
-                EXECUTION 
-                <svg viewBox="0 0 24 24">
-                    <path d="M8,5.14V19.14L19,12.14L8,5.14Z" />
-                </svg>
-            `;
+            // 上傳失敗：網路中斷等
+            setRunStatus('Could not reach the server. Check the connection and try again.', true);
+            log('Upload failed: the server could not be reached.', false, true);
+            resetExecute();
         }
-    });
+    };
 
     const startPolling = () => {
         const allSteps = document.querySelectorAll('.step');
@@ -321,26 +410,30 @@ document.addEventListener("DOMContentLoaded", () => {
             clearInterval(pollInterval);
         }
         
+        pollFailures = 0;
         pollInterval = setInterval(async () => {
             try {
-                const response = await fetch(`/api/v1/status/${currentPaperId}`);
+                const response = await fetch(`/api/v1/status/${encodeURIComponent(currentPaperId)}`);
+                if (!response.ok) throw new Error(`status_${response.status}`);
                 const data = await response.json();
+                pollFailures = 0;
                 
                 updateSteps(data.steps);
                 processDynamicLog(data.details);
+                const doneSteps = Object.values(data.steps || {}).filter(Boolean).length;
+                if (!data.details.error && data.is_complete !== true) {
+                    setRunStatus(data.details.cancel_requested
+                        ? 'Stopping after the current step…'
+                        : `Processing step ${Math.min(doneSteps + 1, 5)} of 5…`);
+                }
                 
-                // 處理底層傳回的致命中斷錯誤
-                if (data.details.error !== null) {
+                // 處理底層傳回的中斷（失敗或操作者停止）；伺服器只給固定說明，不給例外原文
+                if (data.details.error !== null && data.details.error !== undefined) {
                     clearInterval(pollInterval);
-                    log(`[FATAL ERROR] Pipeline sequence crashed: ${data.details.error}`, false, true);
-                    
-                    btnExecute.disabled = false; 
-                    btnExecute.innerHTML = `
-                        EXECUTION 
-                        <svg viewBox="0 0 24 24">
-                            <path d="M8,5.14V19.14L19,12.14L8,5.14Z" />
-                        </svg>
-                    `;
+                    const cancelled = data.details.error_kind === 'cancelled';
+                    log(data.details.error, cancelled, !cancelled);
+                    setRunStatus(data.details.error, !cancelled);
+                    resetExecute();
                     fetchHistory();
                     return;
                 }
@@ -348,25 +441,26 @@ document.addEventListener("DOMContentLoaded", () => {
                 // 處理管線全數完成
                 if (data.is_complete === true) {
                     clearInterval(pollInterval);
-                    log(`[SUCCESS] Multi-modal extraction pipeline finished successfully.`);
-                    
-                    btnExecute.disabled = false; 
-                    btnExecute.innerHTML = `
-                        EXECUTION 
-                        <svg viewBox="0 0 24 24">
-                            <path d="M8,5.14V19.14L19,12.14L8,5.14Z" />
-                        </svg>
-                    `;
+                    log(`Done: all five steps finished.`);
+                    setRunStatus('Done. The file is listed under Processed files; open it to review the extracted text.');
+                    resetExecute();
                     
                     fileInput.value = "";
                     filenameText.textContent = "No file chosen";
-                    filenameText.style.color = '#6b7280';
+                    filenameText.style.color = '#4b5563';
                     filenameText.style.fontWeight = 'normal';
                     
                     fetchHistory(); 
                 }
             } catch (error) {
-                console.error("Polling network error:", error);
+                pollFailures += 1;
+                if (pollFailures >= MAX_POLL_FAILURES) {
+                    clearInterval(pollInterval);
+                    setRunStatus('Lost contact with the server. The file may still be processing; press Refresh under Processed files to check.', true);
+                    resetExecute();
+                } else {
+                    setRunStatus('Connection problem, retrying…', true);
+                }
             }
         }, 1500); 
     };

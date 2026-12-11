@@ -1,7 +1,7 @@
 <!--
   檔案路徑: rootmedicals-a/ebm-rag/app/template/index.html
   產生時間: 2026-06-17 16:10 +08:00
-  版本: v0.1-交付整理
+  版本: v0.2（Round 3 Fix-3, 2026-12-11）：字級 ≥14px、對比 AA；Choose File 改成 button；確認改用 RMUI.confirm；加入停止處理與狀態列；手機版不橫向捲動。
   說明: RAG 管理介面 Jinja/HTML 模板。
   交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
   ----------------------------------------------------------------------------------------------------
@@ -37,8 +37,8 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
             margin: 0; 
             padding: 0;
             color: #1f2937; 
-            /* 字體縮小 30% 基準 */
-            font-size: 11px; 
+            /* Round 3 Fix-3：基準字級回到 15px（原 11px 低於可讀下限） */
+            font-size: 15px; 
         }
 
         .main-wrapper { 
@@ -66,7 +66,7 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
             margin-bottom: 10px; 
             display: flex; 
             align-items: center;
-            font-size: 12px;
+            font-size: 14px;
         }
 
         .required-badge {
@@ -74,7 +74,7 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
             color: white; 
             padding: 2px 6px; 
             border-radius: 8px; 
-            font-size: 8px; 
+            font-size: 14px; 
             margin-left: 8px;
             letter-spacing: 0.5px;
         }
@@ -99,7 +99,7 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
             cursor: pointer; 
             font-weight: 700; 
             color: #4b5563;
-            font-size: 10px;
+            font-size: 14px;
             display: flex;
             align-items: center;
         }
@@ -108,10 +108,10 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
             flex: 1; 
             /* padding 極限壓縮 */
             padding: 4px 12px; 
-            color: #6b7280; 
+            color: #4b5563; 
             font-style: italic; 
             font-family: monospace; 
-            font-size: 10px;
+            font-size: 14px;
             display: flex;
             align-items: center;
         }
@@ -128,7 +128,7 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
             padding: 4px 16px; 
             cursor: pointer; 
             font-weight: 800; 
-            font-size: 10px;
+            font-size: 14px;
             display: flex; 
             align-items: center; 
             justify-content: center;
@@ -142,7 +142,7 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
         }
 
         .btn-execute-inline:disabled {
-            background: #9ca3af;
+            background: #4b5563;
             cursor: not-allowed;
         }
 
@@ -154,8 +154,8 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
         }
 
         .support-hint {
-            font-size: 9px;
-            color: #9ca3af;
+            font-size: 14px;
+            color: #4b5563;
             margin-top: 6px;
             margin-bottom: 15px;
         }
@@ -179,7 +179,7 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
         }
 
         .history-title-text {
-            font-size: 9px; 
+            font-size: 14px; 
             font-weight: 900; 
             color: var(--rag-dark);
             letter-spacing: 0.5px;
@@ -198,7 +198,7 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
             padding: 4px 8px; 
             border: 1px solid #e5e7eb; 
             border-radius: 4px; 
-            font-size: 10px; 
+            font-size: 14px; 
         }
 
         .strip-item { 
@@ -213,7 +213,7 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
             border-radius: 3px; 
             color: white; 
             font-weight: 800; 
-            font-size: 8px; 
+            font-size: 14px; 
             letter-spacing: 0.5px;
             display: inline-block;
             text-align: center;
@@ -252,7 +252,7 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
             background: #fff; 
             border: 1px solid #d1d5db; 
             border-radius: 4px; 
-            font-size: 8px; 
+            font-size: 14px; 
             font-weight: bold;
             cursor: pointer; 
             color: #4b5563; 
@@ -301,9 +301,9 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
             align-items: center; 
             justify-content: center; 
             font-weight: 900; 
-            color: #9ca3af; 
+            color: #4b5563; 
             transition: all 0.3s ease; 
-            font-size: 11px;
+            font-size: 14px;
         }
 
         .step.active .step-dot { 
@@ -315,9 +315,9 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
         }
 
         .step-label {
-            font-size: 9px;
+            font-size: 14px;
             font-weight: 800;
-            color: #6b7280;
+            color: #4b5563;
         }
 
         /* 日誌主控台 */
@@ -327,7 +327,7 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
             padding: 12px;
             border-radius: 6px;
             font-family: 'Fira Code', monospace;
-            font-size: 10px;
+            font-size: 14px;
             height: 100px;
             overflow-y: auto;
             box-shadow: inset 0 2px 8px rgba(0,0,0,0.5);
@@ -362,6 +362,25 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
             padding-bottom: 10px;
         }
 
+        .run-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+        .run-status { margin: 0; font-weight: 600; }
+        .run-status--error { color: #991b1b; }
+        .history-title-text { margin: 0; }
+        .btn-choose-file:focus-visible, .btn-execute-inline:focus-visible, .btn-mini-tool:focus-visible,
+        .btn-history-execution:focus-visible, .rag-top-link:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+        .btn-history-execution { width: 32px; height: 32px; }
+        .btn-mini-tool { padding: 4px 10px; min-height: 30px; }
+        @media (max-width: 650px) {
+            .main-wrapper { padding: 0 10px; }
+            .custom-upload-group { flex-wrap: wrap; }
+            .filename-display { flex: 1 1 100%; order: 3; border-top: 2px solid var(--rag-dark); min-height: 36px; }
+            .pipeline-status { flex-direction: column; gap: 8px; padding: 0; }
+            .pipeline-status::before { display: none; }
+            .step { width: auto; display: flex; align-items: center; gap: 10px; text-align: left; }
+            .step-dot { margin: 0; }
+            .status-strip { flex-wrap: wrap; }
+            .strip-item { white-space: normal; }
+        }
         .modal-actions {
             display: flex; 
             justify-content: flex-end; 
@@ -374,10 +393,10 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
     
     {% include '_header.html' %}
 
-    <div class="main-wrapper">
+    <main class="main-wrapper">
         <div style="margin-bottom:12px;text-align:right">
-          <a href="/lava" style="background:#005b6e;color:#fff;padding:6px 14px;border-radius:6px;font-size:12px;text-decoration:none;font-weight:600">⚡ LAVA Setup</a>
-          <a href="/admin" style="background:#6b7280;color:#fff;padding:6px 14px;border-radius:6px;font-size:12px;text-decoration:none;font-weight:600;margin-left:8px">Admin</a>
+          <a href="/lava" class="rag-top-link" style="background:#005b6e;color:#fff;padding:6px 14px;border-radius:6px;font-size:14px;text-decoration:none;font-weight:600">⚡ LAVA Setup</a>
+          <a href="/admin" style="background:#6b7280;color:#fff;padding:6px 14px;border-radius:6px;font-size:14px;text-decoration:none;font-weight:600;margin-left:8px">Admin</a>
         </div>
         <div class="rag-card">
             <div class="card-body">
@@ -387,32 +406,33 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
                     <span class="required-badge">REQUIRED</span>
                 </div>
                 
+                <label for="file-input" class="rm-sr-only">Medicine journal PDF</label>
                 <div class="custom-upload-group">
-                    <div class="btn-choose-file" id="btn-trigger-file">Choose File</div>
-                    <div class="filename-display" id="filename-text">No file chosen</div>
-                    <button class="btn-execute-inline" id="btn-execute">
-                        EXECUTION
-                        <svg viewBox="0 0 24 24">
+                    <button type="button" class="btn-choose-file" id="btn-trigger-file" aria-describedby="filename-text file-error">Choose PDF</button>
+                    <div class="filename-display" id="filename-text" aria-live="polite">No file chosen</div>
+                    <button type="button" class="btn-execute-inline" id="btn-execute">
+                        Extract
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                             <path d="M8,5.14V19.14L19,12.14L8,5.14Z" />
                         </svg>
                     </button>
-                    <input type="file" id="file-input" style="display: none;" accept="application/pdf">
+                    <input type="file" id="file-input" class="rm-sr-only" tabindex="-1" accept="application/pdf">
                 </div>
-
-                <div class="support-hint">Supported file types: .pdf</div>
+                <p id="file-error" class="rm-field__error" role="alert"></p>
+                <div class="support-hint">PDF only (text-based journal articles). After you press Extract you confirm once; the pages are then processed in five steps shown below, and you can stop at any time.</div>
 
                 <div class="history-section">
                     <div class="history-header-mini">
-                        <span class="history-title-text">CAPTURED FILES HISTORY</span>
+                        <h2 class="history-title-text">Processed files</h2>
                         <div>
-                            <button id="btn-toggle-view" class="btn-mini-tool">MINIMIZE</button>
-                            <button id="btn-refresh" class="btn-mini-tool" style="margin-left:6px;">REFRESH</button>
+                            <button type="button" id="btn-toggle-view" class="btn-mini-tool" aria-expanded="true" aria-controls="history-container">Show latest only</button>
+                            <button type="button" id="btn-refresh" class="btn-mini-tool" style="margin-left:6px;">Refresh</button>
                         </div>
                     </div>
                     
-                    <div id="history-container">
-                        <div style="text-align:center; padding:10px; color:#9ca3af; font-size:10px; font-weight:bold;">
-                            Syncing with project lock...
+                    <div id="history-container" aria-live="polite">
+                        <div style="text-align:center; padding:10px; color:#4b5563; font-size:14px; font-weight:bold;">
+                            Loading processed files…
                         </div>
                     </div>
                 </div>
@@ -445,28 +465,19 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
                     </div>
                 </div>
                 
-                <div id="log-console">>> System initialized. Waiting for execution...</div>
+                <div class="run-controls">
+                    <p id="run-status" class="run-status" role="status" aria-live="polite">Choose a PDF and press Extract to start.</p>
+                    <button type="button" id="btn-cancel-run" class="rm-btn rm-btn--secondary" hidden>Stop processing</button>
+                </div>
+                <div id="log-console" role="log" aria-label="Processing log">Waiting for a file…</div>
 
             </div>
         </div>
 
-    </div>
-
-    <div class="modal-overlay" id="confirm-modal">
-        <div class="modal-content">
-            <h3 class="modal-title">Confirm Extraction?</h3>
-            <p style="color: #4b5563; line-height: 1.6; font-size: 11px;">You are about to execute the RAG pipeline for:</p>
-            <div id="modal-filename" style="font-weight: bold; color: var(--rag-primary); padding: 8px; background: #f3f4f6; border-radius: 4px; word-break: break-all; font-size: 11px;"></div>
-            
-            <div class="modal-actions">
-                <button id="btn-modal-cancel" style="padding: 6px 15px; border: 1px solid #d1d5db; background: white; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 10px;">Cancel</button>
-                <button id="btn-modal-confirm" style="padding: 6px 15px; border: none; background: var(--rag-primary); color: white; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 10px;">Run Pipeline</button>
-            </div>
-        </div>
-    </div>
+    </main>
 
     <div id="current-pid-label" style="display:none;">Ready</div>
     
-    <script src="/static/js/index.js?v=20260611a"></script>
+    <script src="/static/js/index.js?v=20261211-r3"></script>
 </body>
 </html>

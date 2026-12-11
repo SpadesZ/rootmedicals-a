@@ -10,8 +10,10 @@
 /*
 File Path: ebm-rag/app/static/js/lava_setup.js
 Timestamp: 2026-06-08
-Version: v0.7
+Version: v0.8
 Description: LAVA Setup UI script. Shows capability-verified connection state and blocks mismatched task binding.
+Round 3 Fix-3 (2026-12-11): inline onclick strings replaced by data-action + event delegation (CSP); delete asks with an
+  in-page RMUI.confirm instead of window.confirm; task ids escaped; hint text >=14px with AA contrast; select labels.
 ----------------------------------------------------------------------------------------------------
 */
 
@@ -109,7 +111,7 @@ async function loadConnections() {
   _connections = await api("GET", "/api/lava/connections");
   const tbody = document.getElementById("conn-list");
   if (!Array.isArray(_connections) || _connections.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" style="color:#9ca3af;text-align:center">No connections</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="color:#4b5563;text-align:center">No connections yet. Add one above: pick a provider, paste its API key, fetch models, then Connect.</td></tr>`;
     loadBindings();
     return;
   }
@@ -123,12 +125,12 @@ async function loadConnections() {
         <span class="tag ${c.is_active ? 'tag-green' : 'tag-yellow'}">${c.is_active ? 'Active' : 'Inactive'}</span>
         <span class="tag ${c.verify_status === 'ok' ? 'tag-green' : 'tag-yellow'}">${escapeHtml(c.verify_status || 'unverified')}</span>
         <span class="tag ${c.verified_capability ? 'tag-green' : 'tag-yellow'}">${escapeHtml(c.verified_capability || 'no capability')}</span>
-        ${c.last_error ? `<div style="color:#92400e;font-size:11px;margin-top:4px;max-width:260px;white-space:normal">${escapeHtml(c.last_error)}</div>` : ''}
+        ${c.last_error ? `<div style="color:#92400e;font-size:14px;margin-top:4px;max-width:260px;white-space:normal">${escapeHtml(c.last_error)}</div>` : ''}
       </td>
       <td>
-        <button class="btn-sm btn-success" onclick="verifyConn(${c.id}, 'chat')">Verify Chat</button>
-        <button class="btn-sm btn-success" onclick="verifyConn(${c.id}, 'embedding')">Verify Embedding</button>
-        <button class="btn-sm btn-danger" onclick="deleteConn(${c.id})">Del</button>
+        <button type="button" class="btn-sm btn-success" data-action="verify" data-id="${escapeHtml(c.id)}" data-capability="chat">Verify Chat</button>
+        <button type="button" class="btn-sm btn-success" data-action="verify" data-id="${escapeHtml(c.id)}" data-capability="embedding">Verify Embedding</button>
+        <button type="button" class="btn-sm btn-danger" data-action="delete" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name || c.model_id || '')}" aria-label="Delete connection ${escapeHtml(c.name || c.id)}">Delete</button>
       </td>
     </tr>`).join("");
   loadBindings();
@@ -147,9 +149,18 @@ async function verifyConn(id, capability) {
   loadConnections();
 }
 
-async function deleteConn(id) {
-  if (!confirm("Delete connection?")) return;
-  await api("DELETE", `/api/lava/connections/${id}`);
+async function deleteConn(id, name) {
+  const ok = await window.RMUI.confirm({
+    title: `Delete connection ${name || id}?`,
+    message: "Tasks bound to this connection stop working until you bind another verified connection.",
+    detail: "The stored API key for this connection is removed. This cannot be undone.",
+    confirmLabel: "Delete connection",
+    danger: true
+  });
+  if (!ok) return;
+  const result = await api("DELETE", `/api/lava/connections/${encodeURIComponent(id)}`);
+  if (result && result.ok === false) setStatus("connection-status", result.detail || "Delete failed", false);
+  else setStatus("connection-status", `Connection ${id} deleted`, true);
   loadConnections();
 }
 
@@ -161,7 +172,7 @@ async function loadBindings() {
     bindings.forEach(b => { bindingMap[b.task_id] = b.connection_id; });
   }
   const container = document.getElementById("bindings-container");
-  if (!Array.isArray(_tasks)) { container.innerHTML = "Failed to load tasks"; return; }
+  if (!Array.isArray(_tasks)) { container.textContent = "Could not load tasks. Press Refresh to try again."; return; }
   container.innerHTML = _tasks.map(t => {
     const bound = bindingMap[t.task_id];
     const activeOptions = (_connections || [])
@@ -178,27 +189,28 @@ async function loadBindings() {
       : "";
     const unboundSelected = bound ? "" : "selected";
     const requiredHint = t.required ? '<span class="tag tag-red" style="margin-left:6px">required</span>' : '';
-    const noReadyHint = connOptions === "" && staleBoundOption === "" ? '<div style="color:#991b1b;font-size:11px;margin-top:4px">No verified connection is available for this task capability.</div>' : '';
-    const staleHint = staleBoundOption ? '<div style="color:#92400e;font-size:11px;margin-top:4px">Existing binding is preserved, but the connection is not currently ready.</div>' : '';
+    const noReadyHint = connOptions === "" && staleBoundOption === "" ? '<div style="color:#991b1b;font-size:14px;margin-top:4px">No verified connection is available for this task capability.</div>' : '';
+    const staleHint = staleBoundOption ? '<div style="color:#92400e;font-size:14px;margin-top:4px">Existing binding is preserved, but the connection is not currently ready.</div>' : '';
     const selectDisabled = t.implemented ? "" : "disabled";
     const buttonDisabled = t.implemented ? "" : "disabled";
     const buttonTitle = t.implemented ? "" : 'title="Task module is not implemented"';
-    return `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #f3f4f6">
+    return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #f3f4f6">
       <div style="flex:1">
         <strong>${escapeHtml(t.label)}</strong>
-        <span class="tag ${t.capability === 'embedding' ? 'tag-yellow' : 'tag-green'}" style="margin-left:6px">${t.capability}</span>
+        <span class="tag ${t.capability === 'embedding' ? 'tag-yellow' : 'tag-green'}" style="margin-left:6px">${escapeHtml(t.capability)}</span>
         ${requiredHint}
-        <div style="color:#6b7280;font-size:11px;margin-top:2px">${escapeHtml(t.description)}</div>
+        <div style="color:#4b5563;font-size:14px;margin-top:2px">${escapeHtml(t.description)}</div>
         ${t.implemented ? '' : '<span class="tag tag-red">not implemented</span>'}
         ${noReadyHint}
         ${staleHint}
       </div>
-      <select id="bind-${t.task_id}" style="width:260px;margin:0" ${selectDisabled}>
+      <label class="rm-sr-only" for="bind-${escapeHtml(t.task_id)}">Connection for ${escapeHtml(t.label)}</label>
+      <select id="bind-${escapeHtml(t.task_id)}" style="width:260px;max-width:100%;margin:0" ${selectDisabled}>
         <option value="" ${unboundSelected}>— unbound —</option>
         ${staleBoundOption}
         ${connOptions}
       </select>
-      <button class="btn-sm btn-primary" onclick="bindTask('${t.task_id}')" ${buttonDisabled} ${buttonTitle}>Bind</button>
+      <button type="button" class="btn-sm btn-primary" data-action="bind" data-task="${escapeHtml(t.task_id)}" ${buttonDisabled} ${buttonTitle}>Bind</button>
     </div>`;
   }).join("");
 }
@@ -221,6 +233,21 @@ async function bindTask(task_id) {
     loadBindings();
   }
 }
+
+// Round 3 Fix-3 (F7 CSP): no inline onclick; static buttons carry data-action and rows use event delegation.
+document.addEventListener("click", (event) => {
+  const target = event.target.closest ? event.target.closest("[data-action]") : null;
+  if (!target || target.disabled) return;
+  const action = target.dataset.action;
+  if (action === "fetch-models") fetchModels();
+  else if (action === "test") testConnection(target.dataset.capability);
+  else if (action === "create") createConnection();
+  else if (action === "refresh-connections") loadConnections();
+  else if (action === "refresh-bindings") loadBindings();
+  else if (action === "verify") verifyConn(Number(target.dataset.id), target.dataset.capability);
+  else if (action === "delete") deleteConn(Number(target.dataset.id), target.dataset.name);
+  else if (action === "bind") bindTask(target.dataset.task);
+});
 
 // Init
 loadConnections();

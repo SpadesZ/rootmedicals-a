@@ -1,7 +1,7 @@
 /*
  * 檔案路徑: rootmedicals-a/ebm-rag/app/static/js/header_controls.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.1-交付整理
+ * 版本: v0.2（Round 3 Fix-3, 2026-12-11）：Documentation 改成真的 button，移除重複的 keydown 開啟。
  * 說明: RAG 管理介面前端靜態資源。
  * 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
  * ----------------------------------------------------------------------------------------------------
@@ -257,13 +257,8 @@ Description: Shared header controls for local documentation, UI scale, and brows
         if (documentationButton === null) {
             return;
         }
+        // Round 3 Fix-3: the control is a real <button>, so Enter/Space already fire click; no extra keydown handler.
         documentationButton.addEventListener('click', openDocumentationPanel);
-        documentationButton.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                openDocumentationPanel();
-            }
-        });
     };
 
     document.addEventListener('keydown', (event) => {

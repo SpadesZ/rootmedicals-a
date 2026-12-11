@@ -1,7 +1,7 @@
 /*
  * 檔案路徑: rootmedicals-a/ebm-rag/app/static/js/admin.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.1-交付整理
+ * 版本: v2.6（Round 3 Fix-3, 2026-12-11）
  * 說明: RAG 管理介面前端靜態資源。
  * 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
  * ----------------------------------------------------------------------------------------------------
@@ -10,7 +10,11 @@
 /*
 File Path: ebm-rag/app/static/js/admin.js
 Timestamp: 2026-06-15
-Version: v2.5 (M5-10: readiness panel reads the authenticated /api/v1/rag/health/details)
+Version: v2.6 (Round 3 Fix-3: tabs are real ARIA tabs with arrow keys; Knowledge Index and Query Tester are forms that
+         build the JSON (raw JSON stays under "Advanced"); validation errors are shown next to each field; the query
+         light uses the shared RMUI scheme, so any unknown light is gray "cannot assess" instead of yellow; delete
+         failures are shown in the dialog instead of alert(); history shows empty/error states)
+Previous: v2.5 (M5-10: readiness panel reads the authenticated /api/v1/rag/health/details)
 Description: RAG Admin 管理腳本。保留歷史清單與 Extraction Viewer，新增 Literature Search、Knowledge Index、Query Tester、Retrieval Log、demo verifier fallback 串接。
              RAG readiness 未通過時禁用 Query，並以 health panel 呈現 LAVA/Qdrant/index 狀態。
 ----------------------------------------------------------------------------------------------------
@@ -190,6 +194,105 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (error) {
             throw new Error(`${label} JSON parse failed: ${error.message}`);
         }
+    };
+
+    // F3: show a validation message next to its field and mark the field invalid; '' clears it.
+    const setFieldError = (fieldId, message) => {
+        const field = document.getElementById(fieldId);
+        const box = document.getElementById(`${fieldId}-error`);
+        if (field !== null) {
+            if (message) field.setAttribute('aria-invalid', 'true');
+            else field.removeAttribute('aria-invalid');
+        }
+        if (box !== null) box.textContent = message || '';
+    };
+
+    const fieldValue = (fieldId) => {
+        const field = document.getElementById(fieldId);
+        return field === null ? '' : String(field.value || '').trim();
+    };
+
+    const META_FIELD_IDS = {
+        ocebm_level: 'meta-ocebm-level', doi: 'meta-doi', publication_year: 'meta-publication-year'
+    };
+
+    // Builds external_meta from the form; the Advanced JSON only adds keys the form does not set.
+    const buildExternalMeta = () => {
+        ['meta-ocebm-level', 'meta-doi', 'meta-publication-year', 'rag-index-metadata'].forEach((id) => setFieldError(id, ''));
+        let extra = {};
+        try {
+            extra = parseJsonInput(ragIndexMetadata, {}, 'Extra metadata');
+        } catch (error) {
+            setFieldError('rag-index-metadata', 'This is not valid JSON. Fix it or clear the box to {}.');
+            return null;
+        }
+        if (!isPlainObject(extra)) {
+            setFieldError('rag-index-metadata', 'Extra metadata must be a JSON object, for example {"journal": "NEJM"}.');
+            return null;
+        }
+        const meta = Object.assign({}, extra);
+        const put = (key, value) => { if (value !== '' && value !== null && value !== undefined) meta[key] = value; };
+        put('ocebm_level', fieldValue('meta-ocebm-level'));
+        put('source_type', fieldValue('meta-source-type'));
+        put('citation_text', fieldValue('meta-citation-text'));
+        put('specialty', fieldValue('meta-specialty'));
+        put('disease', fieldValue('meta-disease'));
+        const doi = fieldValue('meta-doi');
+        if (doi !== '') {
+            if (!/^10\.\d{4,9}\/\S+$/.test(doi)) {
+                setFieldError('meta-doi', 'A DOI starts with 10. and contains a slash, for example 10.1016/j.jacc.2023.08.017.');
+                return null;
+            }
+            meta.doi = doi;
+        }
+        const year = fieldValue('meta-publication-year');
+        if (year !== '') {
+            const numeric = Number(year);
+            if (!/^\d{4}$/.test(year) || numeric < 1800 || numeric > 2100) {
+                setFieldError('meta-publication-year', 'Enter a 4-digit year, for example 2024.');
+                return null;
+            }
+            meta.publication_year = numeric;
+        }
+        const guideline = document.getElementById('meta-is-guideline');
+        if (guideline !== null && guideline.checked) meta.is_guideline = true;
+        return meta;
+    };
+
+    // Maps a server message such as "external_meta.doi must ..." back to the matching form field.
+    const showServerFieldError = (message) => {
+        const match = /^external_meta\.([a-z_]+)/.exec(String(message || ''));
+        if (match === null) return false;
+        const fieldId = META_FIELD_IDS[match[1]] || 'rag-index-metadata';
+        setFieldError(fieldId, message);
+        return true;
+    };
+
+    const buildCaseContext = () => {
+        ['query-case-context', 'query-filters', 'query-icd', 'query-dx-summary'].forEach((id) => setFieldError(id, ''));
+        let extra = {};
+        try {
+            extra = parseJsonInput(queryCaseContext, {}, 'case_context');
+        } catch (error) {
+            setFieldError('query-case-context', 'This is not valid JSON. Fix it or clear the box to {}.');
+            return null;
+        }
+        if (!isPlainObject(extra)) {
+            setFieldError('query-case-context', 'case_context must be a JSON object.');
+            return null;
+        }
+        const context = Object.assign({}, extra);
+        const icd = fieldValue('query-icd').toUpperCase();
+        if (icd !== '' && !/^[A-Z][0-9]{2}(\.[0-9A-Z]{1,4})?$/.test(icd)) {
+            setFieldError('query-icd', 'Use an ICD-10 code such as I48.91 (letter, two digits, optional dot and more).');
+            return null;
+        }
+        const put = (key, value) => { if (value !== '') context[key] = value; };
+        put('dx', fieldValue('query-dx'));
+        put('tx', fieldValue('query-tx'));
+        put('hx', fieldValue('query-hx'));
+        if (icd !== '') { context.icd_code = icd; context.icd10_code = icd; }
+        return context;
     };
 
     const isPlainObject = (value) => {
@@ -448,9 +551,12 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     const activateTab = (targetName) => {
-        navViewerTab.classList.toggle('active', targetName === 'viewer');
-        navRagTab.classList.toggle('active', targetName === 'rag');
-        navSystemTab.classList.toggle('active', targetName === 'system');
+        [[navViewerTab, 'viewer'], [navRagTab, 'rag'], [navSystemTab, 'system']].forEach(([tab, name]) => {
+            const selected = targetName === name;
+            tab.classList.toggle('active', selected);
+            tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+            tab.tabIndex = selected ? 0 : -1;
+        });
         tabViewer.classList.toggle('active', targetName === 'viewer');
         tabRag.classList.toggle('active', targetName === 'rag');
         tabSystem.classList.toggle('active', targetName === 'system');
@@ -493,10 +599,19 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             // 執行非同步 API 請求
             const response = await fetch('/api/v1/history');
+            if (!response.ok) throw new Error(`history_${response.status}`);
             const data = await response.json();
             
             // 清空舊有資料
             tbody.innerHTML = '';
+            if (!Array.isArray(data) || data.length === 0) {
+                const row = document.createElement('tr');
+                const cell = document.createElement('td');
+                cell.colSpan = 5;
+                cell.textContent = 'No processed files yet. Upload a PDF on the main page first.';
+                row.appendChild(cell);
+                tbody.appendChild(row);
+            }
             paperSelect.innerHTML = '<option value="">-- Select Processed Paper ID --</option>';
             if (ragPaperSelect !== null) {
                 ragPaperSelect.innerHTML = '<option value="">-- Select Paper ID --</option>';
@@ -519,11 +634,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
 
                 // 2. 判斷處理狀態對應的顏色
-                let statusColor = '';
+                // Done = green, running = gray, failed / cancelled = red; the text always says which.
+                let statusColor = '#b91c1c';
                 if (item.status === 'Success') {
-                    statusColor = '#059669'; // 綠色
-                } else {
-                    statusColor = '#dc2626'; // 紅色
+                    statusColor = '#166534';
+                } else if (String(item.status || '').toLowerCase() === 'processing') {
+                    statusColor = '#4b5563';
                 }
 
                 // 3. 垂直展開建置表格行 (Table Row) 結構
@@ -532,20 +648,20 @@ document.addEventListener("DOMContentLoaded", () => {
                         <td style="font-weight: 600; color: #1f2937;">
                             ${escapeHtml(item.filename)}
                         </td>
-                        <td style="font-family:monospace; color: #6b7280;">
+                        <td style="font-family:monospace; color: #4b5563;">
                             ${escapeHtml(item.paper_id)}
                         </td>
                         <td style="font-weight: 500;">
                             ${escapeHtml(item.duration)}
                         </td>
                         <td>
-                            <span style="background: ${statusColor}; color: white; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: bold;">
+                            <span style="background: ${statusColor}; color: white; padding: 4px 10px; border-radius: 12px; font-size: 14px; font-weight: bold;">
                                 ${escapeHtml(String(item.status || '').toUpperCase())}
                             </span>
                         </td>
                         <td>
-                            <button class="btn-del-mini" data-id="${escapeHtml(item.paper_id)}">
-                                Purge Data
+                            <button type="button" class="btn-del-mini" data-id="${escapeHtml(item.paper_id)}" aria-label="Delete ${escapeHtml(item.filename)}">
+                                Delete…
                             </button>
                         </td>
                     </tr>
@@ -558,7 +674,14 @@ document.addEventListener("DOMContentLoaded", () => {
             applyInitialPaperSelection();
              
         } catch (err) {
-            console.error("Failed to load or parse history list:", err);
+            tbody.innerHTML = '';
+            const row = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.colSpan = 5;
+            cell.textContent = 'Could not load the processed files. Reload the page to try again.';
+            cell.style.color = '#991b1b';
+            row.appendChild(cell);
+            tbody.appendChild(row);
         }
     };
 
@@ -578,6 +701,22 @@ document.addEventListener("DOMContentLoaded", () => {
     // 綁定 System Settings 分頁切換事件
     navSystemTab.addEventListener('click', () => {
         activateTab('system');
+    });
+
+    // WAI-ARIA tabs: Left/Right/Home/End move between tabs.
+    const tabOrder = [navViewerTab, navRagTab, navSystemTab];
+    tabOrder.forEach((tab, index) => {
+        tab.addEventListener('keydown', (event) => {
+            let next = null;
+            if (event.key === 'ArrowRight') next = tabOrder[(index + 1) % tabOrder.length];
+            else if (event.key === 'ArrowLeft') next = tabOrder[(index + tabOrder.length - 1) % tabOrder.length];
+            else if (event.key === 'Home') next = tabOrder[0];
+            else if (event.key === 'End') next = tabOrder[tabOrder.length - 1];
+            if (next === null) return;
+            event.preventDefault();
+            next.focus();
+            next.click();
+        });
     });
 
     if (btnLiteratureSearch !== null) {
@@ -653,16 +792,43 @@ document.addEventListener("DOMContentLoaded", () => {
             currentDelId = targetBtn.getAttribute('data-id');
             delIdLabel.textContent = currentDelId;
             
-            // 顯示確認視窗
+            // 顯示確認視窗；焦點先放在「取消」（安全的預設），Esc 關閉
             deleteModal.style.display = 'flex';
+            deleteTrigger = targetBtn;
+            setDeleteError('');
+            btnDeleteCancel.focus();
+        }
+    });
+
+    let deleteTrigger = null;
+    const setDeleteError = (text) => {
+        let box = document.getElementById('delete-error');
+        if (box === null) {
+            box = document.createElement('p');
+            box.id = 'delete-error';
+            box.setAttribute('role', 'alert');
+            box.style.color = '#991b1b';
+            delIdLabel.insertAdjacentElement('afterend', box);
+        }
+        box.textContent = text;
+    };
+    const closeDeleteModal = () => {
+        deleteModal.style.display = 'none';
+        currentDelId = null;
+        if (deleteTrigger !== null && document.body.contains(deleteTrigger)) deleteTrigger.focus();
+        deleteTrigger = null;
+    };
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && deleteModal.style.display === 'flex') closeDeleteModal();
+        if (event.key === 'Tab' && deleteModal.style.display === 'flex') {
+            // Focus stays inside the dialog: it only has two buttons, so Tab / Shift+Tab swap between them.
+            event.preventDefault();
+            (document.activeElement === btnDeleteCancel ? btnConfirmDelete : btnDeleteCancel).focus();
         }
     });
 
     // 綁定刪除取消事件
-    btnDeleteCancel.addEventListener('click', () => {
-        deleteModal.style.display = 'none';
-        currentDelId = null;
-    });
+    btnDeleteCancel.addEventListener('click', closeDeleteModal);
 
     // 綁定確認刪除事件
     btnConfirmDelete.addEventListener('click', async () => {
@@ -672,7 +838,7 @@ document.addEventListener("DOMContentLoaded", () => {
         
         // 防呆：鎖定按鈕防止重複點擊
         btnConfirmDelete.disabled = true;
-            btnConfirmDelete.textContent = "Deleting process ongoing";
+            btnConfirmDelete.textContent = "Deleting…";
 
         try {
             // 執行 DELETE 請求
@@ -680,12 +846,27 @@ document.addEventListener("DOMContentLoaded", () => {
                 method: 'DELETE' 
             });
             
+            if (response.ok !== true) {
+                let detail = 'The paper could not be deleted. Try again.';
+                try {
+                    const body = await response.json();
+                    if (typeof body.detail === 'string') detail = body.detail;
+                } catch (parseError) {
+                    // keep the generic text
+                }
+                setDeleteError(detail);
+                btnConfirmDelete.disabled = false;
+                btnConfirmDelete.textContent = "Delete All";
+                return;
+            }
             if (response.ok === true) {
                 // 關閉視窗與重置狀態
-                deleteModal.style.display = 'none';
+                const deletedId = currentDelId;
+                closeDeleteModal();
+                window.RMUI.notify(`Deleted ${deletedId}.`);
                 
                 // 檢查目前 Viewer 畫布是否正在預覽即將刪除的文件
-                if (paperSelect.value === currentDelId) {
+                if (paperSelect.value === deletedId) {
                     paperSelect.value = "";
                     // 重置畫布為初始歡迎文字
                     canvas.innerHTML = `
@@ -699,10 +880,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 loadHistory();
             }
         } catch (err) {
-            alert("Deletion operation failed due to network or server error.");
+            setDeleteError('Could not reach the server. Check the connection and try again.');
         } finally {
-            // 無論成功與否，恢復按鈕預設狀態
-            currentDelId = null;
+            // 無論成功與否，恢復按鈕預設狀態（失敗時保留 currentDelId 讓使用者可以再按一次）
             btnConfirmDelete.disabled = false;
             btnConfirmDelete.textContent = "Delete All";
         }
@@ -981,8 +1161,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const renderRagQuerySummary = (payload) => {
         renderJson(queryOutput, payload);
         clearQuerySummary();
-        const light = String(payload.light_color || 'yellow').toLowerCase();
-        const safeLight = ['green', 'yellow', 'orange'].includes(light) ? light : 'yellow';
+        // Shared scheme: only green / yellow / orange are clinical lights; anything else is gray "cannot assess".
+        const light = String(payload.light_color || '').toLowerCase();
         const queryId = payload.query_id || '';
         if (queryId !== '') {
             lastRagQueryId = queryId;
@@ -992,10 +1172,12 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (ragQueryStatus !== null) {
             ragQueryStatus.innerHTML = '';
-            const lightBadge = document.createElement('span');
-            lightBadge.className = `rag-light ${safeLight}`;
-            lightBadge.textContent = safeLight.toUpperCase();
-            const statusText = document.createTextNode(payload.short_comment || payload.status || 'Query completed');
+            const lightBadge = window.RMUI.lightBadge(light);
+            lightBadge.style.marginRight = '8px';
+            const shown = window.RMUI.normalizeLight(light);
+            const statusText = document.createTextNode(shown === 'green' && payload.evidence_backed !== false
+                ? (payload.short_comment || 'Query completed')
+                : `${window.RMUI.light(light).hint} (status: ${payload.status || 'unknown'})`);
             ragQueryStatus.appendChild(lightBadge);
             ragQueryStatus.appendChild(statusText);
         }
@@ -1099,7 +1281,11 @@ document.addEventListener("DOMContentLoaded", () => {
                     return;
                 }
                 btnRagIndex.disabled = true;
-                const externalMeta = parseJsonInput(ragIndexMetadata, {}, 'external_meta');
+                const externalMeta = buildExternalMeta();
+                if (externalMeta === null) {
+                    setStatusText(ragIndexStatus, 'Fix the highlighted field before indexing.', true);
+                    return;
+                }
                 const payload = await fetchJson(`/api/v1/rag/index/${paperId}`, {
                     method: 'POST',
                     headers: {
@@ -1117,7 +1303,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
                 await loadRagReadiness();
             } catch (error) {
-                setStatusText(ragIndexStatus, error.message, true);
+                const fieldMatched = showServerFieldError(error.payload && error.payload.detail);
+                setStatusText(ragIndexStatus, fieldMatched ? 'The server rejected a field; see the message next to it.' : error.message, true);
                 renderJson(ragChunksOutput, error.payload || {
                     error: error.message
                 });
@@ -1181,10 +1368,12 @@ document.addEventListener("DOMContentLoaded", () => {
         btnRagQuery.addEventListener('click', async () => {
             const dxSummary = queryDxSummary !== null ? queryDxSummary.value.trim() : '';
             if (dxSummary === '') {
-                setStatusText(ragQueryStatus, 'dx_summary is required.', true);
-                renderValidationError(queryOutput, 'dx_summary_required', 'Enter a dx_summary before running a RAG query.');
+                setFieldError('query-dx-summary', 'Enter a question or case summary.');
+                setStatusText(ragQueryStatus, 'Fix the highlighted field first.', true);
+                if (queryDxSummary !== null) queryDxSummary.focus();
                 return;
             }
+            setFieldError('query-dx-summary', '');
             btnRagQuery.disabled = true;
             setStatusText(ragQueryStatus, 'Running RAG query');
             clearQuerySummary();
@@ -1197,13 +1386,21 @@ document.addEventListener("DOMContentLoaded", () => {
                     });
                     return;
                 }
-                const caseContext = parseJsonInput(queryCaseContext, {}, 'case_context');
-                const filters = parseJsonInput(queryFilters, {}, 'filters');
-                if (!isPlainObject(caseContext)) {
-                    throw new Error('case_context JSON must be an object');
+                const caseContext = buildCaseContext();
+                if (caseContext === null) {
+                    setStatusText(ragQueryStatus, 'Fix the highlighted field first.', true);
+                    return;
+                }
+                let filters = {};
+                try {
+                    filters = parseJsonInput(queryFilters, {}, 'filters');
+                } catch (parseError) {
+                    filters = null;
                 }
                 if (!isPlainObject(filters)) {
-                    throw new Error('filters JSON must be an object');
+                    setFieldError('query-filters', 'filters must be a JSON object, for example {"min_ocebm":"Level_3"}.');
+                    setStatusText(ragQueryStatus, 'Fix the highlighted field first.', true);
+                    return;
                 }
                 const selectedMode = queryDecompositionMode !== null ? queryDecompositionMode.value : 'deterministic';
                 filters.query_decomposition_mode = selectedMode === 'llm_assisted' ? 'llm_assisted' : 'deterministic';

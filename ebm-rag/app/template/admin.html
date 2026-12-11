@@ -1,7 +1,7 @@
 <!--
   檔案路徑: rootmedicals-a/ebm-rag/app/template/admin.html
   產生時間: 2026-06-17 16:10 +08:00
-  版本: v0.1-交付整理
+  版本: v0.2（Round 3 Fix-3, 2026-12-11）：分頁改成 tablist/button；索引與查詢改用表單（JSON 收進 Advanced）；不再預填某份 AF 指引的 Level_1 身分；字級 ≥14px、對比 AA。
   說明: RAG 管理介面 Jinja/HTML 模板。
   交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
   ----------------------------------------------------------------------------------------------------
@@ -214,7 +214,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
         .literature-result-meta,
         .literature-result-match {
             color: #4b5563;
-            font-size: 12px;
+            font-size: 14px;
             overflow-wrap: anywhere;
         }
 
@@ -244,7 +244,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             border-radius: 6px;
             cursor: pointer;
             font-weight: bold;
-            font-size: 13px;
+            font-size: 14px;
             transition: all 0.2s;
         }
 
@@ -284,7 +284,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             color: white;
             padding: 4px 12px;
             border-radius: 4px;
-            font-size: 11px;
+            font-size: 14px;
             font-weight: bold;
             box-shadow: 0 2px 4px rgba(0,0,0,0.1);
             z-index: 10;
@@ -363,7 +363,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             border: none;
             padding: 6px 15px;
             border-radius: 4px;
-            font-size: 12px;
+            font-size: 14px;
             font-weight: bold;
             cursor: pointer;
             transition: all 0.2s;
@@ -383,7 +383,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             padding: 20px;
             border-radius: 8px;
             font-family: 'Fira Code', monospace;
-            font-size: 13px;
+            font-size: 14px;
             overflow-x: auto;
             white-space: pre-wrap;
             display: none; /* 預設為隱藏狀態 */
@@ -458,7 +458,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             border: 1px solid #d1d5db;
             border-radius: 6px;
             font-family: 'Fira Code', Consolas, monospace;
-            font-size: 12px;
+            font-size: 14px;
             line-height: 1.5;
             box-sizing: border-box;
             resize: vertical;
@@ -481,7 +481,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
         }
 
         .rag-button:disabled {
-            background: #9ca3af;
+            background: #4b5563;
             cursor: not-allowed;
             opacity: 0.72;
         }
@@ -489,7 +489,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
         .rag-status {
             min-height: 18px;
             color: #4b5563;
-            font-size: 12px;
+            font-size: 14px;
             margin: 8px 0;
         }
 
@@ -499,7 +499,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             padding: 16px;
             border-radius: 8px;
             font-family: 'Fira Code', Consolas, monospace;
-            font-size: 12px;
+            font-size: 14px;
             white-space: pre-wrap;
             overflow-x: auto;
             max-height: 420px;
@@ -510,7 +510,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             padding: 4px 10px;
             border-radius: 12px;
             color: white;
-            font-size: 12px;
+            font-size: 14px;
             font-weight: bold;
             margin-right: 8px;
         }
@@ -535,14 +535,14 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
 
         .rag-health-card strong {
             display: block;
-            font-size: 12px;
+            font-size: 14px;
             color: #374151;
             margin-bottom: 6px;
         }
 
         .rag-health-card span {
             display: inline-block;
-            font-size: 11px;
+            font-size: 14px;
             font-weight: bold;
             padding: 3px 8px;
             border-radius: 999px;
@@ -558,7 +558,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             background: #f9fafb;
             padding: 12px;
             margin: 10px 0;
-            font-size: 12px;
+            font-size: 14px;
             color: #374151;
         }
 
@@ -574,7 +574,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             padding: 8px;
             text-align: left;
             vertical-align: top;
-            font-size: 12px;
+            font-size: 14px;
         }
 
         .rag-demo-toggle {
@@ -587,7 +587,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             border-radius: 6px;
             background: #fffbeb;
             color: #78350f;
-            font-size: 12px;
+            font-size: 14px;
             font-weight: 700;
             box-sizing: border-box;
         }
@@ -614,38 +614,65 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
                 flex-direction: column;
             }
         }
+        /* Round 3 Fix-3: forms instead of raw JSON, tab semantics, visible focus, mobile layout. */
+        .admin-tablist { display: flex; flex-wrap: wrap; gap: 0; }
+        button.nav-item { background: transparent; border: 0; font: inherit; }
+        .nav-item:focus-visible, .rag-button:focus-visible, .admin-container button:focus-visible,
+        .admin-container input:focus-visible, .admin-container select:focus-visible, .admin-container textarea:focus-visible,
+        .admin-container summary:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+        .rag-form { border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; }
+        .rag-form legend { font-weight: 700; padding: 0 4px; }
+        .rag-hint { color: #4b5563; margin: 0 0 8px; }
+        .rag-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; flex: 1 1 200px; min-width: 0; }
+        .rag-field label { font-weight: 700; color: #374151; }
+        .rag-field input, .rag-field select { padding: 8px; border: 1px solid #9ca3af; border-radius: 6px; font: inherit; max-width: 100%; }
+        .rag-field-row { display: flex; flex-wrap: wrap; gap: 12px; }
+        .rag-advanced { margin: 6px 0 10px; }
+        .rag-advanced summary { cursor: pointer; font-weight: 700; color: #005b6e; padding: 4px 0; }
+        .rag-advanced label { display: block; font-weight: 700; color: #374151; margin: 8px 0 4px; }
+        [aria-invalid="true"] { border-color: #b91c1c !important; outline: 2px solid #b91c1c; }
+        @media (max-width: 650px) {
+            .admin-container { padding: 12px !important; }
+            #tab-viewer > div[style*="display: flex"] { flex-direction: column; }
+            .rag-json-box { max-width: 100%; }
+            #history-table { display: block; overflow-x: auto; }
+        }
     </style>
 </head>
 <body>
     
     {% include '_header.html' %}
 
-    <nav class="admin-nav">
-        <div class="nav-item active" id="nav-viewer-tab">Extraction Viewer & Management</div>
-        <div class="nav-item" id="nav-rag-tab">RAG Operations</div>
-        <div class="nav-item" id="nav-system-tab">System Settings</div>
+    <nav class="admin-nav" aria-label="Admin sections">
+        <div role="tablist" aria-label="Admin sections" class="admin-tablist">
+            <button type="button" role="tab" class="nav-item active" id="nav-viewer-tab" aria-selected="true" aria-controls="tab-viewer">Extraction Viewer &amp; Management</button>
+            <button type="button" role="tab" class="nav-item" id="nav-rag-tab" aria-selected="false" aria-controls="tab-rag" tabindex="-1">RAG Operations</button>
+            <button type="button" role="tab" class="nav-item" id="nav-system-tab" aria-selected="false" aria-controls="tab-system" tabindex="-1">System Settings</button>
+        </div>
     </nav>
 
-    <div class="admin-container">
+    <main class="admin-container">
         
-        <div id="tab-viewer" class="tab-content active">
+        <div id="tab-viewer" class="tab-content active" role="tabpanel" aria-labelledby="nav-viewer-tab">
             <h2 style="color: var(--admin-teal); margin-top: 0;">RAG Extraction Dashboard</h2>
 
             <section class="literature-search-panel" aria-label="Literature Search">
                 <h3>Literature Search</h3>
                 <div class="literature-search-row">
+                    <label for="literature-search-input" class="rm-sr-only">Search literature</label>
                     <input id="literature-search-input" type="search" placeholder="Search title, DOI, PMID, paper ID, guideline..." autocomplete="off">
                     <button id="btn-literature-search" type="button">Search</button>
                 </div>
-                <div class="rag-status" id="literature-search-status"></div>
+                <div class="rag-status" id="literature-search-status" role="status" aria-live="polite"></div>
                 <div class="literature-search-results" id="literature-search-results"></div>
             </section>
             
             <div style="display: flex; gap: 15px; margin-bottom: 30px; background: #f9fafb; padding: 20px; border-radius: 8px; border: 1px solid #eee;">
+                <label for="paper-select" class="rm-sr-only">Processed paper</label>
                 <select id="paper-select" style="flex: 1; padding: 12px; border-radius: 6px; border: 1px solid #ccc; font-family: monospace;">
                     <option value="">-- Select Processed Paper ID --</option>
                 </select>
-                <button 
+                <button type="button" 
                     style="background: var(--admin-teal); color: white; border: none; padding: 0 30px; border-radius: 6px; font-weight: bold; cursor: pointer;" 
                     id="btn-load-details">
                     Load Documents
@@ -654,7 +681,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
 
             <div id="doc-canvas" class="doc-canvas">
                 <h3 style="color: #4b5563; margin-top: 0; border-bottom: 2px solid #eee; padding-bottom: 15px;">Data Lifecycle Management</h3>
-                <p style="color: #6b7280; font-size: 13px;">Manage all extracted files here. Deleting a record will permanently purge all related data.</p>
+                <p style="color: #4b5563; font-size: 15px;">Manage all extracted files here. Deleting a record permanently removes all of its extracted data; you are asked to confirm first.</p>
                 
                 <table id="history-table">
                     <thead>
@@ -666,17 +693,16 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
                             <th>Action</th>
                         </tr>
                     </thead>
-                    <tbody id="history-tbody">
-                        </tbody>
+                    <tbody id="history-tbody"><tr><td colspan="5">Loading processed files…</td></tr></tbody>
                 </table>
             </div>
         </div>
 
-        <div id="tab-system" class="tab-content">
+        <div id="tab-system" class="tab-content" role="tabpanel" aria-labelledby="nav-system-tab">
             <h2 style="color: var(--admin-teal); margin-top: 0;">System Global Settings</h2>
             
             <form id="admin-brand-form">
-                <label style="display:block; margin-bottom:10px; font-weight:bold; color: #374151;">Global Brand Name</label>
+                <label for="brand-name-input" style="display:block; margin-bottom:10px; font-weight:bold; color: #374151;">Global Brand Name</label>
                 <input 
                     type="text" 
                     id="brand-name-input" 
@@ -684,25 +710,25 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
                     style="width:100%; padding:12px; margin-bottom:25px; border:1px solid #ccc; border-radius:6px; box-sizing: border-box;"
                 >
                 
-                <label style="display:block; margin-bottom:10px; font-weight:bold; color: #374151;">Upload Logo (Optional)</label>
+                <label for="brand-logo-input" style="display:block; margin-bottom:10px; font-weight:bold; color: #374151;">Upload Logo (Optional)</label>
                 <input type="file" id="brand-logo-input" accept="image/png,image/jpeg,image/svg+xml,image/webp" style="margin-bottom: 25px;">
                 
                 <div style="border-top: 1px solid #eee; padding-top: 20px;">
                     <button type="submit" style="background:var(--admin-teal); color:white; border:none; padding:12px 30px; border-radius:6px; cursor:pointer; font-weight: bold;">Save Configuration</button>
                 </div>
-                <div class="rag-status" id="brand-save-status"></div>
+                <div class="rag-status" id="brand-save-status" role="status" aria-live="polite"></div>
             </form>
         </div>
 
-        <div id="tab-rag" class="tab-content">
+        <div id="tab-rag" class="tab-content" role="tabpanel" aria-labelledby="nav-rag-tab">
             <h2 style="color: var(--admin-teal); margin-top: 0;">RAG Operations</h2>
 
             <div class="rag-ops-grid">
                 <section class="rag-panel">
                     <h3>Readiness</h3>
                     <div class="rag-control-row">
-                        <button class="rag-button secondary" id="btn-rag-refresh-readiness">Refresh</button>
-                        <div class="rag-status" id="rag-readiness-status">Not checked</div>
+                        <button type="button" class="rag-button secondary" id="btn-rag-refresh-readiness">Refresh</button>
+                        <div class="rag-status" id="rag-readiness-status" role="status" aria-live="polite">Not checked</div>
                     </div>
                     <div class="rag-health-row" id="rag-readiness-summary"></div>
                     <pre class="rag-json-box" id="rag-readiness-output">{}</pre>
@@ -711,35 +737,120 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
                 <section class="rag-panel">
                     <h3>Knowledge Index</h3>
                     <div class="rag-control-row">
-                        <select id="rag-paper-select">
+                        <label for="rag-paper-select" class="rm-sr-only">Paper to index</label>
+                    <select id="rag-paper-select">
                             <option value="">-- Select Paper ID --</option>
                         </select>
-                        <button class="rag-button" id="btn-rag-index">Index</button>
-                        <button class="rag-button secondary" id="btn-rag-load-chunks">View Chunks</button>
-                        <button class="rag-button secondary" id="btn-rag-quarantine-quality">Quarantine Failed Quality</button>
+                        <button type="button" class="rag-button" id="btn-rag-index">Index</button>
+                        <button type="button" class="rag-button secondary" id="btn-rag-load-chunks">View Chunks</button>
+                        <button type="button" class="rag-button secondary" id="btn-rag-quarantine-quality">Quarantine Failed Quality</button>
                     </div>
-                    <label style="display:block; font-weight:bold; color:#374151; margin-bottom:6px;">external_meta JSON</label>
-                    <textarea class="rag-textarea" id="rag-index-metadata">{"specialty":"cardiology","disease":"atrial_fibrillation","six_s_level":"System","ocebm_level":"Level_1","grade_baseline":"Grade_A","source_type":"guideline","study_design":"clinical_practice_guideline","is_guideline":true,"guideline_title":"2023 ACC/AHA/ACCP/HRS Guideline for the Diagnosis and Management of Atrial Fibrillation","guideline_organization":"American College of Cardiology/American Heart Association/American College of Clinical Pharmacy/Heart Rhythm Society","guideline_year":2023,"publication_year":2024,"doi":"10.1016/j.jacc.2023.08.017","source_url":"https://doi.org/10.1016/j.jacc.2023.08.017","citation_text":"Joglar JA et al. 2023 ACC/AHA/ACCP/HRS guideline for the diagnosis and management of atrial fibrillation."}</textarea>
-                    <div class="rag-status" id="rag-index-status"></div>
+                    <fieldset class="rag-form" id="rag-index-form">
+                        <legend>About this paper (used to grade its evidence)</legend>
+                        <p class="rag-hint">The evidence level decides whether this paper can ever support a green light. Leave it as “Not graded” if you are not sure; ungraded papers never count as high-grade evidence.</p>
+                        <div class="rag-field">
+                            <label for="meta-ocebm-level">Evidence level (OCEBM)</label>
+                            <select id="meta-ocebm-level" aria-describedby="meta-ocebm-level-error">
+                                <option value="">Not graded</option>
+                                <option value="Level_1">Level 1 – systematic review of RCTs / guideline based on them (high)</option>
+                                <option value="Level_2">Level 2 – randomised trial (moderate-high)</option>
+                                <option value="Level_3">Level 3 – cohort / controlled study (moderate-low)</option>
+                                <option value="Level_4">Level 4 – case series / case-control (low)</option>
+                                <option value="Level_5">Level 5 – mechanism / expert opinion (low)</option>
+                            </select>
+                            <span class="rm-field__error" id="meta-ocebm-level-error" role="alert"></span>
+                        </div>
+                        <div class="rag-field">
+                            <label for="meta-source-type">Source type</label>
+                            <select id="meta-source-type">
+                                <option value="">Not set</option>
+                                <option value="guideline">Clinical practice guideline</option>
+                                <option value="systematic_review">Systematic review / meta-analysis</option>
+                                <option value="rct">Randomised controlled trial</option>
+                                <option value="observational">Cohort / case-control study</option>
+                                <option value="case_series">Case series / case report</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+                        <div class="rag-field">
+                            <label for="meta-citation-text">Citation (authors, title, journal)</label>
+                            <input id="meta-citation-text" type="text" autocomplete="off" maxlength="500">
+                        </div>
+                        <div class="rag-field-row">
+                            <div class="rag-field">
+                                <label for="meta-doi">DOI</label>
+                                <input id="meta-doi" type="text" autocomplete="off" placeholder="10.xxxx/xxxx" aria-describedby="meta-doi-error">
+                                <span class="rm-field__error" id="meta-doi-error" role="alert"></span>
+                            </div>
+                            <div class="rag-field">
+                                <label for="meta-publication-year">Publication year</label>
+                                <input id="meta-publication-year" type="text" inputmode="numeric" autocomplete="off" maxlength="4" aria-describedby="meta-publication-year-error">
+                                <span class="rm-field__error" id="meta-publication-year-error" role="alert"></span>
+                            </div>
+                        </div>
+                        <div class="rag-field-row">
+                            <div class="rag-field">
+                                <label for="meta-specialty">Specialty</label>
+                                <input id="meta-specialty" type="text" autocomplete="off" placeholder="cardiology">
+                            </div>
+                            <div class="rag-field">
+                                <label for="meta-disease">Disease / topic</label>
+                                <input id="meta-disease" type="text" autocomplete="off" placeholder="atrial_fibrillation">
+                            </div>
+                        </div>
+                        <label class="rag-demo-toggle"><input type="checkbox" id="meta-is-guideline"> This paper is a clinical practice guideline</label>
+                        <details class="rag-advanced">
+                            <summary>Advanced: extra metadata as JSON (optional)</summary>
+                            <label for="rag-index-metadata">Extra external_meta JSON (fields above win)</label>
+                            <textarea class="rag-textarea" id="rag-index-metadata" aria-describedby="rag-index-metadata-error">{}</textarea>
+                            <span class="rm-field__error" id="rag-index-metadata-error" role="alert"></span>
+                        </details>
+                    </fieldset>
+                    <div class="rag-status" id="rag-index-status" role="status" aria-live="polite"></div>
                     <pre class="rag-json-box" id="rag-chunks-output">{}</pre>
                 </section>
 
                 <section class="rag-panel">
                     <h3>Query Tester</h3>
-                    <label style="display:block; font-weight:bold; color:#374151; margin-bottom:6px;">dx_summary</label>
-                    <textarea class="rag-textarea" id="query-dx-summary" placeholder="Example: Achilles tendinopathy treated with eccentric exercise"></textarea>
-
-                    <label style="display:block; font-weight:bold; color:#374151; margin-bottom:6px;">case_context JSON</label>
-                    <textarea class="rag-textarea" id="query-case-context">{"dx":"","tx":"","hx":"","calculators":[]}</textarea>
-
-                    <label style="display:block; font-weight:bold; color:#374151; margin-bottom:6px;">filters JSON</label>
-                    <textarea class="rag-textarea" id="query-filters">{"prefer_six_s_levels":["System","Summaries","Syntheses"],"min_ocebm":"Level_3"}</textarea>
+                    <div class="rag-field">
+                        <label for="query-dx-summary">Question or case summary</label>
+                        <textarea class="rag-textarea" id="query-dx-summary" aria-describedby="query-dx-summary-error" placeholder="Example: Achilles tendinopathy treated with eccentric exercise"></textarea>
+                        <span class="rm-field__error" id="query-dx-summary-error" role="alert"></span>
+                    </div>
+                    <div class="rag-field-row">
+                        <div class="rag-field">
+                            <label for="query-dx">Diagnosis (Dx)</label>
+                            <input id="query-dx" type="text" autocomplete="off">
+                        </div>
+                        <div class="rag-field">
+                            <label for="query-icd">ICD-10 code</label>
+                            <input id="query-icd" type="text" autocomplete="off" placeholder="I48.91" maxlength="10" aria-describedby="query-icd-error">
+                            <span class="rm-field__error" id="query-icd-error" role="alert"></span>
+                        </div>
+                    </div>
+                    <div class="rag-field">
+                        <label for="query-tx">Treatment being considered (Tx)</label>
+                        <input id="query-tx" type="text" autocomplete="off">
+                    </div>
+                    <div class="rag-field">
+                        <label for="query-hx">Relevant history (Hx)</label>
+                        <input id="query-hx" type="text" autocomplete="off" placeholder="Example: active GI bleeding">
+                    </div>
+                    <details class="rag-advanced">
+                        <summary>Advanced: raw case_context and filters JSON</summary>
+                        <label for="query-case-context">Extra case_context JSON (fields above win)</label>
+                        <textarea class="rag-textarea" id="query-case-context" aria-describedby="query-case-context-error">{}</textarea>
+                        <span class="rm-field__error" id="query-case-context-error" role="alert"></span>
+                        <label for="query-filters">filters JSON</label>
+                        <textarea class="rag-textarea" id="query-filters" aria-describedby="query-filters-error">{"prefer_six_s_levels":["System","Summaries","Syntheses"],"min_ocebm":"Level_3"}</textarea>
+                        <span class="rm-field__error" id="query-filters-error" role="alert"></span>
+                    </details>
 
                     <div class="rag-control-row">
-                        <label style="font-weight:bold; color:#374151; min-width:210px;">query_decomposition_mode</label>
+                        <label for="query-decomposition-mode" style="font-weight:bold; color:#374151; min-width:210px;">Query planning</label>
                         <select id="query-decomposition-mode">
-                            <option value="deterministic" selected>deterministic</option>
-                            <option value="llm_assisted">llm_assisted</option>
+                            <option value="deterministic" selected>Rule-based (no LLM)</option>
+                            <option value="llm_assisted">LLM-assisted</option>
                         </select>
                     </div>
 
@@ -750,8 +861,8 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
                         </label>
                     </div>
 
-                    <button class="rag-button" id="btn-rag-query">Run Query</button>
-                    <div class="rag-status" id="rag-query-status"></div>
+                    <button type="button" class="rag-button" id="btn-rag-query">Run Query</button>
+                    <div class="rag-status" id="rag-query-status" role="status" aria-live="polite"></div>
                     <div class="rag-summary-box" id="rag-query-summary"></div>
                     <pre class="rag-json-box" id="query-output">{}</pre>
                 </section>
@@ -759,31 +870,32 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
                 <section class="rag-panel">
                     <h3>Retrieval Log</h3>
                     <div class="rag-control-row">
-                        <input id="retrieval-query-id" type="text" placeholder="query_id">
-                        <button class="rag-button" id="btn-load-retrieval">Load Log</button>
+                        <label for="retrieval-query-id" class="rm-sr-only">Query ID</label>
+                        <input id="retrieval-query-id" type="text" placeholder="Query ID (filled in after Run Query)">
+                        <button type="button" class="rag-button" id="btn-load-retrieval">Load Log</button>
                     </div>
-                    <div class="rag-status" id="retrieval-status"></div>
+                    <div class="rag-status" id="retrieval-status" role="status" aria-live="polite"></div>
                     <pre class="rag-json-box" id="retrieval-output">{}</pre>
                 </section>
             </div>
         </div>
-    </div>
+    </main>
 
-    <div class="modal-overlay" id="delete-modal">
+    <div class="modal-overlay" id="delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-modal-title">
         <div class="modal-content">
-            <h3 style="color:var(--danger-red); margin-top: 0; border-bottom: 1px solid #fee2e2; padding-bottom: 15px;">Delete Forever?</h3>
+            <h3 id="delete-modal-title" style="color:var(--danger-red); margin-top: 0; border-bottom: 1px solid #fee2e2; padding-bottom: 15px;">Delete this paper forever?</h3>
             <p style="color: #4b5563; line-height: 1.5;">This action will permanently purge all multi-modal extracted data (PNGs, JSONs, Layouts) for ID:</p>
             
             <div id="del-id-label" style="font-weight:bold; font-family: monospace; color: var(--admin-teal); background: #f3f4f6; padding: 10px; border-radius: 4px; text-align: center; margin: 15px 0;">
                 </div>
             
             <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:25px;">
-                <button id="btn-delete-cancel" style="padding:10px 20px; border-radius:6px; border:1px solid #d1d5db; background:white; cursor: pointer; font-weight: 600;">Cancel</button>
-                <button id="btn-confirm-delete" style="padding:10px 20px; border-radius:6px; border:none; background:var(--danger-red); color:white; cursor: pointer; font-weight: 600;">Delete All</button>
+                <button type="button" id="btn-delete-cancel" style="padding:10px 20px; border-radius:6px; border:1px solid #d1d5db; background:white; cursor: pointer; font-weight: 600;">Cancel</button>
+                <button type="button" id="btn-confirm-delete" style="padding:10px 20px; border-radius:6px; border:none; background:var(--danger-red); color:white; cursor: pointer; font-weight: 600;">Delete All</button>
             </div>
         </div>
     </div>
 
-    <script src="/static/js/admin.js?v=20261211-m5-10"></script>
+    <script src="/static/js/admin.js?v=20261211-r3"></script>
 </body>
 </html>

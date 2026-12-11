@@ -6,6 +6,8 @@
 # 安全邊界: Topic generation 一律要 shared token（不信任 loopback，M5-10）；未通過 readiness 不執行臨床檢索；
 #           公開 /health 只回 ok/status，細節在需驗證的 /health/details。
 # 維護提醒: generate section 必須帶自己的 scoped revision；global revision 僅供舊 caller fallback。
+# 版本: Round 3 Fix-3（2026-12-11, F3）：index 的 external_meta 驗證 ocebm_level / 年份 / DOI / is_guideline 的值；
+#       錯誤訊息以 external_meta.<欄位> 開頭，管理頁把它顯示在對應欄位旁。
 # ----------------------------------------------------------------------------------------------------
 
 import hashlib
@@ -169,8 +171,25 @@ def _external_meta_from_body(body: dict | None) -> dict | None:
                         raise HTTPException(status_code=400, detail="slot_keys_by_chunk contains an invalid slot key")
                     normalized_by_chunk[chunk_ref] = normalized_slots
                 value = normalized_by_chunk
+            _validate_external_meta_value(key, value)
             safe_meta[key] = value
     return safe_meta or None
+
+
+_OCEBM_LEVELS = {"Level_1", "Level_2", "Level_3", "Level_4", "Level_5"}
+
+
+def _validate_external_meta_value(key: str, value) -> None:
+    """Round 3 Fix-3 (F3): the evidence grade drives the traffic light, so a malformed grade is rejected, not stored."""
+    if key == "ocebm_level" and value not in _OCEBM_LEVELS:
+        raise HTTPException(status_code=400, detail="external_meta.ocebm_level must be one of Level_1 to Level_5")
+    if key in ("publication_year", "guideline_year"):
+        if isinstance(value, bool) or not isinstance(value, int) or not 1800 <= value <= 2100:
+            raise HTTPException(status_code=400, detail=f"external_meta.{key} must be a 4-digit year")
+    if key == "doi" and not (isinstance(value, str) and value.startswith("10.") and "/" in value and len(value) <= 200):
+        raise HTTPException(status_code=400, detail="external_meta.doi must look like 10.xxxx/xxxx")
+    if key == "is_guideline" and not isinstance(value, bool):
+        raise HTTPException(status_code=400, detail="external_meta.is_guideline must be true or false")
 
 
 def _default_filters_from_icd(icd10_code: str, normalized_diagnosis: str) -> dict:

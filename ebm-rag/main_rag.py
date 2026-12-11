@@ -7,7 +7,9 @@
 
 # File Path: ebm-rag/main_rag.py
 # Timestamp: 2026-06-08
-# Version: v1.3 (2026-12-11, Round 2 M5-5：直接執行只綁 127.0.0.1；M5-10：上傳串流限制大小)
+# Version: v1.5 (2026-12-11, Round 3 Fix-3：POST /api/v1/paper/{id}/cancel；status/刪除/viewer 不再把例外原文回給瀏覽器（U4））
+# 前版: v1.4 (2026-12-11, Round 3 Fix-3：CSP 等安全標頭 security_headers.py)
+# 前版: v1.3 (2026-12-11, Round 2 M5-5：直接執行只綁 127.0.0.1；M5-10：上傳串流限制大小)
 # Description: RootMedicals EBM-RAG FastAPI entrypoint.
 #              Splits Core0 extraction completion from RAG index readiness for user-facing status.
 # Legacy Notes:
@@ -20,6 +22,7 @@
 # ==========================================
 # 標準函式庫引入區 (Standard Library Imports)
 # ==========================================
+import logging
 import os
 import uuid
 import shutil
@@ -46,11 +49,12 @@ from fastapi.templating import Jinja2Templates
 # ==========================================
 from contextlib import asynccontextmanager
 
-from rag_core.core0_literature.lit_pipeline.lit_orchestrator import main_orchestrator
+from rag_core.core0_literature.lit_pipeline.lit_orchestrator import CANCEL_MARKER, main_orchestrator
 from rag_core.core0_literature.lit_collector import collect_unified_raw_data
 from rag_core.common.state_db import init_db
 from rag_core.common.service_auth import ApiKeyAuthMiddleware, PublicRoute
 from rag_core.common.body_limit import BodyLimitRule, BodySizeLimitMiddleware
+from rag_core.common.security_headers import SecurityHeadersMiddleware
 from rag_core.common.upload_safety import (
     UploadRejected,
     max_upload_bytes,
@@ -63,6 +67,13 @@ from rag_core.common.upload_safety import (
 from lava.llm_model import LLMModel
 from lava.api_router import router as lava_router
 from rag_core.core5_api.router import router as rag_router
+
+logger = logging.getLogger("ebm_rag.main")
+
+# Round 3 Fix-3 (U4)：status API 給瀏覽器的固定說明（不含例外原文）。
+PIPELINE_FAILED_TEXT = ("Extraction stopped because of a processing error. Check that the file is a readable, "
+                        "text-based PDF and upload it again; if it keeps failing, ask an administrator to check the server log.")
+PIPELINE_CANCELLED_TEXT = "Extraction was stopped at your request. Pages processed before the stop are kept."
 
 
 @asynccontextmanager
@@ -108,6 +119,8 @@ app.add_middleware(
     cookie_paths=EBM_RAG_COOKIE_AUTH_PATHS,
     service_name="ebm-rag",
 )
+# Round 3 Fix-3（F7）：最外層加 CSP 等安全標頭，401/413 回應也有。
+app.add_middleware(SecurityHeadersMiddleware)
 
 # 定義並綁定系統根目錄絕對路徑
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -216,12 +229,19 @@ async def get_history_list():
                         duration_sec = int(end_time - start_time)
                         duration_str = f"{duration_sec}s"
                     
-                    # 判定管線狀態：檢查是否發生例外錯誤或 Fallback 中斷
-                    pipeline_status = "Success"
+                    # 判定管線狀態：Round 3 Fix-3 起，還沒有 reconstruction 結果的任務是 Processing（以前會誤報 Success）；
+                    # 操作者停止的是 Cancelled；其餘例外是 Failed。
+                    pipeline_status = "Success" if os.path.exists(recon_path) else "Processing"
                     error_path = os.path.join(meta_dir, "pipeline_error.json")
                     
                     if os.path.exists(error_path):
                         pipeline_status = "Failed"
+                        try:
+                            with open(error_path, "r", encoding="utf-8") as err_file:
+                                if json.load(err_file).get("status") == "cancelled":
+                                    pipeline_status = "Cancelled"
+                        except Exception:
+                            pass
 
                     # 垂直展開單筆歷史紀錄的字典宣告
                     history_record = {
@@ -272,9 +292,10 @@ async def delete_paper(paper_id: str):
             }
             return response_data
             
-        except Exception as e:
-            # 處理權限不足或檔案被系統佔用時的錯誤
-            raise HTTPException(status_code=500, detail=f"Deletion failed: {str(e)}")
+        except Exception:
+            # 處理權限不足或檔案被系統佔用時的錯誤；例外原文只進伺服器 log，不回給瀏覽器（U4）
+            logger.exception("paper deletion failed for %s", paper_id)
+            raise HTTPException(status_code=500, detail="Could not delete this paper. Try again; if it keeps failing, ask an administrator to check the server log.")
             
     # 若找不到對應的目錄，拋出 404 錯誤
     raise HTTPException(status_code=404, detail="Paper ID not found in system.")
@@ -318,9 +339,33 @@ async def get_paper_extraction_details(paper_id: str):
     except HTTPException as http_exc:
         # 重新拋出已捕捉的 HTTP 錯誤
         raise http_exc
-    except Exception as e:
-        # 捕捉重組引擎中未預期的嚴重錯誤
-        raise HTTPException(status_code=500, detail=f"Data aggregation failed: {str(e)}")
+    except Exception:
+        # 捕捉重組引擎中未預期的嚴重錯誤；例外原文只進伺服器 log（U4）
+        logger.exception("viewer aggregation failed for %s", paper_id)
+        raise HTTPException(status_code=500, detail="Could not load this paper's extraction results. Try again; if it keeps failing, ask an administrator to check the server log.")
+
+@app.post("/api/v1/paper/{paper_id}/cancel")
+async def cancel_paper_pipeline(paper_id: str):
+    """
+    Round 3 Fix-3 (U5)：要求停止一個還在處理的萃取任務。
+    寫入 metadata/cancel_requested；orchestrator 在下一個階段開始前停下並記為 cancelled。
+    已完成或已失敗的任務回 409（沒有東西可以停）。
+    """
+    try:
+        target = paper_dir(OUTPUT_DIR, paper_id)
+    except UploadRejected as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    if not os.path.isdir(target):
+        raise HTTPException(status_code=404, detail="Paper ID not found in system.")
+    meta = os.path.join(str(target), "metadata")
+    if os.path.exists(os.path.join(meta, "pipeline_error.json")) or os.path.exists(os.path.join(meta, "page_1_reconstruction.json")):
+        raise HTTPException(status_code=409, detail="This extraction has already finished, so there is nothing to stop.")
+    os.makedirs(meta, exist_ok=True)
+    with open(os.path.join(meta, CANCEL_MARKER), "w", encoding="utf-8") as f:
+        f.write(str(time.time()))
+    return {"status": "cancel_requested", "paper_id": paper_id,
+            "message": "Stopping after the current step finishes. Pages already processed are kept."}
+
 
 @app.post("/api/v1/upload")
 async def upload_medical_pdf(background_tasks: BackgroundTasks, file: Annotated[UploadFile, File()]):
@@ -504,14 +549,22 @@ async def get_pipeline_status(paper_id: str):
             pass
 
     # 5. [錯誤防護] 檢查是否發生管線層級的致命中斷
+    # Round 3 Fix-3 (U4)：例外原文與 stack trace 只留在伺服器的 pipeline_error.json，瀏覽器只拿到固定說明與 error_kind。
+    details_dict["error_kind"] = None
     error_file = os.path.join(meta_path, "pipeline_error.json")
     if os.path.exists(error_file):
         try:
             with open(error_file, "r", encoding="utf-8") as f:
                 err_data = json.load(f)
-                details_dict["error"] = err_data.get("error_message", "Unknown Pipeline Error")
         except Exception:
-            details_dict["error"] = "Error reading pipeline_error.json"
+            err_data = {}
+        if err_data.get("status") == "cancelled":
+            details_dict["error_kind"] = "cancelled"
+            details_dict["error"] = PIPELINE_CANCELLED_TEXT
+        else:
+            details_dict["error_kind"] = "failed"
+            details_dict["error"] = PIPELINE_FAILED_TEXT
+    details_dict["cancel_requested"] = os.path.exists(os.path.join(meta_path, CANCEL_MARKER))
     
     steps_dict = {}
     steps_dict.update(ocr_steps_dict)

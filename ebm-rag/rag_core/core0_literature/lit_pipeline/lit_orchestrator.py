@@ -6,8 +6,9 @@
 # ----------------------------------------------------------------------------------------------------
 
 # 路徑: rootmedicals-a/ebm-rag/rag_core/core0_literature/lit_pipeline/lit_orchestrator.py
-# 版本: v0.4
-# 更版時間: 2026-05-13 14:35
+# 版本: v0.5
+# 更版時間: 2026-12-11（Round 3 Fix-3 / U5：每一階段開始前檢查 metadata/cancel_requested；有就停下並記為 cancelled）
+# 前版: v0.4 2026-05-13 14:35
 # 說明: 
 #   1. EBM-RAG 萃取管線總指揮，負責依序調度 5 個獨立階段執行器。
 #   2. [重大修復] 移除致死性的 sys.exit(1)，防止背景任務崩潰時連帶殺死 FastAPI 主伺服器行程。
@@ -28,6 +29,18 @@ from .step3_cropper import run_cropper
 from .step4_recognizer import run_recognizer
 from .step5_reconstructor import run_reconstructor
 
+CANCEL_MARKER = "cancel_requested"
+
+
+class PipelineCancelled(Exception):
+    """操作者在 UI 按了「停止處理」：在下一個階段開始前停下（正在跑的那一步會先跑完）。"""
+
+
+def _check_cancel(metadata_dir: str) -> None:
+    if os.path.exists(os.path.join(metadata_dir, CANCEL_MARKER)):
+        raise PipelineCancelled("Cancelled by operator.")
+
+
 def main_orchestrator(paper_id: str, pdf_filename: str):
     """
     RAG Literature Pipeline 總調度中心
@@ -47,19 +60,25 @@ def main_orchestrator(paper_id: str, pdf_filename: str):
 
     try:
         # Step 1: 點陣化 (PDF -> 300 DPI PNG)
+        _check_cancel(metadata_dir)
         run_rasterizer(paper_id, pdf_path, ebm_rag_root)
         
         # Step 2: 佈局偵測 (YOLOv8 DocLayNet)
+        _check_cancel(metadata_dir)
         run_layouter(paper_id, ebm_rag_root)
         
         # Step 3: 物理裁切 (幾何 Y 軸聚類與 OpenCV 切割)
+        _check_cancel(metadata_dir)
         run_cropper(paper_id, ebm_rag_root)
         
         # Step 4: OCR 辨識 (EasyOCR 文本提取)
+        _check_cancel(metadata_dir)
         run_recognizer(paper_id, ebm_rag_root)
         
         # Step 5: LLM 語意重組 (跨模組語意修補)
+        _check_cancel(metadata_dir)
         run_reconstructor(paper_id, ebm_rag_root)
+        _check_cancel(metadata_dir)
 
         # Step 6: 寫入 state DB
         try:
@@ -70,6 +89,14 @@ def main_orchestrator(paper_id: str, pdf_filename: str):
 
         print("=" * 60)
         print(f"[SUCCESS] Paper {paper_id} 萃取任務全數完成。")
+
+    except PipelineCancelled:
+        os.makedirs(metadata_dir, exist_ok=True)
+        with open(os.path.join(metadata_dir, "pipeline_error.json"), "w", encoding="utf-8") as f:
+            json.dump({"paper_id": paper_id, "status": "cancelled", "timestamp": time.time(),
+                       "error_message": "Cancelled by operator.", "stack_trace": ""}, f, indent=4)
+        print(f"[INFO] 任務 {paper_id} 已依操作者要求停止。")
+        return
 
     except Exception as e:
         # 捕捉完整錯誤追蹤訊息
