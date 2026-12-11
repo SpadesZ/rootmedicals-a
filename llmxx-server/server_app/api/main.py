@@ -40,12 +40,30 @@ from ..core.response_builder import build_degraded_response, build_success_respo
 from ..contracts.schemas import ClinicalParse, EncryptedEnvelope, FormalClientPayload, ScreenshotClientPayload
 from ..infra.security import SafeIntakeError, decrypt_envelope, payload_hash, patient_uid_ref, reject_forbidden_payload_shape, safe_json_loads
 from ..ocr.server_ocr import missing_ocr_dependencies, screenshot_payload_to_formal
+from ..infra.service_auth import ApiKeyAuthMiddleware, PublicRoute
 from ..infra.settings import STATIC_DIR, ensure_runtime_dirs, settings
 from ..infra.state_db import db, utc_now
 
 
 app = FastAPI(title="RootMedicals llmxx-server", version=settings.app_version)
 ensure_runtime_dirs()
+
+# 安全邊界 (M0-1)：病患資料入口 /api/intake 與 session/event/demo JSON 全部需要
+# X-API-Key == LLMXX_SERVER_API_KEY；預設拒絕，未設定金鑰時回 503（fail closed）。
+# 只有健康檢查、根路徑轉址、不含資料的 viewer HTML 外殼與靜態資源公開。
+LLMXX_SERVER_API_KEY_ENV = "LLMXX_SERVER_API_KEY"
+LLMXX_PUBLIC_ROUTES = (
+    PublicRoute("/api/health"),
+    PublicRoute("/"),
+    PublicRoute("/demo/latest"),
+    PublicRoute("/static/", prefix=True),
+)
+app.add_middleware(
+    ApiKeyAuthMiddleware,
+    key_env=LLMXX_SERVER_API_KEY_ENV,
+    public_routes=LLMXX_PUBLIC_ROUTES,
+    service_name="llmxx-server",
+)
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

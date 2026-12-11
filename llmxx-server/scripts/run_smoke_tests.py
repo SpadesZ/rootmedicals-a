@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -62,9 +63,17 @@ def find_latest_usable_payload() -> Path:
     raise FileNotFoundError(f"No server_payload_*.json files found under {CLIENT_PAYLOAD_ROOT}")
 
 
+def _auth_headers() -> dict[str, str]:
+    # llmxx-server 的非健康檢查端點需要 X-API-Key（M0-1）；金鑰只從環境變數讀取。
+    api_key = os.environ.get("LLMXX_SERVER_API_KEY", "").strip()
+    return {"X-API-Key": api_key} if api_key else {}
+
+
 def post_json(url: str, payload: dict[str, Any], timeout: float = 12.0) -> HttpResult:
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+    request = urllib.request.Request(
+        url, data=body, headers={"Content-Type": "application/json", **_auth_headers()}, method="POST"
+    )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             parsed = json.loads(response.read().decode("utf-8"))
@@ -80,7 +89,7 @@ def post_json(url: str, payload: dict[str, Any], timeout: float = 12.0) -> HttpR
 
 def get_json(url: str, timeout: float = 12.0) -> HttpResult:
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as response:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=_auth_headers()), timeout=timeout) as response:
             parsed = json.loads(response.read().decode("utf-8"))
             return HttpResult(response.status, parsed if isinstance(parsed, dict) else {"raw": parsed})
     except urllib.error.HTTPError as error:

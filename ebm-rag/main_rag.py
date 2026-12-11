@@ -49,6 +49,7 @@ from contextlib import asynccontextmanager
 from rag_core.core0_literature.lit_pipeline.lit_orchestrator import main_orchestrator
 from rag_core.core0_literature.lit_collector import collect_unified_raw_data
 from rag_core.common.state_db import init_db
+from rag_core.common.service_auth import ApiKeyAuthMiddleware, PublicRoute
 from rag_core.common.upload_safety import (
     UploadRejected,
     max_upload_bytes,
@@ -78,6 +79,28 @@ app = FastAPI(title="RootMedicals EBM-RAG Control Center", lifespan=lifespan)
 
 app.include_router(lava_router)
 app.include_router(rag_router)
+
+# 安全邊界 (M0-1)：預設拒絕。除下列健康檢查、靜態資源與不含資料的 HTML 外殼外，
+# 所有路由（含 /docs、/openapi.json、上傳、刪除、索引、檢索紀錄、LAVA 管理）都需要
+# X-API-Key == EBM_RAG_API_KEY；未設定金鑰時回 503（fail closed）。
+EBM_RAG_API_KEY_ENV = "EBM_RAG_API_KEY"
+EBM_RAG_PUBLIC_ROUTES = (
+    PublicRoute("/api/v1/rag/health"),
+    PublicRoute("/api/lava/health"),
+    PublicRoute("/"),
+    PublicRoute("/admin"),
+    PublicRoute("/lava"),
+    PublicRoute("/static/", prefix=True),
+)
+# <img src="/outputs/..."> 無法帶 header；僅此前綴的 GET/HEAD 接受 rm_api_key cookie。
+EBM_RAG_COOKIE_AUTH_PATHS = ("/outputs/",)
+app.add_middleware(
+    ApiKeyAuthMiddleware,
+    key_env=EBM_RAG_API_KEY_ENV,
+    public_routes=EBM_RAG_PUBLIC_ROUTES,
+    cookie_paths=EBM_RAG_COOKIE_AUTH_PATHS,
+    service_name="ebm-rag",
+)
 
 # 定義並綁定系統根目錄絕對路徑
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))

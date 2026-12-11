@@ -32,6 +32,7 @@ from typing import Any
 
 from ..infra.errors import get_error
 from ..contracts.schemas import ClinicalParse
+from ..infra.service_auth import outbound_auth_headers
 from ..infra.settings import settings
 
 
@@ -46,7 +47,8 @@ def _post_json(url: str, body: dict[str, Any], timeout: float) -> tuple[int, dic
     # 這裡刻意用標準庫 urllib，避免 server 端為單一 POST adapter 再引入額外 async HTTP 相依。
     # call_rag_check 會用 asyncio.to_thread 包住，避免阻塞 FastAPI event loop。
     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+    headers = {"Content-Type": "application/json", **outbound_auth_headers(settings.ebm_rag_api_key_env)}
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read()

@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any, Dict
 from urllib.parse import urljoin, urlparse
 
@@ -30,6 +31,13 @@ from .encryption import maybe_encrypt_payload
 class ServerClient:
     def __init__(self, network_config: Dict[str, Any]):
         self.network_config = network_config
+
+    def _auth_headers(self) -> Dict[str, str]:
+        # llmxx-server 的 /api/intake 與 session 查詢需要 X-API-Key（M0-1）。
+        # 設定檔只放「環境變數名稱」，金鑰值不得寫進 config JSON 或 diagnostics。
+        env_name = str(self.network_config.get("api_key_env_var", "LLMXX_SERVER_API_KEY") or "").strip()
+        api_key = os.environ.get(env_name, "").strip() if env_name else ""
+        return {"X-API-Key": api_key} if api_key else {}
 
     def _verify_tls(self) -> bool:
         # 預設驗證 TLS 憑證（安全）。只有交付設定明確關閉時才略過，
@@ -57,7 +65,7 @@ class ServerClient:
         timeout_seconds = float(self.network_config.get("timeout_seconds", 12.0) or 12.0)
         with httpx.Client(timeout=timeout_seconds, verify=self._verify_tls()) as client:
             try:
-                response = client.post(endpoint, json=outbound)
+                response = client.post(endpoint, json=outbound, headers=self._auth_headers())
                 response.raise_for_status()
                 if response.content:
                     return response.json()
@@ -97,7 +105,7 @@ class ServerClient:
             raise RuntimeError("httpx is required for server communication") from exc
         timeout_seconds = float(self.network_config.get("timeout_seconds", 12.0) or 12.0)
         with httpx.Client(timeout=timeout_seconds, verify=self._verify_tls()) as client:
-            response = client.get(url)
+            response = client.get(url, headers=self._auth_headers())
             response.raise_for_status()
             if response.content:
                 parsed = response.json()

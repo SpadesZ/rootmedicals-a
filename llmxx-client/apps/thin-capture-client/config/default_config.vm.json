@@ -103,6 +103,7 @@
   "network": {
     "endpoint_url": "http://34.81.209.251:8000/api/intake",
     "send_enabled": true,
+    "api_key_env_var": "LLMXX_SERVER_API_KEY",
     "timeout_seconds": 120.0,
     "allow_insecure_localhost_http": true,
     "application_aes_gcm": {

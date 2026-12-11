@@ -28,6 +28,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+from ..infra.service_auth import outbound_auth_headers
 from ..infra.settings import settings
 
 
@@ -44,7 +45,8 @@ def _post_task(task_id: str, payload: dict[str, Any]) -> tuple[int, dict[str, An
     url = f"{settings.lava_task_base_url.rstrip('/')}/{task_id}/invoke"
     body = {"connection_id": 0, "payload": payload}
     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+    headers = {"Content-Type": "application/json", **outbound_auth_headers(settings.ebm_rag_api_key_env)}
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=settings.lava_timeout_seconds) as resp:
             raw = resp.read()

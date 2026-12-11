@@ -88,10 +88,19 @@ Write-Host "[Replay] Endpoint: $EndpointUrl"
 Write-Host "[Replay] Payload : $PayloadPath"
 Write-Host "[Replay] Session : $($payload.session_id)"
 
+# llmxx-server 的 /api/intake 需要 X-API-Key（M0-1）；金鑰只從環境變數讀取，不寫入 log。
+$replayHeaders = @{}
+if ($env:LLMXX_SERVER_API_KEY) {
+    $replayHeaders["X-API-Key"] = $env:LLMXX_SERVER_API_KEY
+} else {
+    Write-Warning "[Replay] LLMXX_SERVER_API_KEY is not set; the server will refuse /api/intake (401/503)."
+}
+
 try {
     $response = Invoke-RestMethod `
         -Method Post `
         -Uri $EndpointUrl `
+        -Headers $replayHeaders `
         -Body $bodyBytes `
         -ContentType "application/json; charset=utf-8" `
         -TimeoutSec $TimeoutSeconds

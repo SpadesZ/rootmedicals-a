@@ -383,10 +383,16 @@ def _public_topic_manifest(manifest):
     return public_manifest
 
 
+def _ebm_rag_auth_headers():
+    """ebm-rag 預設拒絕未帶 X-API-Key 的請求（M0-1）；金鑰只從 EBM_RAG_API_KEY 讀取，不寫 log。"""
+    api_key = os.getenv("EBM_RAG_API_KEY", "").strip()
+    return {"X-API-Key": api_key} if api_key else {}
+
+
 def _post_rag_json(path, payload, *, timeout, max_bytes, include_topic_token=False):
     base_url = os.getenv("EBM_RAG_BASE_URL", "http://127.0.0.1:33301").rstrip("/")
     url = f"{base_url}{path}"
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    headers = {"Content-Type": "application/json", "Accept": "application/json", **_ebm_rag_auth_headers()}
     generation_token = os.getenv("LLMEBM_TOPIC_GENERATION_TOKEN", "") if include_topic_token else ""
     if include_topic_token and generation_token:
         headers["X-LLMEBM-Topic-Token"] = generation_token
@@ -532,7 +538,7 @@ def _get_current_evidence_revision():
     base_url = os.getenv("EBM_RAG_BASE_URL", "http://127.0.0.1:33301").rstrip("/")
     request = urllib.request.Request(
         f"{base_url}/api/v1/rag/topic-content/readiness",
-        headers={"Accept": "application/json"},
+        headers={"Accept": "application/json", **_ebm_rag_auth_headers()},
         method="GET",
     )
     try:
@@ -561,7 +567,7 @@ def _get_topic_evidence_revisions(manifest):
     request = urllib.request.Request(
         f"{base_url}/api/v1/rag/topic-content/revisions",
         data=json.dumps({"topic_key": manifest.get("topic_name"), "slot_ids": slot_ids}).encode("utf-8"),
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        headers={"Content-Type": "application/json", "Accept": "application/json", **_ebm_rag_auth_headers()},
         method="POST",
     )
     try:
