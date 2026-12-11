@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/core/response_builder.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.4-正式驗證通過即 evidence_backed（Round 2）
+# 版本: v0.5-evidence_backed 獨立要求高等級引用與已驗證摘要句（Round 2 Fix-2）
 # 模組定位:
 #   這是 llmxx-server 的最後一道決策層。RAG/LAVA/fixture 已經回來後，
 #   本檔把 ClinicalParse、EBM hits、adjudication 組成醫師端會看到的 response。
@@ -23,6 +23,11 @@
 #   ebm-rag production claim gate verdict=pass、摘要句 supported、evidence_sufficiency=sufficient、
 #   來源可追溯、ICD pass 且仍為綠燈，就是 evidence_backed=true。demo 產生的結果（fixture / synthetic /
 #   demo_verifier）只有 ROOTMEDICALS_ENV=dev 才可能綠燈。
+#   v0.5 Round 2 Fix-2（審查 N1、N2、N3）：不再只信 ebm-rag 的判決欄位。evidence_backed 另外要求
+#   (1) evidence_basis.status == cited_high_grade，而且本檔用 retrieval.chunks 的 metadata 自己重算：
+#       每一條有文字的 rag_comment 都引用到本次 retrieval 裡的高等級 chunk；
+#   (2) 醫師看到的 headline 只取 short_comment（不再退回 summary），而且必須非空、supported；
+#   (3) 任何 demo_ 開頭的 warning code 也視為 demo 結果（正式環境不綠）。
 # 維護提醒:
 #   修改 reason code 時要同步更新 doctor_alert_widget.py 的臨床文字對照。
 #   ICD/A 或 ICD/P 硬錯配是最優先原因；這種情境不要再混入缺文獻或 claim 分數不足，
@@ -142,11 +147,52 @@ def _source_validation_errors(ebm_hits: dict[str, Any]) -> list[str]:
 
 
 _DEMO_MARKERS = ("demo_only", "demo_fixture_id", "demo_candidate_kind", "demo_verifier")
+# 與 ebm-rag evidence_gate.GREEN_SIX_S / GREEN_OCEBM 同一套門檻（各服務獨立部署，不跨服務 import）。
+GREEN_SIX_S = frozenset({"System", "Summaries", "Syntheses"})
+GREEN_OCEBM = frozenset({"Level_1", "Level_2"})
+EVIDENCE_HIGH = "cited_high_grade"
 
 
 def _is_demo_payload(ebm_hits: dict[str, Any]) -> bool:
-    """A payload produced by a demo path (fixture, synthetic candidate or demo verifier)."""
-    return any(bool(ebm_hits.get(marker)) for marker in _DEMO_MARKERS)
+    """A payload produced by a demo path (fixture, synthetic candidate or demo verifier).
+
+    Round 2 Fix-2（審查 N2）：demo_ 開頭的 warning code 也算 demo 標記（只會更保守）。
+    """
+    if any(bool(ebm_hits.get(marker)) for marker in _DEMO_MARKERS):
+        return True
+    warnings = ebm_hits.get("warnings")
+    return any(isinstance(item, dict) and str(item.get("code") or "").startswith("demo_")
+               for item in (warnings if isinstance(warnings, list) else []))
+
+
+def _is_high_grade_chunk(chunk: dict[str, Any]) -> bool:
+    payload = chunk.get("payload") if isinstance(chunk.get("payload"), dict) else {}
+    six_s = chunk.get("six_s_level") or payload.get("six_s_level")
+    ocebm = chunk.get("ocebm_level") or payload.get("ocebm_level")
+    return six_s in GREEN_SIX_S or ocebm in GREEN_OCEBM
+
+
+def _evidence_grade_gate(ebm_hits: dict[str, Any]) -> bool:
+    """Round 2 Fix-2（審查 N2）：evidence_backed 需要每一條主張都引用到本次 retrieval 的高等級 chunk。
+
+    不只看 ebm-rag 回報的 evidence_basis.status，本檔用 retrieval.chunks 的 metadata 重算一次；
+    兩者都必須成立。等級一律讀 retrieval chunk，不讀 sources 或 rag_comments 裡自報的等級。
+    """
+    basis = ebm_hits.get("evidence_basis") if isinstance(ebm_hits.get("evidence_basis"), dict) else {}
+    if basis.get("status") != EVIDENCE_HIGH:
+        return False
+    chunk_index = _chunk_index(ebm_hits)
+    comments = ebm_hits.get("rag_comments")
+    checked = 0
+    for comment in comments if isinstance(comments, list) else []:
+        if not isinstance(comment, dict) or not str(comment.get("comment") or "").strip():
+            continue
+        checked += 1
+        sources = comment.get("sources") if isinstance(comment.get("sources"), list) else []
+        own = [chunk_index.get(str(source.get("chunk_id") or "")) for source in sources if isinstance(source, dict)]
+        if not any(isinstance(chunk, dict) and _is_high_grade_chunk(chunk) for chunk in own):
+            return False
+    return checked > 0
 
 
 def _demo_gate(ebm_hits: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
@@ -195,10 +241,11 @@ def _claim_gate(ebm_hits: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
 
 
 def _summary_gate(ebm_hits: dict[str, Any]) -> bool:
-    """M5-2（審查 F2）：醫師第一眼看到的 short_comment 必須被驗證為 supported，否則不能在綠燈下顯示。"""
-    summary = str(ebm_hits.get("short_comment") or ebm_hits.get("summary") or "").strip()
+    """M5-2（審查 F2）/ Round 2 Fix-2（審查 N3）：醫師第一眼看到的 headline 只取 short_comment，
+    而且必須非空、被 ebm-rag 驗證為 supported，才可能 evidence_backed。不再退回模型的 summary 欄位。"""
+    summary = str(ebm_hits.get("short_comment") or "").strip()
     if not summary:
-        return True
+        return False
     return str(ebm_hits.get("short_comment_claim_support") or "").strip().lower() == "supported"
 
 
@@ -248,7 +295,8 @@ def _local_icd_gate_for_clinical(clinical: ClinicalParse, code: str, diagnosis_l
 def _base_ebm(ebm_hits: dict[str, Any]) -> dict[str, Any]:
     return {
         "light_color": str(ebm_hits.get("light_color") or "yellow").lower(),
-        "short_comment": str(ebm_hits.get("short_comment") or ebm_hits.get("summary") or ""),
+        # 審查 N3：只顯示被驗證的 short_comment；模型自己加的 summary 欄位不顯示。
+        "short_comment": str(ebm_hits.get("short_comment") or ""),
         "rag_query_id": str(ebm_hits.get("query_id") or ""),
         "llmaaj_score": ebm_hits.get("llmaaj_score"),
         "rag_comments": ebm_hits.get("rag_comments") if isinstance(ebm_hits.get("rag_comments"), list) else [],
@@ -345,6 +393,7 @@ def build_success_response(
     demo_ok, demo_verifier = _demo_gate(ebm_hits)
     claim_ok, claim_verify = _claim_gate(ebm_hits)
     summary_ok = _summary_gate(ebm_hits)
+    grade_ok = _evidence_grade_gate(ebm_hits)
     sufficiency_ok = _sufficiency_gate(ebm_hits)
     icd_gate = _icd_gate_for_response(clinical, ebm_hits)
     light_color = ebm["light_color"] if ebm["light_color"] in {"green", "yellow", "orange"} else "yellow"
@@ -383,6 +432,10 @@ def build_success_response(
             reason_codes.append("summary_claim_not_verified")
             if light_color == "green":
                 light_color = "yellow"
+        if not grade_ok:
+            reason_codes.append("evidence_not_cited_high_grade")
+            if light_color == "green":
+                light_color = "yellow"
         if not sufficiency_ok:
             reason_codes.append("evidence_sufficiency_not_confirmed")
             if light_color == "green":
@@ -401,7 +454,7 @@ def build_success_response(
             light_color = "yellow"
     else:
         status = "completed"
-        if claim_ok and demo_ok and summary_ok and sufficiency_ok and light_color == "green":
+        if claim_ok and demo_ok and summary_ok and grade_ok and sufficiency_ok and light_color == "green":
             display_mode = "evidence_backed"
             evidence_backed = True
 

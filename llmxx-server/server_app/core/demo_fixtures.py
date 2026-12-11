@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/core/demo_fixtures.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.3-交付註解整理
+# 版本: v0.4-fixture 帶 evidence_basis 與 ebm-rag 等級詞彙（Round 2 Fix-2；fixture 仍只在 ROOTMEDICALS_ENV=dev 生效）
 # 模組定位:
 #   這支檔案只處理「可重現展示資料」的 EBM 回覆，不是正式 live RAG。
 #   它位在 /api/intake 收到 ClinicalParse 之後、response_builder 產生燈號之前。
@@ -18,7 +18,7 @@
 #   Demo Fixture 只能在 server 設定與 client marker 都明確啟用時使用。
 #   任何不符合指定疾病與處置方向的內容都回傳 None，交回 live RAG 或安全降級流程。
 # 維護提醒:
-#   新增 fixture 時要同步補 claim_verify、demo_verifier、retrieval.chunks metadata，
+#   新增 fixture 時要同步補 claim_verify、demo_verifier、evidence_basis、retrieval.chunks metadata（Summaries / Level_1 詞彙），
 #   並確認 response_builder 仍會因缺來源、ICD 錯配或 verifier 未過而降級。
 # ----------------------------------------------------------------------------------------------------
 
@@ -123,8 +123,9 @@ def build_demo_ebm_fixture(payload: FormalClientPayload, clinical: ClinicalParse
         "chunk_id": chunk_id,
         "paper_id": paper_id,
         "source_type": "guideline",
-        "six_s_level": "guideline",
-        "ocebm_level": "1a",
+        # Round 2 Fix-2：用 ebm-rag 的等級詞彙（llmxx-server 現在自己重算高等級引用）。
+        "six_s_level": "Summaries",
+        "ocebm_level": "Level_1",
         "specialty": specialty,
         "disease": disease,
         "guideline": True,
@@ -193,6 +194,8 @@ def build_demo_ebm_fixture(payload: FormalClientPayload, clinical: ClinicalParse
         # Round 2（M5-2 / M5-7）：與 ebm-rag 正式輸出相同的結構化欄位；fixture 只在 ROOTMEDICALS_ENV=dev 生效。
         "short_comment_claim_support": "supported",
         "evidence_sufficiency": "sufficient",
+        "evidence_basis": {"status": "cited_high_grade", "cited_chunk_ids": [chunk_id],
+                           "high_grade_cited_chunk_ids": [chunk_id], "claims_without_high_grade_evidence": []},
         "demo_verifier": {
             "verdict": "pass",
             "score": 96,
