@@ -1,0 +1,124 @@
+/*
+ * 模組定位: RootMedicals 共用介面樣式（Round 3 Fix-3 建立，v0.1）。燈號、引用卡、頁內對話框、登入表單、焦點樣式。
+ * 主要責任: 三個服務（ebm-rag、llmebm、llmxx-server）同一套燈號顏色與元件；燈號一律「圖示＋文字＋顏色」。
+ * 維護提醒: 本檔在 ebm-rag/app/static/css、llmebm/app/static/css、llmxx-server/static/css 各一份，內容必須相同
+ *   （tests/test_r3_shared_ui_kit.py 檢查）。改色票時要維持文字對比 >= 4.5:1（同一測試會算）。
+ * 燈號語意: 綠＝可參考（證據支持）；黃＝需確認；橘＝先覆核；灰＝無法判讀／系統錯誤（不是臨床燈號）。
+ */
+:root {
+  --rm-brand: #006e82;
+  --rm-brand-dark: #00505f;
+  --rm-text: #1f2937;
+  --rm-text-muted: #4b5563;
+  --rm-border: #d1d5db;
+  --rm-surface: #ffffff;
+  --rm-surface-alt: #f3f4f6;
+  --rm-focus: #1d4ed8;
+  --rm-green: #166534;
+  --rm-green-tint: #f0fdf4;
+  --rm-yellow: #854d0e;
+  --rm-yellow-tint: #fefce8;
+  --rm-orange: #c2410c;
+  --rm-orange-tint: #fff7ed;
+  --rm-gray: #4b5563;
+  --rm-gray-tint: #f3f4f6;
+  --rm-danger: #b91c1c;
+  --rm-radius: 6px;
+  --rm-body-size: 15px;
+}
+
+.rm-ui, .rm-ui button, .rm-ui input, .rm-ui select, .rm-ui textarea { font-size: var(--rm-body-size); }
+
+/* Visible focus for every interactive element (WCAG 2.4.7). */
+.rm-focusable:focus-visible, .rm-btn:focus-visible, .rm-cite:focus-visible, .rm-dialog :focus-visible,
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
+[tabindex]:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--rm-focus);
+  outline-offset: 2px;
+}
+
+.rm-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* ---------- Traffic light ---------- */
+.rm-light {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px;
+  border-radius: 999px; color: #ffffff; font-weight: 700; font-size: 15px; line-height: 1.3;
+}
+.rm-light__icon { font-size: 16px; line-height: 1; }
+.rm-light--green { background: var(--rm-green); }
+.rm-light--yellow { background: var(--rm-yellow); }
+.rm-light--orange { background: var(--rm-orange); }
+.rm-light--gray { background: var(--rm-gray); }
+
+.rm-panel { border: 1px solid var(--rm-border); border-left-width: 6px; border-radius: var(--rm-radius); padding: 14px 16px; background: var(--rm-surface); color: var(--rm-text); }
+.rm-panel--green { border-left-color: var(--rm-green); background: var(--rm-green-tint); }
+.rm-panel--yellow { border-left-color: var(--rm-yellow); background: var(--rm-yellow-tint); }
+.rm-panel--orange { border-left-color: var(--rm-orange); background: var(--rm-orange-tint); }
+.rm-panel--gray { border-left-color: var(--rm-gray); background: var(--rm-gray-tint); }
+
+.rm-conclusion { font-size: 18px; line-height: 1.5; font-weight: 600; margin: 8px 0 0; color: var(--rm-text); }
+.rm-muted { color: var(--rm-text-muted); }
+.rm-reasons { margin: 8px 0 0; padding-left: 20px; color: var(--rm-text); }
+.rm-reasons li { margin: 4px 0; }
+
+/* ---------- Buttons ---------- */
+.rm-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; min-width: 36px;
+  padding: 6px 14px; border: 1px solid var(--rm-brand); border-radius: var(--rm-radius); background: var(--rm-brand);
+  color: #ffffff; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none;
+}
+.rm-btn:hover { background: var(--rm-brand-dark); }
+.rm-btn--secondary { background: #ffffff; color: var(--rm-brand-dark); }
+.rm-btn--secondary:hover { background: var(--rm-surface-alt); }
+.rm-btn--danger { background: var(--rm-danger); border-color: var(--rm-danger); }
+.rm-btn[disabled], .rm-btn[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
+
+/* ---------- Claim citations ---------- */
+.rm-cite {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; margin: 0 2px;
+  padding: 0 6px; border: 1px solid var(--rm-brand); border-radius: 4px; background: #ffffff; color: var(--rm-brand-dark);
+  font-size: 13px; font-weight: 700; cursor: pointer; vertical-align: baseline;
+}
+.rm-cite:hover { background: var(--rm-surface-alt); }
+.rm-claims { list-style: none; margin: 8px 0 0; padding: 0; }
+.rm-claims li { padding: 8px 0; border-top: 1px solid var(--rm-border); }
+.rm-strength { display: inline-block; margin-left: 6px; font-size: 13px; color: var(--rm-text-muted); }
+
+/* ---------- Dialogs (citation card, confirm, sign-in) ---------- */
+.rm-backdrop {
+  position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(17, 24, 39, 0.55);
+}
+.rm-dialog {
+  width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 20px 22px;
+  border-radius: 10px; background: var(--rm-surface); color: var(--rm-text); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+  font-size: var(--rm-body-size); line-height: 1.55;
+}
+.rm-dialog h2 { margin: 0 0 8px; font-size: 19px; }
+.rm-dialog blockquote { margin: 12px 0; padding: 10px 14px; border-left: 4px solid var(--rm-brand); background: var(--rm-surface-alt); }
+.rm-dialog dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }
+.rm-dialog dt { color: var(--rm-text-muted); }
+.rm-dialog dd { margin: 0; overflow-wrap: anywhere; }
+.rm-dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.rm-field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
+.rm-field label, .rm-field legend { font-weight: 600; }
+.rm-field input, .rm-field select, .rm-field textarea {
+  padding: 8px 10px; border: 1px solid #6b7280; border-radius: var(--rm-radius); font: inherit; color: var(--rm-text); background: #ffffff;
+}
+.rm-field__hint { font-size: 14px; color: var(--rm-text-muted); }
+.rm-field__error { font-size: 14px; color: var(--rm-danger); font-weight: 600; }
+.rm-field__error:empty { display: none; }
+
+/* ---------- Status / toast ---------- */
+.rm-status { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--rm-radius); background: var(--rm-surface-alt); color: var(--rm-text); }
+.rm-status--error { background: #fef2f2; color: #7f1d1d; border: 1px solid #fecaca; }
+.rm-spinner { width: 16px; height: 16px; border: 3px solid var(--rm-border); border-top-color: var(--rm-brand); border-radius: 50%; animation: rm-spin 0.9s linear infinite; }
+@keyframes rm-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rm-spinner { animation: none; } }
+.rm-toast-region { position: fixed; right: 16px; bottom: 16px; z-index: 10001; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 32px)); }
+.rm-toast { padding: 10px 14px; border-radius: var(--rm-radius); background: #111827; color: #ffffff; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25); font-size: 15px; }
+.rm-toast--error { background: #7f1d1d; }
+.rm-toast--success { background: var(--rm-green); }

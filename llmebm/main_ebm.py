@@ -7,10 +7,12 @@
 #   M4-6：Medpilot 查詢、source-details、搜尋、user-state 更新需 X-API-Key（LLMEBM_API_KEY，app/endpoint_auth.py）。
 #   Round 2 M5-5（2026-12-11）：`python main_ebm.py` 只綁 127.0.0.1 且不開 reload。
 #   Round 2 M5-6（2026-12-11）：POST/DELETE /auth/session 換發 HttpOnly session cookie（app/endpoint_auth.py）。
+#   Round 3 Fix-3（2026-12-11）：CSP 等安全標頭（app/security_headers.py）；500 不回例外內容；首頁/Topic 頁 inline script 移到 static/js。
 # 維護提醒: scoped revision 查詢失敗才可退回 global fail-safe；本機 job 多 instance 前換 durable queue。
 # ----------------------------------------------------------------------------------------------------
 
 import os
+import logging
 import json
 import asyncio
 import urllib.error
@@ -43,6 +45,7 @@ from app.model.topic_content_model import (
     validate_evidence_revision,
 )
 from app.body_limit import BodyLimitRule, BodySizeLimitMiddleware
+from app.security_headers import SecurityHeadersMiddleware
 from app.endpoint_auth import install_api_key_error_handler, install_session_route, require_llmebm_api_key
 from app.medpilot import build_medpilot_response, smalltalk_response
 from app.topic_security import (
@@ -104,6 +107,10 @@ async def bound_mutation_rate(request: Request, call_next):
                 headers={"Retry-After": "60"},
             )
     return await call_next(request)
+
+
+# Round 3 Fix-3（F7）：最外層加 CSP 等安全標頭（在 rate limit 之後加入 = 更外層，429 也有）。
+app.add_middleware(SecurityHeadersMiddleware)
 
 # 定義 Pydantic 模型供設定寫入驗證使用
 class SystemSettingsModel(BaseModel):
@@ -248,14 +255,14 @@ async def not_found_exception_handler(request: Request, exc: Exception):
 @app.exception_handler(500)
 async def internal_server_error_handler(request: Request, exc: Exception):
     """
-    全域 500 錯誤處理器，攔截未預期崩潰並回傳詳細結構
+    全域 500 錯誤處理器。Round 3 Fix-3（U4）：不把例外內容回給使用者（舊版回 str(exc)），只寫伺服器 log。
     """
+    logging.getLogger("llmebm").error("Unhandled error on %s", request.url.path, exc_info=exc)
     return JSONResponse(
         status_code=500,
         content={
-            "message": "伺服器內部發生錯誤", 
-            "detail": str(exc),
-            "path": request.url.path
+            "message": "伺服器內部發生錯誤，請稍後再試；若持續發生請聯絡管理員。",
+            "error_code": 500,
         }
     )
 
