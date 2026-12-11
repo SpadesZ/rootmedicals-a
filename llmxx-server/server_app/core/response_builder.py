@@ -176,26 +176,48 @@ def _is_high_grade_chunk(chunk: dict[str, Any]) -> bool:
     return six_s in GREEN_SIX_S or ocebm in GREEN_OCEBM
 
 
-def _evidence_grade_gate(ebm_hits: dict[str, Any]) -> bool:
-    """Round 2 Fix-2（審查 N2）：evidence_backed 需要每一條主張都引用到本次 retrieval 的高等級 chunk。
+def _supporting_ids(value: Any) -> list[str]:
+    return [str(item).strip() for item in value if isinstance(item, (str, int)) and str(item).strip()] \
+        if isinstance(value, list) else []
 
-    不只看 ebm-rag 回報的 evidence_basis.status，本檔用 retrieval.chunks 的 metadata 重算一次；
-    兩者都必須成立。等級一律讀 retrieval chunk，不讀 sources 或 rag_comments 裡自報的等級。
+
+def _evidence_grade_gate(ebm_hits: dict[str, Any]) -> bool:
+    """evidence_backed 需要每一條主張都被本次 retrieval 的高等級 chunk「支持」（不只是引用）。
+
+    Round 2 Fix-2（審查 N2）只檢查「引用」；Round 3 Fix-3（審查 NEW-2）改成：
+    - 每一條有文字的 rag_comment（comment 或 topic 非空）都要 claim_support == supported，
+      supporting_chunk_ids 非空、全部落在這條意見自己的 sources 裡，而且至少一個是高等級 chunk；
+    - 摘要句（short_comment）的 short_comment_supporting_chunk_ids 也一樣（範圍是所有被引用的 chunk）。
+    等級一律讀 retrieval.chunks 的 metadata，不讀 sources 或 rag_comments 裡的等級欄位。
     """
     basis = ebm_hits.get("evidence_basis") if isinstance(ebm_hits.get("evidence_basis"), dict) else {}
     if basis.get("status") != EVIDENCE_HIGH:
         return False
     chunk_index = _chunk_index(ebm_hits)
+
+    def strong(ids: list[str]) -> bool:
+        return any(isinstance(chunk_index.get(cid), dict) and _is_high_grade_chunk(chunk_index[cid]) for cid in ids)
+
     comments = ebm_hits.get("rag_comments")
+    all_cited: set[str] = set()
     checked = 0
     for comment in comments if isinstance(comments, list) else []:
-        if not isinstance(comment, dict) or not str(comment.get("comment") or "").strip():
+        if not isinstance(comment, dict):
+            return False
+        sources = comment.get("sources") if isinstance(comment.get("sources"), list) else []
+        own = {str(source.get("chunk_id") or "") for source in sources if isinstance(source, dict)} - {""}
+        all_cited |= own
+        if not (str(comment.get("comment") or "").strip() or str(comment.get("topic") or "").strip()):
             continue
         checked += 1
-        sources = comment.get("sources") if isinstance(comment.get("sources"), list) else []
-        own = [chunk_index.get(str(source.get("chunk_id") or "")) for source in sources if isinstance(source, dict)]
-        if not any(isinstance(chunk, dict) and _is_high_grade_chunk(chunk) for chunk in own):
+        supporting = _supporting_ids(comment.get("supporting_chunk_ids"))
+        if str(comment.get("claim_support") or "").strip().lower() != "supported":
             return False
+        if not supporting or not set(supporting).issubset(own) or not strong(supporting):
+            return False
+    headline = _supporting_ids(ebm_hits.get("short_comment_supporting_chunk_ids"))
+    if not headline or not set(headline).issubset(all_cited) or not strong(headline):
+        return False
     return checked > 0
 
 
@@ -309,7 +331,11 @@ def _base_ebm(ebm_hits: dict[str, Any]) -> dict[str, Any]:
         "rag_query_id": str(ebm_hits.get("query_id") or ""),
         "llmaaj_score": ebm_hits.get("llmaaj_score"),
         "rag_comments": ebm_hits.get("rag_comments") if isinstance(ebm_hits.get("rag_comments"), list) else [],
-        "warnings": ebm_hits.get("warnings") if isinstance(ebm_hits.get("warnings"), list) else [],
+        # 審查 NEW-4：模型自己寫的 warning 不送到醫師端（只留數量）；系統警示照舊。
+        "warnings": [item for item in (ebm_hits.get("warnings") if isinstance(ebm_hits.get("warnings"), list) else [])
+                     if not (isinstance(item, dict) and item.get("code") == "model_reported_warning")],
+        "model_warning_count": sum(1 for item in (ebm_hits.get("warnings") if isinstance(ebm_hits.get("warnings"), list) else [])
+                                   if isinstance(item, dict) and item.get("code") == "model_reported_warning"),
         "icd_gate": ebm_hits.get("icd_gate") if isinstance(ebm_hits.get("icd_gate"), dict) else {},
         "retrieval": ebm_hits.get("retrieval") if isinstance(ebm_hits.get("retrieval"), dict) else {"phases": [], "chunks": []},
     }

@@ -31,6 +31,7 @@ def evidence_payload():
                 "comment": "Use validated stroke-risk assessment and reassess periodically.",
                 "evidence_level": "Level_1",
                 "grade": "Grade_A",
+                "supporting_chunk_ids": ["RM_AF_GUIDE_2023:chunk:000014"],  # Round 3 Fix-3（審查 NEW-2）：ebm-rag 依驗證結果輸出 supporting_chunk_ids；Medpilot 的等級來自支持的 chunk。
                 "sources": [
                     {
                         "chunk_id": "RM_AF_GUIDE_2023:chunk:000014",
@@ -59,6 +60,7 @@ def evidence_payload():
         "evidence_sufficiency": "sufficient",
         "claim_verify": {"verdict": "pass", "claim_count": 2, "supported_claim_count": 2},
         "short_comment_claim_support": "supported",
+        "short_comment_supporting_chunk_ids": ["RM_AF_GUIDE_2023:chunk:000014"],
     }
 
 

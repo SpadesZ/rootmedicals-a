@@ -30,7 +30,9 @@ def rag_result(chunk, model_level="Level_1", model_grade="Grade_A", comment="Syn
     return {
         "status": "ok", "query_id": "query-r2-grade", "short_comment": "Synthetic summary.",
         "rag_comments": [{"topic": "Synthetic topic", "comment": comment, "evidence_level": model_level,
-                          "grade": model_grade, "sources": [{"chunk_id": chunk["chunk_id"]}]}],
+                          "grade": model_grade, "sources": [{"chunk_id": chunk["chunk_id"]}],
+                          "supporting_chunk_ids": [chunk["chunk_id"]]}],  # Round 3 Fix-3（審查 NEW-2）：ebm-rag 依驗證結果輸出 supporting_chunk_ids；Medpilot 的等級來自支持的 chunk。
+        "short_comment_supporting_chunk_ids": [chunk["chunk_id"]],
         "warnings": [], "retrieval": {"chunks": [copy.deepcopy(chunk)]},
         "evidence_sufficiency": "sufficient", "claim_verify": {"verdict": "pass"},
         "short_comment_claim_support": "supported",

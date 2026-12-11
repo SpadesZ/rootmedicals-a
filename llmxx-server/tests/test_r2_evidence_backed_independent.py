@@ -44,7 +44,10 @@ def production_hits(chunk=HIGH) -> dict:
         "short_comment_claim_support": "supported", "evidence_sufficiency": "sufficient",
         "rag_comments": [{"topic": "Maintenance", "comment": "Intranasal corticosteroids are recommended first line.",
                           "evidence_level": "Level_1", "grade": "unknown", "claim_support": "supported",
+                          # Round 3 Fix-3（審查 NEW-2）：ebm-rag 現在依驗證結果輸出每條主張的 supporting_chunk_ids。
+                          "supporting_chunk_ids": [chunk["chunk_id"]],
                           "sources": [{"chunk_id": chunk["chunk_id"], "paper_id": chunk["paper_id"], "doi": chunk["doi"]}]}],
+        "short_comment_supporting_chunk_ids": [chunk["chunk_id"]],
         "alternatives": [], "warnings": [],
         "claim_verify": {"verdict": "pass", "status": "ok", "overall_claim_support": 1.0, "contradiction_count": 0},
         "evidence_basis": {"status": "cited_high_grade", "cited_chunk_ids": [chunk["chunk_id"]]},

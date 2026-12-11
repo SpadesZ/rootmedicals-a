@@ -51,6 +51,8 @@ SYSTEM_REASON_CODES = frozenset({
     "demo_synthetic_candidate_accepted", "demo_synthetic_candidate_rejected", "demo_synthetic_candidate_failed",
     "demo_candidate_validation_failed", "demo_verifier_gate_evaluated", "demo_verifier_gate_rejected",
     "too_many_claims_to_verify", "claim_verifier_not_independent", "evidence_sufficiency_missing",
+    # Round 3 Fix-3（審查 NEW-6、NEW-2）：Round 2 Fix-2 新增的拒答／降級原因也要有名字。
+    "summary_claim_missing", "unverified_alternatives_withheld", "claim_not_supported_by_high_grade_evidence",
 })
 
 
@@ -144,7 +146,8 @@ def _refusal_reason(ebm_hits: dict, reason_codes: list[str]) -> str | None:
         return None
     priority = (
         "icd_dx_mismatch", "contraindication_hard_gate", "claim_verifier_unavailable", "claim_verification_failed",
-        "claim_verifier_not_independent", "too_many_claims_to_verify", "evidence_sufficiency_missing",
+        "claim_verifier_not_independent", "too_many_claims_to_verify", "summary_claim_missing",
+        "claim_not_supported_by_high_grade_evidence", "evidence_sufficiency_missing",
         "model_reports_lacking_direct_evidence", "no_cited_evidence", "low_evidence_downgrade", "no_verifiable_claims",
         "llmaaj_score_missing", "icd_missing", "icd_dx_not_confirmed_by_assessment_text", "icd_unknown_family",
     )

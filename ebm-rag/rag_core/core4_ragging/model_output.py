@@ -13,7 +13,9 @@
 #     沒有任何地方把那個欄位當成控制狀態或判決，再加進白名單。
 #   - pipeline 的控制狀態（gates 是否跑過、驗證器原始結果、demo 種類）只放在 pipeline 區域變數，
 #     不放進模型寫過的 dict。
-# 版本: v1.0（2026-12-11, Round 2 Fix-2）
+# 版本: v1.1（2026-12-11, Round 3 Fix-3，審查 NEW-4）：模型寫的 warning 文字不再保留；每則改成固定文字
+#   （MODEL_WARNING_MESSAGE），pipeline 最後把它們排在系統警示之後。
+# 前版: v1.0（2026-12-11, Round 2 Fix-2）
 # ----------------------------------------------------------------------------------------------------
 
 from __future__ import annotations
@@ -59,12 +61,12 @@ def _filtered(item: Any, fields: tuple[str, ...], nested: dict[str, tuple[str, .
     return out
 
 
-def _model_warning(item: Any) -> dict:
-    message = item.get("message") if isinstance(item, dict) else item
-    return {
-        "code": MODEL_WARNING_CODE,
-        "message": str(message if isinstance(message, (str, int, float)) else "")[:MAX_WARNING_MESSAGE_CHARS],
-    }
+MODEL_WARNING_MESSAGE = "The generator model reported a caveat; model-written text is not verified and is not shown."
+
+
+def _model_warning(_item: Any) -> dict:
+    # 審查 NEW-4：模型寫的文字（例如「verified high-grade…」）未經驗證，不能顯示給醫師；只留固定文字與代碼。
+    return {"code": MODEL_WARNING_CODE, "message": MODEL_WARNING_MESSAGE}
 
 
 def sanitize_generation_output(raw: Any) -> dict:

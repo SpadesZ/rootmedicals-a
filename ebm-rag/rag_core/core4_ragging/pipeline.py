@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals-a/ebm-rag/rag_core/core4_ragging/pipeline.py
 # 產生時間: 2026-06-17 16:10 +08:00
-# 版本: v0.4-模型輸出不能當控制狀態（Round 2 Fix-2）
+# 版本: v0.5-每條主張要被高等級 chunk「支持」，顯示等級改由支持的 chunk 計算（Round 3 Fix-3，審查 NEW-2）
+# 前版: v0.4-模型輸出不能當控制狀態（Round 2 Fix-2）
 # 說明: RAG Core4 查詢/驗證層，負責 retrieval、EBM 生成、ICD gate 與安全燈號。
 # 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
 # 維護筆記:
@@ -11,7 +12,7 @@
 
 # File Path: ebm-rag/rag_core/core4_ragging/pipeline.py
 # Timestamp: 2026-06-17 14:45 +08:00
-# Version: v1.9
+# Version: v2.0
 # Description: Core4 RAG Pipeline 入口。
 #              retrieve → local calculators → ebm_generate → always-on traffic_light hard rules → retrieval_log。
 #              檢索失敗、schema/source validation 失敗時回傳 not_evaluable，避免醫療查詢誤用。
@@ -25,6 +26,10 @@
 #              - M4-3: claim_verify 進入 production 路徑；逐條主張都 supported 才可能綠燈，
 #                驗證器錯誤/未設定一律 fail closed（不綠）。模型自稱缺直接證據的回答不綠；
 #                沒附來源的 alternatives 不輸出。
+#              v2.0 (2026-12-11, Round 3 Fix-3 / 審查 NEW-2): 每條 rag_comment（含只有 topic 的）與摘要句都要被
+#                驗證器判定 supported，且 supporting_chunk_ids 含高等級 chunk，否則不綠
+#                （claim_not_supported_by_high_grade_evidence）。每條意見的 supporting_chunk_ids /
+#                evidence_level / grade 與 short_comment_supporting_chunk_ids 一律由 pipeline 依驗證結果設定。
 #              v1.9 (2026-12-11, Round 2 Fix-2 / 審查 N1、N2、N3、N6):
 #              - 生成模型的 JSON 先經過 model_output.sanitize_generation_output 白名單，才成為 pipeline 狀態；
 #                模型寫的 _production_gates_done / claim_verify / short_comment_claim_support / summary /
@@ -75,6 +80,7 @@ from rag_core.core4_ragging.evidence_gate import (
     claim_specs,
     cited_chunk_ids,
     evidence_sufficiency_status,
+    high_grade_chunk_ids,
     reports_no_direct_evidence,
     summarize_claim_verification,
 )
@@ -743,7 +749,7 @@ async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chu
     raw = await _run_claim_verifier(dx_summary, case_context, chunks, ebm_hits) if specs else None
     if raw is not None:
         _record_llm_call(llm_calls, "claim_verify", raw, CLAIM_VERIFY_PROMPT_VERSION)
-    summary = summarize_claim_verification(raw, specs)
+    summary = summarize_claim_verification(raw, specs, high_grade_chunk_ids(chunks))
     if isinstance(raw, dict):
         if isinstance(raw.get("model"), dict):
             summary["model"] = raw["model"]
@@ -755,12 +761,30 @@ async def _apply_production_claim_gates(dx_summary: str, case_context: dict, chu
         gate_state["claim_raw"] = raw
 
     label_by_index = dict(zip(summary.get("claim_indices") or [], summary.get("claim_labels") or []))
+    support_by_index = dict(zip(summary.get("claim_indices") or [], summary.get("claim_supporting_chunk_ids") or []))
+    chunk_index = {str(chunk.get("chunk_id")): chunk for chunk in chunks if isinstance(chunk, dict) and chunk.get("chunk_id")}
     comments = ebm_hits.get("rag_comments") if isinstance(ebm_hits.get("rag_comments"), list) else []
     for index, comment in enumerate(comments):
         if isinstance(comment, dict):
             comment["claim_support"] = label_by_index.get(index, "not_verified")
+            # 審查 NEW-2：顯示的等級來自「支持」這條主張的 chunk，不是它引用的最強 chunk（padding 無效）。
+            supporting = [chunk_index[cid] for cid in support_by_index.get(index, []) if cid in chunk_index]
+            comment["supporting_chunk_ids"] = [str(chunk.get("chunk_id")) for chunk in supporting]
+            comment["evidence_level"] = best_ocebm_level(supporting)
+            comment["grade"] = best_retrieval_grade(supporting)
+            comment["supported_by_high_grade_evidence"] = any(is_high_grade_chunk(chunk) for chunk in supporting)
     # 審查 N3：一律由 pipeline 設定（沒有摘要句或沒有驗證時是 None），模型給的值不可能留下來。
     ebm_hits["short_comment_claim_support"] = summary.get("summary_claim_label")
+    ebm_hits["short_comment_supporting_chunk_ids"] = [cid for cid in summary.get("summary_supporting_chunk_ids") or []
+                                                      if cid in chunk_index]
+    if specs and summary.get("verdict") == CLAIM_PASS and not summary.get("every_claim_supported_by_high_grade"):
+        # 審查 NEW-2：每條主張都要被高等級證據「支持」；引用一個高等級 chunk 當陪襯不算。
+        ebm_hits = _downgrade_green(ebm_hits, {
+            "code": "claim_not_supported_by_high_grade_evidence",
+            "type": "insufficient_evidence",
+            "claim_indices": list(summary.get("claims_without_high_grade_support") or []),
+            "message": "At least one claim is supported only by lower-grade evidence; green is not allowed",
+        })
     if not str(ebm_hits.get("short_comment") or "").strip():
         # 醫師第一眼看到的摘要句是綠燈的一部分：沒有摘要句就沒有可驗證的 headline，不綠（Round 2 Fix-2）。
         ebm_hits = _downgrade_green(ebm_hits, {
@@ -859,6 +883,15 @@ def _record_retrieval_calls(llm_calls: list | None, retrieval_payload) -> None:
         })
 
 
+def _system_warnings_first(ebm_hits):
+    """審查 NEW-4：pipeline 自己的警示排在前面，模型回報的（固定文字）排最後，消費端只顯示前幾則時不會被擠掉。"""
+    if isinstance(ebm_hits, dict) and isinstance(ebm_hits.get("warnings"), list):
+        warnings = ebm_hits["warnings"]
+        ebm_hits["warnings"] = ([w for w in warnings if not (isinstance(w, dict) and w.get("code") == "model_reported_warning")]
+                                + [w for w in warnings if isinstance(w, dict) and w.get("code") == "model_reported_warning"])
+    return ebm_hits
+
+
 def record_query_audit(record: dict) -> bool:
     """寫入 append-only 稽核檔；失敗不影響臨床結果（測試會 patch 這個函式）。"""
     return append_audit_record(record)
@@ -869,6 +902,7 @@ async def run_query(dx_summary: str, case_context: dict = None, filters: dict = 
     started = time.monotonic()
     llm_calls: list = []
     ebm_hits = await _run_query_impl(dx_summary, case_context, filters, top_k, llm_calls)
+    ebm_hits = _system_warnings_first(ebm_hits)
     ebm_hits = _finalize_display_mode(ebm_hits)
     retrieval = ebm_hits.get("retrieval") if isinstance(ebm_hits.get("retrieval"), dict) else {}
     chunk_count = len(retrieval.get("chunks") or []) if isinstance(retrieval.get("chunks"), list) else 0

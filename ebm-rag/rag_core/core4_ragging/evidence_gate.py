@@ -10,6 +10,11 @@
 # 輸出契約: 純函式，回傳 dict/list/bool；不呼叫模型、不寫資料庫。
 # 安全邊界: 只能讓燈號「降級」；任何判斷不明確（沒有引用、metadata 缺漏、驗證器錯誤）一律視為不足。
 # 維護提醒: 綠燈門檻（GREEN_SIX_S / GREEN_OCEBM）與 prompts.py 規則 7 的文字必須一致。
+# 版本: v1.3（2026-12-11, Round 3 Fix-3，審查 NEW-2）
+#   - 「引用」高等級不夠：每一條主張（含摘要句與只有 topic 的意見）要被驗證器判定為 supported，而且
+#     supporting_chunk_ids 裡至少一個是高等級 chunk（summarize_claim_verification 的 high_grade_ids）。
+#   - 只有 topic、comment 為空的意見也算一條主張（evidence_basis 與 claim_specs 一致）。
+#   - supported_chunk_ids_for()：顯示的證據等級改由「支持」該主張的 chunk 計算。
 # 版本: v1.2（2026-12-11, Round 2 Fix-2）
 #   - 審查 N4 / N1：best_ocebm_level / best_retrieval_grade 讓 pipeline 用 retrieval metadata 覆寫模型自報的
 #     evidence_level / grade。
@@ -122,6 +127,12 @@ def _comment_cited_ids(comment: dict) -> list[str]:
     return ids
 
 
+def comment_has_claim_text(comment: dict) -> bool:
+    """A comment shows clinical text when either its comment or its topic heading is non-empty."""
+    return isinstance(comment, dict) and bool(str(comment.get("comment") or "").strip()
+                                              or str(comment.get("topic") or "").strip())
+
+
 def evidence_basis(chunks: list, ebm_hits: dict) -> dict:
     """Describe the evidence that may decide the light: only cited, retrieved chunks count.
 
@@ -135,7 +146,8 @@ def evidence_basis(chunks: list, ebm_hits: dict) -> dict:
     comments = ebm_hits.get("rag_comments") if isinstance(ebm_hits, dict) else None
     weak_claims: list[int] = []
     for position, comment in enumerate(comments[:MAX_COMMENT_CLAIMS] if isinstance(comments, list) else []):
-        if not isinstance(comment, dict) or not str(comment.get("comment") or "").strip():
+        # 審查 NEW-2：只有 topic 的意見也顯示給醫師，也是一條主張。
+        if not isinstance(comment, dict) or not comment_has_claim_text(comment):
             continue
         own = [index[cid] for cid in _comment_cited_ids(comment) if cid in index]
         if not any(is_high_grade_chunk(chunk) for chunk in own):
@@ -258,13 +270,22 @@ def claim_count(ebm_hits: dict) -> int:
     return len(claim_specs(ebm_hits))
 
 
+def _supporting_ids(item: dict) -> list[str]:
+    support_ids = item.get("supporting_chunk_ids")
+    ids: list[str] = []
+    for value in support_ids if isinstance(support_ids, list) else []:
+        text = str(value).strip() if isinstance(value, (str, int)) and not isinstance(value, bool) else ""
+        if text and text not in ids:
+            ids.append(text)
+    return ids
+
+
 def _label_for(item: dict, spec: dict | None) -> tuple[str, str | None]:
     """Return (label, reason). "supported" survives only with in-scope supporting_chunk_ids."""
     label = str(item.get("support") or "not_enough_evidence").strip().lower()
     if label != "supported" or spec is None:
         return label, None
-    support_ids = item.get("supporting_chunk_ids")
-    ids = {str(value).strip() for value in support_ids if str(value).strip()} if isinstance(support_ids, list) else set()
+    ids = set(_supporting_ids(item))
     if not ids:
         return "unsupported", "supporting_chunk_ids_missing"
     if not ids.issubset(set(spec.get("cited_chunk_ids") or [])):
@@ -272,7 +293,13 @@ def _label_for(item: dict, spec: dict | None) -> tuple[str, str | None]:
     return label, None
 
 
-def summarize_claim_verification(raw: Any, expected: Any) -> dict:
+def high_grade_chunk_ids(chunks: list) -> set[str]:
+    """Ids of retrieved chunks whose retrieval metadata is high grade (never model-reported levels)."""
+    return {str(chunk.get("chunk_id")) for chunk in (chunks if isinstance(chunks, list) else [])
+            if isinstance(chunk, dict) and chunk.get("chunk_id") and is_high_grade_chunk(chunk)}
+
+
+def summarize_claim_verification(raw: Any, expected: Any, high_grade_ids: set | None = None) -> dict:
     """Turn a claim_verify task result into a verdict, recomputed from per-claim labels.
 
     expected is the claim_specs() list (or, for legacy callers, a claim count without citation scopes).
@@ -306,6 +333,7 @@ def summarize_claim_verification(raw: Any, expected: Any) -> dict:
         by_index[claim_index] = item
     labels: list[str] = []
     reasons: dict[str, str] = {}
+    supporting: list[list[str]] = []
     for position, claim_index in enumerate(indices):
         spec = specs[position] if specs is not None else None
         if claim_index in duplicated:
@@ -315,6 +343,8 @@ def summarize_claim_verification(raw: Any, expected: Any) -> dict:
         else:
             label, reason = _label_for(by_index[claim_index], spec)
         labels.append(label)
+        # 審查 NEW-2：只有「supported 且在自己引用範圍內」的 supporting ids 才留下；其他一律空。
+        supporting.append(_supporting_ids(by_index[claim_index]) if label == "supported" and spec is not None else [])
         if reason:
             reasons[str(claim_index)] = reason
     supported = sum(1 for label in labels if label == "supported")
@@ -322,10 +352,15 @@ def summarize_claim_verification(raw: Any, expected: Any) -> dict:
     overall = supported / expected_claims
     passed = supported == expected_claims and contradicted == 0 and overall >= CLAIM_SUPPORT_PASS_THRESHOLD
     summary_label = None
+    summary_supporting: list[str] = []
     if specs is not None:
         for position, spec in enumerate(specs):
             if spec.get("kind") == SUMMARY_CLAIM_KIND:
                 summary_label = labels[position]
+                summary_supporting = supporting[position]
+    strong = set(high_grade_ids or ())
+    # 審查 NEW-2：每一條主張（含摘要句）都要被至少一個高等級 chunk「支持」，不是只要「引用」。
+    without_high_grade = [claim_index for claim_index, ids in zip(indices, supporting) if not strong.intersection(ids)]
     return {
         "verdict": CLAIM_PASS if passed else CLAIM_FAIL,
         "status": "ok",
@@ -339,4 +374,8 @@ def summarize_claim_verification(raw: Any, expected: Any) -> dict:
         "label_reasons": reasons,
         "summary_claim_label": summary_label,
         "summary_verified": (summary_label == "supported") if summary_label is not None else None,
+        "claim_supporting_chunk_ids": supporting,
+        "summary_supporting_chunk_ids": summary_supporting,
+        "claims_without_high_grade_support": without_high_grade,
+        "every_claim_supported_by_high_grade": bool(indices) and not without_high_grade,
     }

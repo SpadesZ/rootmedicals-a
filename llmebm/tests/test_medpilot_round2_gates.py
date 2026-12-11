@@ -27,7 +27,9 @@ BASE = {
         "evidence_level": "Level_1",
         "grade": "Grade_A",
         "sources": [{"chunk_id": "SYNTH_MP:chunk:000001", "doi": "10.5555/synthetic.mp.1"}],
+        "supporting_chunk_ids": ["SYNTH_MP:chunk:000001"],  # Round 3 Fix-3（審查 NEW-2）：ebm-rag 依驗證結果輸出 supporting_chunk_ids；Medpilot 的等級來自支持的 chunk。
     }],
+    "short_comment_supporting_chunk_ids": ["SYNTH_MP:chunk:000001"],
     "warnings": [],
     "retrieval": {"chunks": [{"chunk_id": "SYNTH_MP:chunk:000001", "paper_id": "SYNTH_MP",
                               "doi": "10.5555/synthetic.mp.1", "payload": {"guideline_title": "Synthetic"}}]},

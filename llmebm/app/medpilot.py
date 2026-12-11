@@ -6,6 +6,10 @@
 #           不含 light_color：燈號需要病歷/ICD/處置 context，自由問答沒有，回了只會誤導。
 # 安全邊界: 不呼叫模型、不寫資料庫、不接受模型自報但 retrieval 無法核對的 citation，也不外洩 provider 錯誤細節。
 # 維護提醒: 這是單輪唯讀 MVP；對話記憶、病人 context 與疾病頁寫入不得偷偷加在此層。
+# 版本: v1.3（2026-12-11, Round 3 Fix-3 / 審查 NEW-2、NEW-4）：每段的等級與 evidence_strength 改由「支持」
+#   該段的 chunk（ebm-rag 設定的 supporting_chunk_ids）決定；摘要句也要被高等級 chunk 支持才算 high_grade。
+#   警示只顯示 pipeline 的已知代碼，文字由本檔固定對照表提供（模型寫的 warning 文字不顯示）；安全相關的
+#   警示排在最前面，最多 5 則。citation 附上被引用段落的原文摘錄（excerpt），前端可點開核對。
 # 版本: v1.2（2026-12-11, Round 2 Fix-2 / 審查 N4、N6）：每段的 evidence_level / grade 改由被引用 chunk 的
 #   retrieval metadata（ocebm_level / six_s_level / grade_baseline）決定，不再複製模型自報的等級；
 #   每段標 evidence_strength（high_grade / low_grade），只引用低等級證據時回 evidence_grade=low_grade 並加
@@ -158,6 +162,39 @@ def _retrieval_grade(cited_chunks):
     return level, grade, "high_grade" if high else "low_grade"
 
 
+# 審查 NEW-4：醫師端只顯示 pipeline 自己的代碼，文字固定；模型寫的 warning（model_reported_warning）不顯示。
+# 順序就是優先序：安全相關排最前面，避免被其他提醒擠出前 5 則。
+WARNING_TEXT = {
+    "contraindication_hard_gate": "偵測到明確禁忌或病人端高風險（例如活動性出血），請先覆核再做處置決定。",
+    "contraindication_caution_detected": "引用的文獻提到禁忌症或出血風險，請確認病人個別風險。",
+    "icd_dx_mismatch": "ICD-10 診斷碼與評估內容不一致，請先確認診斷。",
+    "claim_not_supported_by_high_grade_evidence": "至少一項主張只被低等級證據支持。",
+    "claim_verification_failed": "至少一項主張未被其引用的證據支持。",
+    "claim_verifier_unavailable": "主張驗證暫時無法執行。",
+    "model_reports_lacking_direct_evidence": "回答本身指出缺乏直接證據。",
+    "evidence_sufficiency_missing": "回答沒有說明證據是否足夠。",
+    "no_cited_evidence": "回答沒有引用可追溯的證據。",
+    "summary_claim_missing": "回答缺少可驗證的結論句。",
+    "too_many_claims_to_verify": "主張數量超過驗證上限。",
+    "claim_verifier_not_independent": "主張驗證器與生成模型相同，不算獨立驗證。",
+    "unverified_alternatives_withheld": "模型提出的替代方案未經驗證，未顯示。",
+    "retrieval_not_ready_or_empty": "證據索引尚未就緒或沒有找到相關段落。",
+    "icd_missing": "沒有 ICD-10 診斷碼（自由問答時正常）。",
+}
+MAX_WARNINGS = 5
+
+
+def _display_warnings(raw_warnings):
+    codes = []
+    for warning in raw_warnings if isinstance(raw_warnings, list) else []:
+        code = _normal_text(warning.get("code"), 100) if isinstance(warning, dict) else ""
+        if code in WARNING_TEXT and code not in codes:
+            codes.append(code)
+    order = list(WARNING_TEXT)
+    codes.sort(key=order.index)
+    return [{"code": code, "message": WARNING_TEXT[code]} for code in codes]
+
+
 def _citation_from_source(source, chunk):
     if not isinstance(source, dict) or not isinstance(chunk, dict):
         return None
@@ -182,6 +219,13 @@ def _citation_from_source(source, chunk):
         payload.get("guideline_title") or payload.get("citation_text") or payload.get("filename") or paper_id,
         500,
     )
+    # 被引用段落的原文（retrieval 端的 chunk 文字，不是模型轉述），讓醫師一鍵核對。
+    citation["excerpt"] = _normal_text(chunk.get("text") or payload.get("text"), 1200)
+    level, grade, strength = _retrieval_grade([chunk])
+    citation["evidence_level"] = level
+    citation["evidence_strength"] = strength
+    year = chunk.get("year") or payload.get("year") or payload.get("publication_year")
+    citation["year"] = _normal_text(year, 10) or None
     score = source.get("score")
     citation["score"] = float(score) if isinstance(score, (int, float)) and not isinstance(score, bool) else None
     return citation
@@ -233,7 +277,13 @@ def build_medpilot_response(rag_result):
             indexes.append(citation_indexes[chunk_id])
 
         # 審查 N4：不複製模型自報的 comment.evidence_level / comment.grade。
-        evidence_level, grade, strength = _retrieval_grade(cited_chunks)
+        # 審查 NEW-2：等級來自「支持」這段的 chunk（ebm-rag 依驗證結果設定），不是引用的最強 chunk。
+        cited_ids = {_normal_text(chunk.get("chunk_id"), 300) for chunk in cited_chunks}
+        supporting_ids = [_normal_text(cid, 300) for cid in comment.get("supporting_chunk_ids") or []
+                          if isinstance(cid, str)] if isinstance(comment.get("supporting_chunk_ids"), list) else []
+        if not supporting_ids or not set(supporting_ids).issubset(cited_ids):
+            return _insufficient(query_id)
+        evidence_level, grade, strength = _retrieval_grade([chunk_map[cid] for cid in supporting_ids])
         sections.append({
             "topic": _normal_text(comment.get("topic") or "Evidence summary", 300),
             "text": text,
@@ -241,18 +291,22 @@ def build_medpilot_response(rag_result):
             "grade": grade,
             "evidence_strength": strength,
             "citation_indexes": list(dict.fromkeys(indexes)),
+            "supporting_citation_indexes": [citation_indexes[cid] for cid in dict.fromkeys(supporting_ids)],
         })
 
     if not summary:
         summary = sections[0]["text"]
-    evidence_grade = "high_grade" if all(section["evidence_strength"] == "high_grade" for section in sections) else "low_grade"
-    warnings = [dict(LOW_GRADE_WARNING)] if evidence_grade == "low_grade" else []
-    for warning in rag_result.get("warnings", [])[:5] if isinstance(rag_result.get("warnings"), list) else []:
-        if isinstance(warning, dict):
-            warnings.append({
-                "code": _normal_text(warning.get("code"), 100),
-                "message": _normal_text(warning.get("message"), 500),
-            })
+    # 審查 NEW-2：摘要句也要被高等級 chunk 支持（ebm-rag 設定的 short_comment_supporting_chunk_ids）。
+    headline_ids = rag_result.get("short_comment_supporting_chunk_ids")
+    headline_ids = [cid for cid in headline_ids if isinstance(cid, str) and cid in citation_indexes] \
+        if isinstance(headline_ids, list) else []
+    _, _, headline_strength = _retrieval_grade([chunk_map[cid] for cid in headline_ids]) if headline_ids else (None, None, "low_grade")
+    evidence_grade = "high_grade" if headline_strength == "high_grade" and all(
+        section["evidence_strength"] == "high_grade" for section in sections) else "low_grade"
+    warnings = _display_warnings(rag_result.get("warnings"))
+    if evidence_grade == "low_grade":
+        warnings.insert(0, dict(LOW_GRADE_WARNING))
+    warnings = warnings[:MAX_WARNINGS]
 
     return {
         "schema": SCHEMA,
@@ -263,6 +317,7 @@ def build_medpilot_response(rag_result):
         "citations": citations,
         "warnings": warnings,
         "evidence_grade": evidence_grade,
+        "answer_citation_indexes": [citation_indexes[cid] for cid in dict.fromkeys(headline_ids)],
         "query_id": _normal_text(query_id, 120),
         # 這裡刻意不回 light_color。燈號是「病歷 + ICD + 處置」三者齊全時的判讀結果，
         # Medpilot 是沒有病歷 context 的自由問答，ebm-rag 一律回 yellow 並附

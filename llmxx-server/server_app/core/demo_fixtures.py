@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/core/demo_fixtures.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.4-fixture 帶 evidence_basis 與 ebm-rag 等級詞彙（Round 2 Fix-2；fixture 仍只在 ROOTMEDICALS_ENV=dev 生效）
+# 版本: v0.5-fixture 帶 claim_support / supporting_chunk_ids（與 ebm-rag Round 3 Fix-3 輸出同形；仍只在 ROOTMEDICALS_ENV=dev 生效）
+# 前版: v0.4-fixture 帶 evidence_basis 與 ebm-rag 等級詞彙（Round 2 Fix-2；fixture 仍只在 ROOTMEDICALS_ENV=dev 生效）
 # 模組定位:
 #   這支檔案只處理「可重現展示資料」的 EBM 回覆，不是正式 live RAG。
 #   它位在 /api/intake 收到 ClinicalParse 之後、response_builder 產生燈號之前。
@@ -158,6 +159,8 @@ def build_demo_ebm_fixture(payload: FormalClientPayload, clinical: ClinicalParse
             {
                 "claim": claim,
                 "comment": comment,
+                "claim_support": "supported",
+                "supporting_chunk_ids": [chunk_id],
                 "sources": [
                     {
                         "paper_id": paper_id,
@@ -193,6 +196,7 @@ def build_demo_ebm_fixture(payload: FormalClientPayload, clinical: ClinicalParse
         },
         # Round 2（M5-2 / M5-7）：與 ebm-rag 正式輸出相同的結構化欄位；fixture 只在 ROOTMEDICALS_ENV=dev 生效。
         "short_comment_claim_support": "supported",
+        "short_comment_supporting_chunk_ids": [chunk_id],
         "evidence_sufficiency": "sufficient",
         "evidence_basis": {"status": "cited_high_grade", "cited_chunk_ids": [chunk_id],
                            "high_grade_cited_chunk_ids": [chunk_id], "claims_without_high_grade_evidence": []},
