@@ -49,6 +49,15 @@ from contextlib import asynccontextmanager
 from rag_core.core0_literature.lit_pipeline.lit_orchestrator import main_orchestrator
 from rag_core.core0_literature.lit_collector import collect_unified_raw_data
 from rag_core.common.state_db import init_db
+from rag_core.common.upload_safety import (
+    UploadRejected,
+    max_upload_bytes,
+    paper_dir,
+    resolve_inside,
+    sanitize_pdf_filename,
+    validate_paper_id,
+    write_pdf_upload,
+)
 from lava.llm_model import LLMModel
 from lava.api_router import router as lava_router
 from rag_core.core5_api.router import router as rag_router
@@ -152,12 +161,12 @@ async def get_history_list():
     for pid in os.listdir(OUTPUT_DIR):
         
         # 宣告當前專案的路徑
-        paper_dir = os.path.join(OUTPUT_DIR, pid)
-        meta_dir = os.path.join(paper_dir, "metadata")
+        history_dir = os.path.join(OUTPUT_DIR, pid)
+        meta_dir = os.path.join(history_dir, "metadata")
         manifest_path = os.path.join(meta_dir, "manifest.json")
         
         # 確保存取對象為目錄，且已產出基礎的 manifest 註冊表
-        if os.path.isdir(paper_dir) and os.path.exists(manifest_path):
+        if os.path.isdir(history_dir) and os.path.exists(manifest_path):
             
             try:
                 with open(manifest_path, "r", encoding="utf-8") as f:
@@ -214,8 +223,11 @@ async def delete_paper(paper_id: str):
     Args:
         paper_id (str): 欲刪除的文獻唯一識別碼。
     """
-    # 定義目標目錄路徑
-    target_dir = os.path.join(OUTPUT_DIR, paper_id)
+    # 定義目標目錄路徑：paper_id 嚴格驗證且解析後必須位於 OUTPUT_DIR 內（防 ../ 遞迴刪除）
+    try:
+        target_dir = str(paper_dir(OUTPUT_DIR, paper_id))
+    except UploadRejected as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
     
     # 檢查目標目錄是否存在
     if os.path.exists(target_dir):
@@ -252,6 +264,10 @@ async def get_paper_extraction_details(paper_id: str):
         paper_id (str): 欲檢視的文獻唯一識別碼。
     """
     try:
+        paper_dir(OUTPUT_DIR, paper_id)
+    except UploadRejected as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    try:
         # 呼叫 Rag Core 中的文獻重組引擎
         raw_data_payload = collect_unified_raw_data(
             paper_id=paper_id, 
@@ -282,27 +298,36 @@ async def upload_medical_pdf(background_tasks: BackgroundTasks, file: Annotated[
     接收前端上傳的 PDF 實體檔案，安全寫入硬碟工作區，
     並將多模態解析任務 (Orchestrator) 推入背景執行緒。
     """
-    # 第一層防護：嚴格驗證副檔名
-    original_filename = file.filename
-    if not original_filename.endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Strictly only PDF files are allowed.")
-    
+    # 安全邊界 (M0-2)：只取 basename + 安全字元、paper_id 嚴格格式、大小上限、
+    # PDF 檔頭 %PDF-，且最終路徑必須位於 OUTPUT_DIR/<paper_id>/ 內。
+    try:
+        safe_filename = sanitize_pdf_filename(file.filename)
+    except UploadRejected as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
     # 產生具備機構前綴的唯一任務 ID
     unique_hash = uuid.uuid4().hex[:8].upper()
-    paper_id = f"RM_{unique_hash}"
-    
-    # 組合並建立實體儲存目錄
-    save_dir = os.path.join(OUTPUT_DIR, paper_id)
-    os.makedirs(save_dir, exist_ok=True)
-    
-    # 實體檔案串流寫入 (防止大檔案記憶體溢出)
-    file_path = os.path.join(save_dir, original_filename)
+    paper_id = validate_paper_id(f"RM_{unique_hash}", generated=True)
+
     try:
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"File save operation failed: {str(e)}")
-    
+        save_dir = paper_dir(OUTPUT_DIR, paper_id)
+        file_path = resolve_inside(save_dir, safe_filename)
+    except UploadRejected as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    os.makedirs(save_dir, exist_ok=True)
+
+    # 實體檔案串流寫入 (防止大檔案記憶體溢出)，超限/檔頭錯誤時刪除半成品
+    try:
+        write_pdf_upload(file.file, file_path, max_upload_bytes())
+    except UploadRejected as exc:
+        shutil.rmtree(save_dir, ignore_errors=True)
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    except Exception:
+        shutil.rmtree(save_dir, ignore_errors=True)
+        raise HTTPException(status_code=500, detail="File save operation failed.")
+    original_filename = safe_filename
+    file_path = str(file_path)
+
     # 將核心指揮官推入 FastAPI 的 BackgroundTasks 排程中執行
     from rag_core.common.state_db import upsert_paper
     await upsert_paper(paper_id, original_filename, file_path, status="processing")
@@ -333,12 +358,15 @@ async def get_pipeline_status(paper_id: str):
     提供高解析度的處理計數器與 Fallback 降級狀態供前端渲染。
     """
     
-    # 1. 宣告所有需要掃描的子目錄路徑
-    paper_dir = os.path.join(OUTPUT_DIR, paper_id)
-    meta_path = os.path.join(paper_dir, "metadata")
-    png_path = os.path.join(paper_dir, "png")
-    crop_path = os.path.join(paper_dir, "crop")
-    recog_path = os.path.join(paper_dir, "recog")
+    # 1. 宣告所有需要掃描的子目錄路徑（paper_id 先驗證，防路徑穿越探測）
+    try:
+        status_paper_dir = str(paper_dir(OUTPUT_DIR, paper_id))
+    except UploadRejected as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    meta_path = os.path.join(status_paper_dir, "metadata")
+    png_path = os.path.join(status_paper_dir, "png")
+    crop_path = os.path.join(status_paper_dir, "crop")
+    recog_path = os.path.join(status_paper_dir, "recog")
     
     # 2. 宏觀階段布林值判定 (用於前端點亮流程圖大燈號)
     rasterize_done = os.path.exists(os.path.join(meta_path, "manifest.json"))
