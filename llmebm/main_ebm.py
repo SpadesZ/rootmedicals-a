@@ -455,12 +455,17 @@ def _post_topic_generation(payload):
 
 
 def _post_medpilot_query(query):
-    """Reuse the production RAG query path without synthetic fallback or conversation persistence."""
+    """Reuse the production RAG query path without synthetic fallback or conversation persistence.
+
+    Fix 5（審查 r3b H-1）：醫師會在問題裡描述病人（「上週腦溢血」「active GI bleeding」），所以問題文字也放進
+    case_context，讓 ebm-rag 的病人端硬禁忌閘門（traffic_light）讀得到；命中就是橘燈，Medpilot 標 safety_review。
+    ebm-rag 的 retrieval_logs 會把整個 case_context 換成 HMAC 參照（log_privacy），不保存原文。
+    """
     return _post_rag_json(
         "/api/v1/rag/query",
         {
             "dx_summary": query,
-            "case_context": {},
+            "case_context": {"medpilot_question": query},
             "filters": {"query_decomposition_mode": "deterministic"},
             "top_k": 8,
         },

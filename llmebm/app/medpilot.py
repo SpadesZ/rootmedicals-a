@@ -6,6 +6,9 @@
 #           不含 light_color：燈號需要病歷/ICD/處置 context，自由問答沒有，回了只會誤導。
 # 安全邊界: 不呼叫模型、不寫資料庫、不接受模型自報但 retrieval 無法核對的 citation，也不外洩 provider 錯誤細節。
 # 維護提醒: 這是單輪唯讀 MVP；對話記憶、病人 context 與疾病頁寫入不得偷偷加在此層。
+# 版本: v1.5（2026-12-12, Fix 5，審查 r3b H-1）：ebm-rag 的病人端硬閘門命中（light_color=orange 或
+#   contraindication_hard_gate 警示，問題裡描述的病人有出血等禁忌）→ safety_review=true，禁忌警示排第一；
+#   前端看到 safety_review 一律顯示橘燈「先覆核」，證據等級再高也不顯示綠燈。
 # 版本: v1.4（2026-12-12, Round 3 Fix-3）：「請注意」不再顯示 icd_missing（自由問答本來就沒有 ICD，屬於雜訊）。
 # 版本: v1.3（2026-12-11, Round 3 Fix-3 / 審查 NEW-2、NEW-4）：每段的等級與 evidence_strength 改由「支持」
 #   該段的 chunk（ebm-rag 設定的 supporting_chunk_ids）決定；摘要句也要被高等級 chunk 支持才算 high_grade。
@@ -186,6 +189,15 @@ WARNING_TEXT = {
 MAX_WARNINGS = 5
 
 
+def _hard_gate_hit(rag_result):
+    """ebm-rag 的硬閘門（病人端禁忌或文獻明寫的硬禁忌）有沒有命中。"""
+    if str(rag_result.get("light_color") or "").strip().lower() == "orange":
+        return True
+    warnings = rag_result.get("warnings")
+    return any(isinstance(item, dict) and item.get("code") == "contraindication_hard_gate"
+               for item in (warnings if isinstance(warnings, list) else []))
+
+
 def _display_warnings(raw_warnings):
     codes = []
     for warning in raw_warnings if isinstance(raw_warnings, list) else []:
@@ -308,6 +320,11 @@ def build_medpilot_response(rag_result):
     warnings = _display_warnings(rag_result.get("warnings"))
     if evidence_grade == "low_grade":
         warnings.insert(0, dict(LOW_GRADE_WARNING))
+    # Fix 5（審查 r3b H-1）：問題描述的病人命中病人端硬禁忌 → 先覆核；禁忌警示放第一則（不會被擠出前 5 則）。
+    safety_review = _hard_gate_hit(rag_result)
+    if safety_review:
+        warnings = [item for item in warnings if item["code"] != "contraindication_hard_gate"]
+        warnings.insert(0, {"code": "contraindication_hard_gate", "message": WARNING_TEXT["contraindication_hard_gate"]})
     warnings = warnings[:MAX_WARNINGS]
 
     return {
@@ -319,6 +336,7 @@ def build_medpilot_response(rag_result):
         "citations": citations,
         "warnings": warnings,
         "evidence_grade": evidence_grade,
+        "safety_review": safety_review,
         "answer_citation_indexes": [citation_indexes[cid] for cid in dict.fromkeys(headline_ids)],
         "query_id": _normal_text(query_id, 120),
         # 這裡刻意不回 light_color。燈號是「病歷 + ICD + 處置」三者齊全時的判讀結果，

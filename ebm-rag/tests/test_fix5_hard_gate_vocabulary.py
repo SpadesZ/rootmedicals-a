@@ -85,5 +85,17 @@ class NestedFlagTests(unittest.TestCase):
         self.assertEqual(out["light_color"], "green")
 
 
+class MedpilotQuestionTests(unittest.TestCase):
+    """審查 r3b H-1：llmebm 把 Medpilot 問題放進 case_context.medpilot_question；問題裡的病人禁忌要橘燈。"""
+
+    def test_question_describing_a_bleeding_patient_is_orange(self):
+        for question in ("Apixaban for atrial fibrillation in a patient with active GI bleeding now?",
+                         "心房顫動病人上週腦溢血，現在可以開 apixaban 嗎？"):
+            with self.subTest(question=question):
+                out = apply_traffic_light([dict(AF_HIGH)], _green_generation(), {"medpilot_question": question})
+                self.assertEqual(out["light_color"], "orange")
+                self.assertIn("contraindication_hard_gate", [w.get("code") for w in out["warnings"]])
+
+
 if __name__ == "__main__":
     unittest.main()

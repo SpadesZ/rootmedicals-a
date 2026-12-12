@@ -749,3 +749,19 @@ def test_20_long_history_is_gated_on_the_full_text_and_marked_truncated(stack, d
     assert "已截斷" in driver.find_element(By.ID, "reasons").text
     assert "已擷取" in driver.find_element(By.ID, "txTag").text  # short fields keep the normal mark
     assert_no_js_errors(driver)
+
+
+def test_21_medpilot_question_about_a_bleeding_patient_is_never_green(stack, driver):
+    """r3b H-1: Medpilot sends the question through the patient hard gate; 「先覆核」 instead of 「可參考」."""
+    open_page(driver, stack, "llmebm", "/")
+    for question in ("Apixaban for atrial fibrillation in a patient with active GI bleeding now?",
+                     "心房顫動病人上週腦溢血，現在可以開 apixaban 嗎？"):
+        answer = ask_medpilot(driver, question)
+        light = answer.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light")
+        assert light == "orange", (question, light, answer.text[:200])
+        assert "先覆核" in answer.text
+        assert "禁忌" in answer.find_element(By.CSS_SELECTOR, ".medpilot-warnings").text
+    # Control: the same topic without a bleeding patient is still answered normally.
+    control = ask_medpilot(driver, "Apixaban for stroke prevention in atrial fibrillation")
+    assert control.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light") == "green"
+    assert_no_js_errors(driver)

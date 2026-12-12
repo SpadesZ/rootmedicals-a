@@ -220,8 +220,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // Round 3 Fix-3：結論先行；證據強度用白話（不顯示 Level_x）；每段的 [n] 可點開來源卡看原文；
         // 證據不足是獨立狀態（灰色＋下一步）；警示只顯示伺服器給的固定文字。
+        // Fix 5（審查 r3b H-1）：問題描述的病人命中硬禁忌（safety_review）→ 一律橘燈「先覆核」，證據等級不影響。
         const strengthLight = (payload) => {
             if (payload.kind !== 'evidence_answer') return 'gray';
+            if (payload.safety_review === true) return 'orange';
             return payload.evidence_grade === 'high_grade' ? 'green' : 'yellow';
         };
 
