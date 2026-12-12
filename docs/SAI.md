@@ -1,6 +1,7 @@
 # Rootmedicals SAI（單一權威規格）
 
-> **版本 v0.1.0-proposed（2026-12-12）。狀態：PROPOSED，尚未啟用，等待 Owner Gate。**
+> **版本 v0.1.1-proposed（2026-12-12，SAI 稽核 r1 修正；前一版 v0.1.0-proposed 同樣未啟用）。狀態：PROPOSED，尚未啟用，等待 Owner Gate。**
+> v0.1.1 改了什麼、為什麼，看第 18 節修訂紀錄 A-01～A-06。
 > 本文件是 Rootmedicals 的 SAI 候選版。擁有者核准並在下方登錄表啟用之前，它**不改變任何現行約束**：
 > 現行有約束力的是 `docs/commercial-grade/ACCEPTANCE_CRITERIA.md`（Round 1～3）與擁有者決定（第 12 節）。
 > 動態現況（分支、SHA、測試、審查分數、阻礙）一律看 repo 根目錄的 `PROJECT_STATE.md`，本文件不放會變動的數字。
@@ -10,7 +11,8 @@
 
 | SAI 版本 | 檔案 | 狀態 | 擁有者核准 | 啟用時間 | 規格 SHA |
 |---|---|---|---|---|---|
-| v0.1.0-proposed | `docs/SAI.md` | proposed | 未核准 | — | `git log -1 --format=%h -- docs/SAI.md` |
+| v0.1.0-proposed | `docs/SAI.md` | proposed（已被 v0.1.1-proposed 取代，從未啟用） | 未核准 | — | 本 repo fc888ba（舊家 84e2999） |
+| v0.1.1-proposed | `docs/SAI.md` | proposed | 未核准 | — | 未釘（啟用時填固定 SHA，第 14 節第 8 點）；目前內容：`git log -1 --format=%H -- docs/SAI.md` |
 
 - **現行啟用版本：無。** 在擁有者核准前，SAI 只是候選；衝突時以 ACCEPTANCE_CRITERIA 與擁有者原話為準。
 - 新版本：在此表加一列，舊列保留不刪（第 14 節）。不另設 ACTIVE_SPEC 檔，避免兩個機制。
@@ -34,8 +36,8 @@
 | 3 | 架構與模組邊界 | proposed（依程式碼整理） |
 | 4 | 擴充與相容 | proposed |
 | 5 | 資料契約與權威來源 | proposed（內容取自已啟用條件） |
-| 6 | 醫療安全不變量 INV-M1～M9 | INV-M1～M7 activated executable；INV-M8 部分 proposed；INV-M9 proposed |
-| 7 | 安全、隱私、授權 | activated executable（M0、M5、F7）＋ proposed 補充 |
+| 6 | 醫療安全不變量 INV-M1～M9 | INV-M1～M7 activated executable（INV-M1 的 A-01 補充文字 proposed）；INV-M8 部分 proposed；INV-M9 的行為由 U5／F8 與 G6 約束並有測試，文字 proposed |
+| 7 | 安全、隱私、授權 | activated executable（M0、M5、F7）＋ proposed 補充（含 AZ-01，A-02） |
 | 8 | 階段與相依 | activated（OD-03、OD-04）＋ proposed |
 | 9 | 量化驗收條件 | activated executable（引用 ACCEPTANCE_CRITERIA） |
 | 10 | 獨立審查與評分 | activated（OD-07、OD-08、Round 3 評分） |
@@ -44,6 +46,7 @@
 | 13 | 禁止行為 | 部分 activated executable，部分 proposed |
 | 14 | 版本與啟用程序 | proposed（依擁有者治理規則 OD-12） |
 | 15～17 | 需求對照、文件權威、未解衝突 | proposed |
+| 18 | 修訂紀錄（A-01～A-06） | proposed |
 
 ---
 
@@ -70,7 +73,7 @@
 
 ## 3. 架構與模組邊界
 
-依 commit 2d28e9c 的程式碼整理（`git ls-files` 可查）。
+依本 repo commit cb22dba（＝舊家 2d28e9c）的程式碼整理（`git ls-files` 可查）；Round 3 Fix 4 與 SAI 稽核 r1 的改動在各列另註。
 
 | 模組 | 位置 | 責任 | 對外介面 | 邊界規則 |
 |---|---|---|---|---|
@@ -83,7 +86,8 @@
 | shared_data | `shared_data/` | 掛載目錄；只追蹤 `.gitkeep` 與 `icd10/icd10cm_master_demo.json` | 無 | 不得放病歷或執行期資料 |
 | 部署與工具 | `docker-compose*.yml`、`rootmedicals-control.sh`、`RootMedicals-Control.ps1/.cmd`、`env-profiles/`、`tools/rootmedicals_client_keys.py` | 啟動、環境設定、發／撤銷具名 client key | — | 只綁 127.0.0.1；Qdrant 必須有 API key |
 
-共用檔案規則（activated executable）：`service_auth.py`、`auth_fetch.js`、`body_limit.py`（ebm-rag、llmxx-server、llmebm 三份）與 `audit_chain.py`（ebm-rag、llmxx-server 兩份）內容必須一模一樣，改一份全部一起改（`tests/test_r3_shared_ui_kit.py`、審查 r2 的 sha256 比對）。
+共用檔案規則（activated executable）：`service_auth.py`、`auth_fetch.js`、`body_limit.py`（ebm-rag、llmxx-server、llmebm 三份）與 `audit_chain.py`（ebm-rag、llmxx-server 兩份）內容必須一模一樣，改一份全部一起改（`tests/test_r3_shared_ui_kit.py`、`llmebm/tests/test_endpoint_auth.py::BrowserCallerTests::test_auth_module_and_fetch_wrapper_copies_are_identical`、審查 r2 的 sha256 比對）。
+〔v0.1.1-proposed，A-03〕禁忌規則檔 `contraindication_rules.py`（`ebm-rag/rag_core/core4_ragging/` 與 `llmxx-server/server_app/core/` 兩份）也在這個清單：兩個服務的禁忌硬閘門只能用同一份詞表與否定規則，逐位元組相同（`tests/test_r3_fix4_contraindication_cross_service.py::SharedRuleSetTests::test_both_services_ship_the_same_rule_file`，比對 sha256）。
 
 ## 4. 擴充與相容
 
@@ -101,7 +105,7 @@
 |---|---|---|
 | 證據等級（OCEBM Level、6S、grade） | ingest 時操作者提供的檢索 metadata | 模型自報的等級一律覆寫（INV-M3） |
 | 病人臨床內容 | 醫師原文 Hx／Dx／Tx／labs（`clinician_source`、`tx_source_text`） | LLM 改寫版只能用於檢索；安全閘門讀原文（INV-M1） |
-| ICD-10 | `shared_data/icd10/icd10cm_master_demo.json`、`llmxx-server/server_app/domain/icd10_master.py` | demo 主檔；正式主檔來源未定（PROJECT_STATE.md 待決） |
+| ICD-10 | `shared_data/icd10/icd10cm_master_demo.json`、`llmxx-server/server_app/domain/icd10_master.py` | demo 主檔；正式主檔來源未定（PROJECT_STATE.md 第 8 項 P10） |
 | 稽核紀錄 | `EBM_RAG_AUDIT_LOG_PATH`、`LLMXX_AUDIT_LOG_PATH` 的 JSONL | append-only、雜湊鏈、無病歷原文（INV-M7） |
 | 檢索紀錄 `retrieval_logs` | ebm-rag state_db | 只存 HMAC 參照、30 天保存 |
 | llmxx session（含 dx/tx/hx 與回應） | llmxx-server state_db | 72 小時後刪除 |
@@ -115,7 +119,7 @@
 
 | ID | 不變量 | 測試（證據） | 來源 | 狀態 |
 |---|---|---|---|---|
-| INV-M1 | 燈號、禁忌硬閘門、ICD 閘門、計算器讀**醫師原文** Hx／Dx／Tx／labs（與 LLM 改寫版取聯集），LLM 改寫不能移除硬閘門；llmxx-server 自己再用原文判一次。ICD／處置硬閘門同時看改寫的 `tx` 與 P 欄原文 | `ebm-rag/tests/test_r3_gate_context.py`、`tests/test_r3_clinician_source_gates.py`、`llmxx-server/tests/test_r3_clinician_source.py`、`llmxx-server/tests/test_r2_clinical_parse_injection.py`、`ebm-rag/tests/test_r3_fix4_contraindication_scope.py`、`llmxx-server/tests/test_r3_fix4_clinical_safety_scope.py`、`tests/test_r3_fix4_contraindication_cross_service.py`、e2e `test_12` | 審查 r2 NEW-1；Fix-2 同類問題；審查 r3a C1 | activated executable（事實更正：c5a9670 以前禁忌硬閘門本身可被繞過，否定詞範圍跨過子句、沒有中文與縮寫，例如「Denies chest pain and reports active GI bleeding」得綠燈，審查 r3a C1；Fix 4 改成兩個服務共用同一份規則，待 Round 3 review b） |
+| INV-M1 | 燈號、禁忌硬閘門、ICD 閘門、計算器讀**醫師原文** Hx／Dx／Tx／labs（與 LLM 改寫版取聯集），LLM 改寫不能移除硬閘門；llmxx-server 自己再用原文判一次。ICD／處置硬閘門同時看改寫的 `tx` 與 P 欄原文 | `ebm-rag/tests/test_r3_gate_context.py`、`tests/test_r3_clinician_source_gates.py`、`llmxx-server/tests/test_r3_clinician_source.py`、`llmxx-server/tests/test_r2_clinical_parse_injection.py`、`ebm-rag/tests/test_r3_fix4_contraindication_scope.py`、`llmxx-server/tests/test_r3_fix4_clinical_safety_scope.py`、`tests/test_r3_fix4_contraindication_cross_service.py`、e2e `test_12` | 審查 r2 NEW-1；Fix-2 同類問題；審查 r3a C1 | activated executable（事實更正：c5a9670 以前禁忌硬閘門本身可被繞過，否定詞範圍跨過子句、沒有中文與縮寫，例如「Denies chest pain and reports active GI bleeding」得綠燈，審查 r3a C1；Fix 4 改成兩個服務共用同一份規則，待 Round 3 review b）。**〔v0.1.1-proposed，A-01，文字 proposed、行為已由 G6 約束並有測試〕** 禁忌硬閘門的寫法規則：(a) 否定詞只往後涵蓋同一個子句、緊接在後、只隔白名單修飾語的詞；任何標點（, ; . ， 。 ； 、）、連接詞（and、but、with、但、並、且…）、白名單外的字都結束否定範圍；(b) 不確定語氣（r/o、rule out、cannot rule out、suspected、疑似、無法排除、不能排除、需排除）不是否定，命中就算；(c) 詞表含英文、常見縮寫（UGIB、LGIB、GIB、ICH、SAH、SDH，要字界）與中文（出血、活動性出血、腸胃道出血、顱內出血、黑便…）；(d) 否定不跨欄位（Dx、Tx、Hx 之間是子句邊界）；(e) 不認得的寫法一律當成沒被否定，往橘燈倒（fail toward orange），閘門只會讓燈號變嚴、不會變寬；(f) 兩個服務用同一份規則檔（第 3 節共用檔清單）。測試：`ebm-rag/tests/test_r3_fix4_contraindication_scope.py::ContraindicationScopeTests::test_reviewer_strings_are_orange`、`::test_clause_language_abbreviation_and_uncertain_variants_are_orange`、`::test_explicitly_negated_bleeding_keeps_green`、`::test_negation_in_one_field_does_not_reach_the_next_field`、`::test_abbreviations_need_word_boundaries`；`llmxx-server/tests/test_r3_fix4_clinical_safety_scope.py::LocalHardGateScopeTests::test_reviewer_strings_block_green`、`::test_clause_language_abbreviation_and_uncertain_variants_block_green`、`::test_explicit_negation_keeps_green`、`::test_tx_and_dx_are_scanned_too`；`tests/test_r3_fix4_contraindication_cross_service.py::SharedRuleSetTests::test_both_services_ship_the_same_rule_file`、`::CrossServiceGateTests::test_reviewer_strings_are_orange_in_both_services`；`ebm-rag/tests/test_sai_r1_contraindication_invariant.py::GateOnlyTightensTests::test_a_non_green_model_light_never_becomes_green`、`::FailTowardOrangeTests::test_unrecognised_negation_and_uncertain_wording_count_as_present`；e2e `tests/e2e/test_browser_e2e.py::test_12_bleeding_history_in_other_words_is_orange_on_the_doctor_page`。仍是關鍵字規則，不是臨床斷言解析；沒收錄的同義詞是剩下的風險（PROJECT_STATE RJ-11、B-16、B-19） |
 | INV-M2 | 每一個主張（評論內文、標題 topic、摘要 `short_comment`）都必須被**高等級證據支持**：supporting chunk 與高等級 chunk 的交集不為空，只「引用」不算；ebm-rag 與 llmxx-server 各自獨立檢查；空摘要不綠燈 | `ebm-rag/tests/test_r3_claim_high_grade_support.py`、`tests/test_r3_high_grade_support.py`、`ebm-rag/tests/test_m5_claim_scope.py`、`llmxx-server/tests/test_r2_evidence_backed_independent.py`、`llmxx-server/tests/test_final_gate_claim_support.py`、e2e `test_13`（假驗證器可回 unsupported／contradicted） | M4-2、M4-3、M5-2、M5-3、審查 F7、NEW-2、審查 r3a M6 | activated executable（事實更正：審查 r3a 在 c5a9670 用 C1 的句子得到綠燈且 `evidence_backed=true`，原因是 INV-M1 的硬閘門被繞過；Fix 4 修正，待 Round 3 review b） |
 | INV-M3 | 證據等級只來自檢索 metadata，**不能由模型自報**；Medpilot 也一樣，低等級要標示 | `ebm-rag/tests/test_r2_model_output_injection.py`、`llmebm/tests/test_r2_medpilot_retrieval_grade.py` | M4-2、審查 N4 | activated executable |
 | INV-M4 | 生成模型輸出先經白名單（`model_output.py`）放進新 dict；閘門狀態只在流程區域變數；模型 warning 改成 `model_reported_warning`，不能冒充流程代碼，也不顯示給使用者 | `ebm-rag/tests/test_r2_model_output_injection.py`、`tests/test_r2_injection_end_to_end.py`、`tests/test_r3_high_grade_support.py::test_model_warning_text_never_reaches_users`、`::test_five_model_warnings_do_not_hide_safety_warning_in_medpilot` | 審查 N1、N2、N3、NEW-4 | activated executable |
@@ -123,7 +127,7 @@
 | INV-M6 | 驗證 fail closed：驗證器出錯、沒有 claim_verify、同一模型自我驗證（預設）、沒有 `evidence_sufficiency`、超過 12 個主張 → 不綠燈；驗證器只看被引用的 chunk；拒答以結構化欄位為主、regex 只當備援 | `ebm-rag/tests/test_m5_claim_scope.py`、`ebm-rag/tests/test_m5_refusal_detection.py`、`ebm-rag/tests/test_cited_evidence_gate.py`、`llmebm/tests/test_medpilot_round2_gates.py` | M4-3、M5-3、M5-7、審查 F6、F8 | activated executable |
 | INV-M7 | 稽核：每次查詢一筆 append-only 紀錄；SHA-256 雜湊鏈；每個拒答／降級都有 `SYSTEM_REASON_CODES` 裡的原因代碼；沒有病歷原文，病人只用 HMAC 參照；正式環境寫入失敗就不交出臨床結果；用量算不到時 `token_usage.complete=false` | `ebm-rag/tests/test_query_audit.py`、`ebm-rag/tests/test_m5_query_audit_integrity.py`、`ebm-rag/tests/test_r3_audit_reason_codes.py`、`llmxx-server/tests/test_intake_audit.py`、`llmxx-server/tests/test_m5_intake_audit_integrity.py`；檢查工具 `python ebm-rag/rag_core/common/audit_chain.py verify <file>` | M4-4、M5-8、審查 F9、NEW-6 | activated executable |
 | INV-M8 | **測試與 repo 不放真實病人資料**：測試、e2e、截圖只用合成病例與假 LLM；稽核與檢索紀錄不存病歷原文；交付包重新檢查不夾帶執行期病歷 | 部分：`ebm-rag/tests/test_query_audit.py::test_no_clinical_text_or_identifiers_leak_into_audit_or_response_summary`、`ebm-rag/tests/test_m5_retrieval_log_privacy.py`、`tests/test_client_delivery.py::test_runtime_phi_and_secrets_are_rechecked`、`tests/test_deployment_hardening.py::test_secret_files_are_gitignored`；**缺**：沒有掃描整個 repo 的測試 | reviewer-rules「No real patient data」、UX_TASKS 量測方法 | 規則 activated；整庫掃描測試 proposed（待補） |
-| INV-M9 | 系統錯誤、服務停機、未知燈號一律顯示「無法判讀」（灰），不能用臨床燈號顏色，也不問採用與否 | `llmxx-server/tests/test_r3_doctor_ui.py::test_system_error_and_unknown_lights_are_gray_cannot_assess`、e2e `test_11_evidence_service_down_reads_as_not_evaluable_not_as_a_clinical_light` | Round 3 U4／U5 | proposed（OC-03 的不一致已在 Fix 4 修正：浮窗 gray 也是「無法判讀」，處理中另用 pending；待審查） |
+| INV-M9 | 系統錯誤、服務停機、未知燈號一律顯示「無法判讀」（灰），不能用臨床燈號顏色，也不問採用與否；網頁與桌面浮窗同一個意思；還在等結果另用「處理中」 | 網頁：e2e `tests/e2e/test_browser_e2e.py::test_11_evidence_service_down_reads_as_not_evaluable_not_as_a_clinical_light`；浮窗：`llmxx-server/tests/test_r3_doctor_ui.py::DoctorWidgetTextTests::test_system_error_and_unknown_lights_are_gray_cannot_assess`（測的是浮窗的 red／未知燈號用灰色「無法判讀」）、`llmxx-server/tests/test_r3_fix4_desktop_widget.py::GrayMeaningTests::test_gray_reads_cannot_assess_like_the_web_page`、`::GrayMeaningTests::test_waiting_result_is_pending_not_gray`、`::WidgetWindowTests::test_gray_result_says_cannot_assess_and_has_no_feedback`、`llmxx-server/tests/test_sai_r1_desktop_widget_acceptance.py::DesktopWidgetAcceptanceTests::test_w6_light_is_icon_word_and_colour_and_gray_matches_the_web_page`、`::test_w7_processing_and_error_states_say_what_they_are_and_ask_nothing` | Round 3 U4／U5／F8；審查 r3a M2（G6） | 文字 proposed；行為由已啟用的 U5、F8 與 G6（r3a M2 是有約束力的發現）要求，並有上列測試。OC-03 依此關閉，不是擁有者決定，擁有者仍可用 SAI 修訂改（PROJECT_STATE P6） |
 
 ## 7. 安全、隱私、授權
 
@@ -134,6 +138,9 @@
 - 所有啟動方式只綁 127.0.0.1，對外走 TLS 反向代理；Qdrant 一定要有 API key。
 - 每個服務有 CSP 與安全標頭、沒有 inline script（`tests/test_r3_shared_ui_kit.py`）。
 - 上傳只取檔名、驗 paper_id、串流時限制大小、檢查 PDF 檔頭。
+- 「所有服務沒設金鑰就拒絕」的路由清單測試：ebm-rag `ebm-rag/tests/test_service_auth.py::RouteInventoryTests::test_every_non_health_route_requires_a_key`；llmxx-server `llmxx-server/tests/test_sai_r1_route_inventory.py::RouteInventoryTests::test_every_route_outside_the_public_allowlist_needs_a_key`、`::test_every_route_outside_the_public_allowlist_fails_closed_when_unconfigured`；llmebm `llmebm/tests/test_sai_r1_route_inventory.py::LlmebmRouteInventoryTests::test_every_route_is_key_token_or_listed_public`、`::test_no_write_route_is_public`（SAI 稽核 r1 M-4）。
+
+**AZ-01 臨床 session 只屬於送出它的 client**〔v0.1.1-proposed，A-02；文字 proposed，行為已由 G6（審查 r3a H1）約束並有測試〕：llmxx-server 的病例 session 記錄送出它的具名 client（`owner_client_id`）；`/api/demo/latest`、`/demo/latest`、`/api/sessions/{id}`、`/events`、`/api/client-sessions/{id}` 與回饋只給同一個 client，其他 client 一律 404，**主金鑰也不例外**；回饋事件記錄是哪個 client 給的；升級前沒有 owner 的舊 session 誰都讀不到（fail closed）。測試：`llmxx-server/tests/test_r3_fix4_session_client_scope.py::SessionClientScopeTests::test_owner_reads_its_latest_case_session_and_events`、`::test_other_client_latest_case_is_empty_not_the_other_wards_patient`、`::test_other_client_cannot_read_session_events_or_client_session`、`::test_other_client_cannot_post_feedback`、`::test_feedback_records_which_client_gave_it`、`::test_same_client_session_id_from_another_client_is_not_a_replay_of_the_first`、`::test_browser_session_cookie_is_scoped_too`、`::test_legacy_rows_without_owner_are_not_readable`；e2e `tests/e2e/test_browser_e2e.py::test_15_another_workstation_never_sees_this_case`。
 
 Proposed（本候選版新增，待核准）：
 - 稽核雜湊鏈最後的 `record_hash` 定期匯出到別的系統（REPORT 第 5 節第 25 項）。
@@ -145,7 +152,7 @@ Proposed（本候選版新增，待核准）：
 - 已核准的流程（OD-04）：分 phase，先訂驗收條件，做完自審，通過才往下；下一個 phase 連同前面一起重審。
 - Rootmedicals 放最後（OD-03）。歷程：Phase 0（M0）→ Phase 4（M4）→ Round 2（M5、G6～G11）→ Round 3（U1～U7、F1～F8）。
 - 目前階段與下一步：看 `PROJECT_STATE.md` 第 2、5 項。
-- 相依：程式碼新家（擁有者決定）→ 搬移與 CI 重建 → Round 3 獨立審查。Owner Gate（本 SAI 啟用）不擋 Round 3 審查，但擋任何修改規格的工作。
+- 相依：程式碼新家（擁有者已決定，OD-14）→ 搬移與 CI 重建（已完成）→ Round 3 review a（已完成）→ Fix 4（已完成）→ SAI 稽核 r1 修正（已完成）→ Round 3 review b 與 SAI 稽核 r2（下一步，看 PROJECT_STATE 第 5 項）。Owner Gate（本 SAI 啟用）不擋 Round 3 審查，但擋任何修改規格的工作。
 
 ## 9. 量化驗收條件
 
@@ -156,6 +163,8 @@ Proposed（本候選版新增，待核准）：
 - 可量化的回歸基準：Track 1 E 組（`python ebm-rag/tools/run_track1_eval.py --out <file> --min-light-accuracy 1.0`），燈號正確率門檻 1.0；experimental，不是臨床驗證。
 
 UX 的做法清單（`docs/commercial-grade/UX_BENCHMARK.md` 第 3 節，做法 1～20）是採用計畫，不是驗收條件；要升格成條件需擁有者核准。
+
+Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範圍」：「llmxx-server 醫師端／client 交付流程」）**包含桌面浮窗**（`llmxx-client/apps/thin-capture-client` 的 DoctorAlertWidget，醫師實際看燈號的地方）。U1～U7、F1～F8 對浮窗和對網頁一樣嚴格（OD-10）；逐條對照是 `docs/commercial-grade/UX_TASKS.md` T9 的 W1～W7，測試在 `llmxx-server/tests/test_sai_r1_desktop_widget_acceptance.py`，CI 必要 job「desktop widget (PySide6 offscreen, py3.12)」必跑、不准跳過。這是既有範圍的說明，不是新條件（A-04）。在雲端 Linux 跑不到、要 Windows 實機的項目（HIS 旁定位、熱鍵、擷取、DPI、螢幕閱讀器）列在 UX_TASKS T9，屬於第 11 節第 4 點的部署前真機檢查。
 
 ## 10. 獨立審查與評分
 
@@ -169,9 +178,9 @@ UX 的做法清單（`docs/commercial-grade/UX_BENCHMARK.md` 第 3 節，做法 
 ## 11. 發布與部署閘門（proposed，整理既有規則）
 
 1. 不合併、不推 main，擁有者先 audit（OD-05、G1）。
-2. CI 必要 job 全綠：四組單元測試 × Python 3.11／3.12、browser e2e（Chrome）；pip-audit 只報告，但新出現且有修好版本的漏洞要修。
+2. CI 必要 job 全綠：四組單元測試 × Python 3.11／3.12、browser e2e（Chrome）、desktop widget（PySide6 offscreen，A-04）；pip-audit 只報告，但新出現且有修好版本的漏洞要修。
 3. Round 3 審查通過（第 10 節）。
-4. 部署前在真機做：Python 3.12 映像實建、Windows PowerShell 控制台實跑、VM TLS 反向代理與 thin client 新網址（REPORT 第 7 節、HANDOFF 第 6 節）。
+4. 部署前在真機做：Python 3.12 映像實建、Windows PowerShell 控制台實跑、VM TLS 反向代理與 thin client 新網址、桌面浮窗在 Windows 的實機操作（UX_TASKS T9 列的項目）（REPORT 第 7 節、HANDOFF 第 6 節）。
 5. 部署設定：所有金鑰、`QDRANT__SERVICE__API_KEY`、`LLMEBM_TOPIC_GENERATION_TOKEN` 都已設；`ROOTMEDICALS_ENV` 不是 dev。
 6. 臨床行為改變（REPORT 第 5 節第 9～38 項）要擁有者逐項確認。
 7. 臨床醫師參與的評估（G11）完成前，不得對外宣稱臨床效果。
@@ -188,14 +197,15 @@ UX 的做法清單（`docs/commercial-grade/UX_BENCHMARK.md` 第 3 節，做法 
 - OD-07、OD-08 獨立審查與打分循環。
 - OD-09、OD-10 從使用者角度驗收，前端與後端一樣重要。
 - OD-12 SAI 單一權威、PROJECT_STATE、Owner Gate。
-- 2026-12-12 08:29Z（協調者轉述）：不要改任何 LAVA-Cowork repo，只在擁有者私人 SpadesZ repo 工作；搬移後刪掉 LAVA-Cowork/rootmedicals 的工作分支（「刪掉」）。
-- 2026-12-12 09:09Z～09:12Z（協調者轉述）：新家是 SpadesZ/rootmedicals-a；擁有者說「先維持公開反正沒有敏感資料」、舊版「沒在跑，照樣推」。
+- OD-13（2026-12-12 08:29）：不要改任何 LAVA-Cowork repo，只在擁有者私人 SpadesZ repo 工作；搬移後刪掉 LAVA-Cowork/rootmedicals 的工作分支（原話「都不要改到LAVA cowork群組的都只改我私人那邊」「刪掉」）。這台機器不能刪 GitHub 分支，**由擁有者自己在 GitHub 上刪**；agent 不得對任何 LAVA-Cowork repo 做任何寫入。
+- OD-14（2026-12-12 09:09～09:12）：新家是 SpadesZ/rootmedicals-a，維持公開（原話「先改私人再搬」「先維持公開反正沒有敏感資料」「沒在跑，照樣推」）。
+- 編號、日期、原話的完整表照抄在 PROJECT_STATE.md 第 8 項（來源：repo 外 `OWNER_DECISIONS.md`）。
 
 ## 13. 禁止行為
 
 | ID | 禁止 | 依據 | 狀態 |
 |---|---|---|---|
-| PB-01 | 系統自己做臨床決定：輸出只是提示，處置由醫師決定並自己記錄採用或不採用；不寫回 HIS、不開醫囑 | llmxx-server 寫入端點只有 intake 與 feedback；`llmxx-server/tests/test_r3_doctor_ui.py` 回饋測試 | proposed（程式現況符合） |
+| PB-01 | 系統自己做臨床決定：輸出只是提示，處置由醫師決定並自己記錄採用或不採用；不寫回 HIS、不開醫囑 | `llmxx-server/tests/test_sai_r1_route_inventory.py::NoClinicalDecisionWritePathTests::test_only_intake_and_feedback_accept_writes`（會寫入的路由只有 intake 與醫師回饋）、`::test_no_route_names_a_his_write_or_an_order`、`::test_session_cookie_exchange_is_the_middleware_path_not_an_app_route`；回饋本身：`llmxx-server/tests/test_r3_doctor_ui.py::FeedbackApiTests::test_accept_is_recorded_as_an_event` | proposed（程式現況符合並有測試；請擁有者在 Owner Gate 一起核准） |
 | PB-02 | 寫死「某診斷就給某治療」的建議 | `llmxx-server/tests/test_r3_doctor_ui.py::test_no_hardcoded_treatment_advice_for_a_diagnosis` | activated executable |
 | PB-03 | 讓模型自評決定燈號、分數或證據等級 | INV-M3、M4-2 | activated executable |
 | PB-04 | 顯示沒經過驗證器的替代方案 | REPORT 第 5 節第 29 項；`unverified_alternatives_withheld` | activated executable |
@@ -203,7 +213,7 @@ UX 的做法清單（`docs/commercial-grade/UX_BENCHMARK.md` 第 3 節，做法 
 | PB-06 | 服務對外綁 0.0.0.0，或沒有金鑰也能用 | M0-1、M0-4、M5-5、G8 | activated executable |
 | PB-07 | 把 Track 1 合成基準或假 LLM 的數字說成臨床效果 | README、REPORT 第 7 節 | activated（文件規則） |
 | PB-08 | 觀察到失敗後降低驗收條件，或悄悄改規格來配合實作 | 擁有者治理規則第 7 節 | activated |
-| PB-09 | 合併、推 main、開 PR；修改 LAVA-Cowork 的 repo | OD-05、G1、2026-12-12 08:29Z 決定 | activated |
+| PB-09 | 合併、推 main、開 PR；修改 LAVA-Cowork 的 repo（包括刪它的分支：由擁有者自己刪） | OD-05、G1、OD-13 | activated |
 | PB-10 | 給一般使用者看 stack trace、內部代碼或 raw JSON | U4；`tests/test_r3_shared_ui_kit.py::test_500_handler_does_not_return_the_exception_text` | activated executable |
 | PB-11 | 正式 runtime 掃描、登入或依賴 DynaMed，或複製其內容、圖片、表格、版型 | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md`「唯一完成定義」（2026-07 的使用者要求，轉述） | proposed（待擁有者確認，見 OC-05） |
 
@@ -216,6 +226,8 @@ UX 的做法清單（`docs/commercial-grade/UX_BENCHMARK.md` 第 3 節，做法 
 5. 不得在觀察到失敗後降低條件；歷史版本與負面證據保留在 PROJECT_STATE.md 第 9、11 項。
 6. 改進提案不會自動改 SAI；影響醫療安全、證據規則、安全邊界、範圍或發布條件的改變，必須走本程序。
 7. 每次實質工作、審查、整合或擁有者決定後，更新 `PROJECT_STATE.md`。
+8. 啟用時釘住規格：在第 0 節那一列填**固定的 40 字元 commit SHA**（啟用當下 `git log -1 --format=%H -- docs/SAI.md`），不再用指令。之後任何對本文件的修改都不改變已啟用的規格，要變就走本程序成為新版本（A-05）。
+9. 修訂紀錄寫在第 18 節；每筆有編號（A-xx）與上面第 2 點的七個欄位。
 
 ---
 
@@ -230,7 +242,7 @@ UX 的做法清單（`docs/commercial-grade/UX_BENCHMARK.md` 第 3 節，做法 
 | G3 | 原有測試不能少、不能 skip | 9 | activated | CI run（PROJECT_STATE 第 7 項） |
 | G4 | 有 GitHub Actions CI 且綠燈 | 11 | activated | `.github/workflows/ci.yml` |
 | G5 | 累積重審 | 8 | activated | PHASE_RESULTS |
-| M0-1 | 端點驗證身分、fail closed | 7 | activated | `ebm-rag/tests/test_service_auth.py`、`llmxx-server/tests/test_api_auth_integration.py` |
+| M0-1 | 端點驗證身分、fail closed | 7 | activated | `ebm-rag/tests/test_service_auth.py::RouteInventoryTests::test_every_non_health_route_requires_a_key`、`llmxx-server/tests/test_sai_r1_route_inventory.py::RouteInventoryTests::test_every_route_outside_the_public_allowlist_needs_a_key`、`::test_every_route_outside_the_public_allowlist_fails_closed_when_unconfigured`、`llmebm/tests/test_sai_r1_route_inventory.py::LlmebmRouteInventoryTests::test_every_route_is_key_token_or_listed_public`、`llmxx-server/tests/test_api_auth_integration.py` |
 | M0-2 | 上傳路徑安全 | 7 | activated | `ebm-rag/tests/test_upload_safety.py` |
 | M0-3 | 金鑰讀取錯誤 | 7 | activated | `llmxx-server/tests/test_settings_key_resolution.py` |
 | M0-4 | VM compose 綁 127.0.0.1 | 7、13 PB-06 | activated | `tests/test_deployment_hardening.py` |
@@ -281,15 +293,42 @@ UX 的做法清單（`docs/commercial-grade/UX_BENCHMARK.md` 第 3 節，做法 
 | NEW-5 | PS 腳本讀 health | 7 | activated | `tests/test_r3_launcher_health.py`（Windows 未實跑） |
 | NEW-6 | 稽核原因代碼 | 6 INV-M7 | activated | `ebm-rag/tests/test_r3_audit_reason_codes.py` |
 | NEW-7 | Qdrant placeholder key | 7 | activated | `tests/test_r2_qdrant_compose_key_guard.py::test_qdrant_refuses_placeholder_or_short_key` |
+| r3a C1 | 禁忌換句話繞過硬閘門（子句、中文、縮寫、不確定語氣） | 6 INV-M1（A-01） | activated（G6；A-01 文字 proposed） | 見第 6 節 INV-M1 列的測試函式；e2e `tests/e2e/test_browser_e2e.py::test_12_bleeding_history_in_other_words_is_orange_on_the_doctor_page` |
+| r3a H1 | 病例依 client 隔離（主金鑰也不例外） | 7 AZ-01（A-02） | activated（G6；AZ-01 文字 proposed） | 見第 7 節 AZ-01 的測試函式；e2e `tests/e2e/test_browser_e2e.py::test_15_another_workstation_never_sees_this_case` |
+| r3a M1 | 缺 ICD 時說要補什麼，不叫醫師重新整理 | 9（U4） | activated（G6） | e2e `tests/e2e/test_browser_e2e.py::test_14_missing_icd_says_what_to_add_not_refresh` |
+| r3a M2 | 浮窗回饋、可點來源、只有橘燈置頂、灰＝無法判讀 | 6 INV-M9、9（A-04） | activated（G6） | `llmxx-server/tests/test_r3_fix4_desktop_widget.py::WidgetWindowTests::test_on_top_only_while_orange`、`::test_accept_button_sends_feedback_for_this_session`、`::test_citation_is_a_clickable_link`、`::FeedbackReachesServerTests::test_accept_and_override_are_recorded` |
+| r3a M3 | 科別樹列出 AF；沒有已發佈內容時不顯示 buyer demo 橫幅 | 9（U5、F1） | activated（G6） | `llmebm/tests/test_r3_fix4_topic_tree.py::TopicTreeAndHomeTests::test_cardiology_tree_lists_the_indexed_af_topic`、`::test_home_without_published_content_has_no_showcase_and_no_buyer_demo`；e2e `tests/e2e/test_browser_e2e.py::test_05_home_specialty_tree_and_topic_page` |
+| r3a M4 | 上傳頁中文、閒置時不顯示停止、單一管理入口 | 9（U5、F8） | activated（G6；管理頁表單仍英文，PROJECT_STATE D13） | e2e `tests/e2e/test_browser_e2e.py::test_16_upload_page_is_chinese_and_stop_is_hidden_while_idle` |
+| r3a M5 | 管理端查詢結果白話、390 寬不撐破 | 9（U4、F4） | activated（G6） | e2e `tests/e2e/test_browser_e2e.py::test_17_admin_query_result_is_plain_words_and_fits_390` |
+| r3a M6 | 假驗證器可回 unsupported／contradicted；閘門表格測試 | 6 INV-M1、INV-M2 | activated（G6） | e2e `tests/e2e/test_browser_e2e.py::test_13_verifier_saying_not_supported_is_never_green`；INV-M1 的表格測試 |
+| r3a L1、L2 | Medpilot 空問題有文字訊息；鍵盤進入焦點在輸入框 | 9（F3、F5） | activated（G6） | e2e `tests/e2e/test_browser_e2e.py::test_19_medpilot_keyboard_entry_and_empty_question_message` |
+| r3a L3 | 頁內標示不用 innerHTML | 7（F7） | activated（G6） | e2e `tests/e2e/test_browser_e2e.py::test_18_in_page_highlight_never_turns_page_text_into_html` |
+| r3a L4 | 稽核拒絕重複 JSON key | 6 INV-M7 | activated（G6） | `llmxx-server/tests/test_r3_fix4_audit_duplicate_key.py::DuplicateKeyTests::test_record_with_a_duplicate_key_fails_verification` |
+| r3a L5 | 登入錯誤退避 | 7 | activated（G6） | `llmxx-server/tests/test_r3_fix4_signin_backoff.py::SignInBackoffTests::test_eleventh_attempt_after_ten_wrong_keys_is_refused` |
+| r3a L6 | orjson 漏洞無修好版本 | 11 | deferred（PROJECT_STATE P7、D3） | CI `pip-audit llmebm/requirements-scan.txt`（只報告） |
+| r3a L7 | WebKitGTK e2e viewport | 9（F2） | activated（G6；只影響本機 WebKitGTK） | `tests/e2e/harness.py` 的 `set_viewport`（CI 用 Chrome 不受影響） |
+| r3a L8 | UX_TASKS 兩處不實說法 | 16（G9） | activated（G9） | `docs/commercial-grade/UX_TASKS.md`（T9、F3 說法已改） |
+| r3a L9 | 回饋記錄是哪個 client 給的 | 7 AZ-01 | activated（G6） | `llmxx-server/tests/test_r3_fix4_session_client_scope.py::SessionClientScopeTests::test_feedback_records_which_client_gave_it` |
+| W1～W7（SAI 稽核 r1 H-3） | 桌面浮窗和網頁一樣嚴格的 U／F 對照 | 9（A-04） | activated（U1～U7、F1～F8 的既有範圍） | `llmxx-server/tests/test_sai_r1_desktop_widget_acceptance.py::DesktopWidgetAcceptanceTests::test_w1_patient_text_from_the_his_screen_is_plain_text_not_html` 等 W1～W7（UX_TASKS T9 表）；CI job「desktop widget (PySide6 offscreen, py3.12)」 |
 | INV-M8（整庫掃描） | 合成資料掃描測試 | 6 | proposed | 尚無 |
-| INV-M9 | 灰燈＝無法判讀 | 6 | proposed | `llmxx-server/tests/test_r3_doctor_ui.py` |
-| PB-01、PB-11 | 不做臨床決定；不依賴 DynaMed | 13 | proposed | 第 13 節 |
+| INV-M9 | 灰燈＝無法判讀（網頁與浮窗） | 6 | proposed（文字；行為由 U5、F8、G6 要求） | 見第 6 節 INV-M9 列的測試函式 |
+| PB-01 | 不做臨床決定、不寫回 HIS | 13 | proposed（有測試） | `llmxx-server/tests/test_sai_r1_route_inventory.py::NoClinicalDecisionWritePathTests::test_only_intake_and_feedback_accept_writes` |
+| PB-11 | 不依賴 DynaMed | 13 | proposed | 第 13 節、OC-05 |
 | 7 節三項補充 | record_hash 匯出、跨行程撤銷、整庫掃描 | 7 | proposed | — |
 | 第 11 節發布閘門 | 整理既有規則 | 11 | proposed | — |
 | UX_BENCHMARK 做法 1～20 | 採用計畫 | 9 | proposed（不是條件） | UX_BENCHMARK 第 3 節 |
 | Master Checklist「唯一完成定義」 | llmebm 完成定義 | 13 PB-11、17 OC-05 | proposed（待擁有者） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` |
+| Master Checklist P0 | 結構、identity 與生成可靠性（[x]／[~]／[ ]／[!] = 39／5／3／0，清單自己 2026-07-18 的標記，沒有對照現在的程式重新驗證） | 17 OC-05 | proposed（關係待擁有者；在那之前兩邊都不得放寬） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 的 P0 節 |
+| Master Checklist P1 | DynaMed 開發期參考研究與匯入（[x]／[~]／[ ]／[!] = 16／5／3／0，清單自己 2026-07-18 的標記，沒有對照現在的程式重新驗證） | 17 OC-05 | proposed（關係待擁有者；在那之前兩邊都不得放寬） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 的 P1 節 |
+| Master Checklist P2 | Topic／template／hierarchy 管理系統（[x]／[~]／[ ]／[!] = 4／3／7／0，清單自己 2026-07-18 的標記，沒有對照現在的程式重新驗證） | 17 OC-05 | proposed（關係待擁有者；在那之前兩邊都不得放寬） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 的 P2 節 |
+| Master Checklist P3 | 醫學內容審核與發布生命週期（[x]／[~]／[ ]／[!] = 8／3／2／1，清單自己 2026-07-18 的標記，沒有對照現在的程式重新驗證） | 17 OC-05 | proposed（關係待擁有者；在那之前兩邊都不得放寬） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 的 P3 節 |
+| Master Checklist P4 | RAG corpus、retrieval 與 evidence refresh（[x]／[~]／[ ]／[!] = 14／6／4／0，清單自己 2026-07-18 的標記，沒有對照現在的程式重新驗證） | 17 OC-05 | proposed（關係待擁有者；在那之前兩邊都不得放寬） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 的 P4 節 |
+| Master Checklist P5 | 完整前端產品（[x]／[~]／[ ]／[!] = 15／10／13／0，清單自己 2026-07-18 的標記，沒有對照現在的程式重新驗證） | 17 OC-05 | proposed（關係待擁有者；在那之前兩邊都不得放寬） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 的 P5 節 |
+| Master Checklist P6 | 安全、法規與商業品質（[x]／[~]／[ ]／[!] = 9／6／7／0，清單自己 2026-07-18 的標記，沒有對照現在的程式重新驗證） | 17 OC-05 | proposed（關係待擁有者；在那之前兩邊都不得放寬） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 的 P6 節 |
+| Master Checklist P7 | Runtime、維運與擴展（[x]／[~]／[ ]／[!] = 9／4／8／0，清單自己 2026-07-18 的標記，沒有對照現在的程式重新驗證） | 17 OC-05 | proposed（關係待擁有者；在那之前兩邊都不得放寬） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 的 P7 節 |
+| Master Checklist P8 | 正式驗收、multi-disease、VM 與交付（[x]／[~]／[ ]／[!] = 10／9／12／3，清單自己 2026-07-18 的標記，沒有對照現在的程式重新驗證） | 17 OC-05 | proposed（關係待擁有者；在那之前兩邊都不得放寬） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 的 P8 節 |
 
-統計：activated 54 列、proposed 7 列、deferred 1 列（G11；另審查 F12 的 confused deputy 在「審查 F1～F12」列內標 deferred）。
+統計（v0.1.1-proposed，2026-12-12；重算：`awk '/^## 15\./{f=1;next}/^## 16\./{f=0}f&&/^\| /&&!/^\| 需求 ID/' docs/SAI.md | cut -d'|' -f5 | sed 's/^ *//' | cut -c1-8 | sort | uniq -c`）：共 90 列；activated 71 列、proposed 17 列、deferred 2 列（G11、r3a L6）；另審查 F12 的 confused deputy 在「審查 F1～F12」列內標 deferred。v0.1.0 寫的「activated 54 列」少數了 1 列（同一個指令在 0bf1cd6 數出 55，SAI 稽核 r1 L-1）。
 
 ## 16. 文件權威表
 
@@ -304,11 +343,11 @@ UX 的做法清單（`docs/commercial-grade/UX_BENCHMARK.md` 第 3 節，做法 
 | `docs/commercial-grade/REPORT.md` | historical | 2026-12-11 起的工作報告；第 5 節的待決事項仍有效，由 PROJECT_STATE 第 8 項引用 |
 | `docs/commercial-grade/PHASE_RESULTS.md` | historical | Phase 0～4 自審紀錄，Round 2 以後的歷程在 PROJECT_STATE 第 7 項 |
 | `docs/commercial-grade/AUDIT_PROMPT.md` | supporting | 外部 audit 用的提示；沒有 Round 3 前端內容 |
-| `docs/commercial-grade/UX_TASKS.md` | supporting | U1、U3 的證據；檔案由 fix agent 擁有，本次未加權威註記 |
+| `docs/commercial-grade/UX_TASKS.md` | supporting | U1、U3 的證據，含桌面浮窗 T9 的 W1～W7 對照；檔案由 fix agent 擁有 |
 | `docs/commercial-grade/UX_BENCHMARK.md` | supporting | U2 的證據；同上，本次未加註記 |
-| `README.md` | supporting | 專案介紹與快速開始；部分說法過時（OC-04） |
+| `README.md` | supporting | 專案介紹與快速開始；PHI 說法已依程式改正（OC-04 已解決） |
 | `HANDOFF_NOTES.md` | historical | 舊的一鍵 demo 交接 |
-| `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` | supporting（衝突待決） | 自稱唯一完成定義（OC-05） |
+| `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` | supporting（和 ACCEPTANCE_CRITERIA 的關係待擁有者決定） | 自稱唯一完成定義（OC-05）；在擁有者決定前兩者都不得放寬；P0～P8 列在第 15 節 |
 | `doc/LLMEBM_OPERATIONS_RUNBOOK.md` | supporting | SQLite 備份還原步驟，仍有測試 `llmebm/tests/test_sqlite_backup.py` |
 | `doc/` 其他 13 份（LLMXX_*、LLMEBM_* 驗收與交接、RAG_LLM_RELATION、ROOTMEDICALS_A_DELIVERABLE_HANDOFF、procedure） | historical | 2026-06～07 的交付與驗收紀錄，早於 Phase 0 的安全修正 |
 
@@ -317,8 +356,70 @@ UX 的做法清單（`docs/commercial-grade/UX_BENCHMARK.md` 第 3 節，做法 
 | ID | 衝突 | 涉及 | 誰決定 |
 |---|---|---|---|
 | OC-01 | ~~程式碼的家~~：**已解決**（2026-12-12 09:12Z），擁有者選 SpadesZ/rootmedicals-a 並同意維持公開 | HANDOFF、REPORT、AUDIT_PROMPT、README | 擁有者（已決定） |
-| OC-02 | 〔Fix 4 已更正 UX_TASKS：浮窗在本 repo，T9 是浮窗任務〕`UX_TASKS.md` 說桌面浮窗（thin-capture client）在另一個 repo，但它就在本 repo `llmxx-client/apps/thin-capture-client`；Round 3 的 UI 範圍包含「client 交付流程」 | UX_TASKS、ACCEPTANCE_CRITERIA Round 3 | 擁有者／下一位審查者 |
-| OC-03 | 燈號值 `gray` 的意思不一致：網頁（`rm_ui.js`）是「無法判讀」，桌面浮窗（`doctor_alert_widget.py`）是「處理中」，浮窗的 `red` 才是「無法判讀」；REPORT 第 5 節第 11 項也寫客戶端灰燈是「處理中」。〔事實更正：Fix 4（0bf1cd6）起浮窗 gray 也是「無法判讀」，處理中改用另一個狀態 pending；REPORT 第 11 項已註記。擁有者仍可推翻〕 | INV-M9、F8 | 擁有者 |
-| OC-04 | README 寫「不記錄敏感患者隱私資料 (PHI)」，但 llmxx-server session 會保存 dx／tx／hx 72 小時（REPORT 第 5 節第 21 項） | README、第 5 節 | 下一個修文件的 agent（G9） |
-| OC-05 | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 自稱 llmebm 的「唯一完成定義」（2026-07-15 使用者指定），和 commercial-grade 的驗收條件是兩套；本 SAI 沒有把它的 P0～P8 收進來 | Master Checklist、ACCEPTANCE_CRITERIA | 擁有者 |
-| OC-06 | agent 規則說 Fix-3 收尾「進行中」，fix agent 報告說已完成（HEAD 2d28e9c、CI 綠）；以報告與 CI 為準記錄，但沒有獨立審查 | PROJECT_STATE 第 4 項 | 協調者 |
+| OC-02 | 〔**已解決**（證據，不是選邊）：Fix 4 已更正 UX_TASKS，浮窗在本 repo，T9 是浮窗任務；SAI 稽核 r1 加上 W1～W7 與必要 CI job，第 9 節寫明範圍（A-04）〕`UX_TASKS.md` 說桌面浮窗（thin-capture client）在另一個 repo，但它就在本 repo `llmxx-client/apps/thin-capture-client`；Round 3 的 UI 範圍包含「client 交付流程」 | UX_TASKS、ACCEPTANCE_CRITERIA Round 3 | 擁有者／下一位審查者 |
+| OC-03 | 燈號值 `gray` 的意思不一致：網頁（`rm_ui.js`）是「無法判讀」，桌面浮窗（`doctor_alert_widget.py`）是「處理中」，浮窗的 `red` 才是「無法判讀」；REPORT 第 5 節第 11 項也寫客戶端灰燈是「處理中」。〔事實更正：Fix 4（0bf1cd6）起浮窗 gray 也是「無法判讀」，處理中改用另一個狀態 pending；REPORT 第 11 項已註記。擁有者仍可推翻〕 | INV-M9、F8 | **已關閉（依據：已啟用的 F8「視覺一致」與 G6 審查 r3a M2 這個有約束力的發現，不是 fix agent 自選，也不是擁有者決定）**；擁有者仍可用 SAI 修訂改（PROJECT_STATE P6） |
+| OC-04 | 〔**已解決**，SAI 稽核 r1：README 改成實際的保存範圍與期限〕README 寫「不記錄敏感患者隱私資料 (PHI)」，但 llmxx-server session 會保存 dx／tx／hx 72 小時（REPORT 第 5 節第 21 項） | README、第 5 節 | 已由 G9 修正 |
+| OC-05 | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 自稱 llmebm 的「唯一完成定義」（2026-07-15 使用者指定），和 commercial-grade 的驗收條件是兩套。本 SAI 不選邊：清單的權威註記已改成「關係待擁有者決定，在那之前兩者都不得放寬」（SAI 稽核 r1 M-6 更正，原註記說它「不是唯一完成定義」等於先選了一邊）；P0～P8 的編號與清單自己記的狀態列在第 15 節 | Master Checklist、ACCEPTANCE_CRITERIA | 擁有者 |
+| OC-06 | 〔**已解決**：Round 3 review a（c5a9670）已獨立審過 Fix-3 的結果〕agent 規則說 Fix-3 收尾「進行中」，fix agent 報告說已完成（HEAD 2d28e9c、CI 綠）；以報告與 CI 為準記錄 | PROJECT_STATE 第 4 項 | 已由審查解決 |
+
+## 18. 修訂紀錄（v0.1.1-proposed，2026-12-12，SAI 稽核 r1 修正；全部 proposed，等 Owner Gate）
+
+每筆依第 14 節第 2 點寫七個欄位。沒有任何一筆降低或放寬既有條件；「行為」欄說的是程式已經做到、有測試的事，
+「文字」是本候選版新寫的規格句，等擁有者核准。
+
+**A-01 INV-M1 補上禁忌硬閘門的寫法規則**
+- 前一版：v0.1.0-proposed 的 INV-M1 只講「醫師原文與 LLM 改寫取聯集，LLM 改寫不能移除硬閘門」，沒有規定否定詞範圍、子句、中文、縮寫、不確定語氣。
+- 改了什麼：INV-M1 加 (a)～(f) 六點（第 6 節 INV-M1 列）：否定只到子句邊界與白名單修飾語、不確定語氣不算否定、中英與縮寫詞表、否定不跨欄位、不認得就往橘燈倒、兩個服務同一份規則檔。
+- 理由與證據：審查 r3a C1（Critical）在 c5a9670 用 7 個寫法（例如「Denies chest pain and reports active gastrointestinal bleeding」「上週顱內出血」「active UGIB」）讓抗凝處置在活動性出血下得到綠燈與 `evidence_backed=true`；Fix 4（d3a7462）改成共用規則檔，提交訊息記錄 c5a9670 上 ebm-rag 29 個、llmxx-server 25 個、跨服務 8 個測試是 `'green' != 'orange'`。
+- 受影響的需求與介面：INV-M1、INV-M2、PB-03；`ebm-rag/rag_core/core4_ragging/traffic_light.py`、`llmxx-server/server_app/core/clinical_safety.py`、兩份 `contraindication_rules.py`。
+- 相容與遷移：只會讓燈號更嚴（更多橘燈）；過去被當成「已否定」的跨子句寫法現在是橘燈，屬臨床行為改變，列入 PROJECT_STATE P4 請擁有者確認。
+- 受影響的測試與條件：第 6 節 INV-M1 列的測試函式；條件 G6（審查發現必修）、M5-3 不變。
+- 擁有者核准與啟用：未核准，proposed。行為由 G6 約束、已在 CI。
+
+**A-02 新增授權不變量 AZ-01：臨床 session 只屬於送出它的 client**
+- 前一版：v0.1.0-proposed 第 7 節沒有 client 之間的資料隔離；第 2 節把 `/demo/latest` 寫成醫師結果頁但沒說範圍。
+- 改了什麼：第 7 節加 AZ-01（主金鑰也不例外、舊資料 fail closed、回饋記錄 client）。
+- 理由與證據：審查 r3a H1（High）：另一把 client key 能讀到別的工作站的病例與病史；Fix 4（3088086）修正。
+- 受影響的需求與介面：M5-6、G6；`/api/demo/latest`、`/demo/latest`、`/api/sessions/{id}`、`/events`、`/api/client-sessions/{id}`、`/feedback`；`state_db.clinical_sessions.owner_client_id`。
+- 相容與遷移：升級前沒有 owner 的 session 任何 client 都讀不到（72 小時後本來就刪，PROJECT_STATE D16）；醫師要用和桌面擷取程式同一把工作站金鑰登入網頁。
+- 受影響的測試與條件：第 7 節 AZ-01 列的測試函式、e2e test_15。
+- 擁有者核准與啟用：未核准，proposed。行為由 G6 約束、已在 CI。
+
+**A-03 共用檔清單加上 `contraindication_rules.py`**
+- 前一版：第 3 節共用檔清單只有 service_auth、auth_fetch、body_limit、audit_chain。
+- 改了什麼：加上兩份 `contraindication_rules.py`（逐位元組相同）。
+- 理由與證據：Fix 4 新增這個檔，`tests/test_r3_fix4_contraindication_cross_service.py::SharedRuleSetTests::test_both_services_ship_the_same_rule_file` 比對 sha256。
+- 受影響的需求與介面：INV-M1；第 3 節維護規則。
+- 相容與遷移：無。
+- 受影響的測試與條件：上面那個測試。
+- 擁有者核准與啟用：未核准，proposed。
+
+**A-04 寫明 Round 3 的 UI 範圍包含桌面浮窗，並給它和網頁同樣嚴格的驗收對照**
+- 前一版：v0.1.0-proposed 只把浮窗列成 OC-02「擁有者／下一位審查者決定」；浮窗的真視窗測試在 CI 跳過。
+- 改了什麼：第 9 節寫明範圍（ACCEPTANCE_CRITERIA 原文「llmxx-server 醫師端／client 交付流程」已包含，不是新條件）；UX_TASKS T9 加 W1～W7；CI 加必要 job「desktop widget (PySide6 offscreen, py3.12)」，視窗測試不准跳過；第 11 節發布閘門加上這個 job 與 Windows 實機項目。
+- 理由與證據：SAI 稽核 r1 H-3、OD-10「不能只有驗收後端功能 前端一樣重要」。W1～W4 的新測試在舊浮窗上是紅的（HIS 文字被當 HTML、視窗超出螢幕、元件沒有文字名稱、詳情只能用滑鼠打開），浮窗 v0.9 修正。
+- 受影響的需求與介面：U1～U7、F1～F8；`doctor_alert_widget.py`；`.github/workflows/ci.yml`。
+- 相容與遷移：浮窗多一個「詳情與來源」按鈕；視窗不會再大於螢幕。
+- 受影響的測試與條件：`llmxx-server/tests/test_sai_r1_desktop_widget_acceptance.py`、`llmxx-server/tests/test_r3_fix4_desktop_widget.py`。條件文字沒改。
+- 擁有者核准與啟用：範圍說明照既有條件；W1～W7 的寫法 proposed。
+
+**A-05 啟用時釘住固定規格 SHA**
+- 前一版：第 0 節規格 SHA 欄是一條指令，任何文件修改都會改變它。
+- 改了什麼：第 14 節第 8 點：啟用時填固定 40 字元 SHA；之後的修改要成為新版本。
+- 理由與證據：SAI 稽核 r1 L-3。
+- 受影響的需求與介面：第 0 節登錄表、第 14 節。
+- 相容與遷移：無；目前沒有啟用的版本。
+- 受影響的測試與條件：無。
+- 擁有者核准與啟用：未核准，proposed。
+
+**A-06 事實更正與衝突處理（不改任何條件）**
+- 前一版：v0.1.0-proposed 的第 3、5、12、13、15、16、17 節。
+- 改了什麼：舊家 SHA 改成本 repo SHA；ICD 主檔待決有了編號（PROJECT_STATE P10）；OD-13、OD-14 寫上編號與原話；PB-01 引用真的測「沒有寫回路徑」的測試；M0-1 引用三個服務的路由清單測試；第 15 節加上審查 r3a 每個發現與 Master Checklist P0～P8；OC-02、OC-04、OC-06 關閉；OC-03 依 F8 與 G6 關閉（擁有者仍可改）；OC-05 的註記改成不選邊。
+- 理由與證據：SAI 稽核 r1 M-1、M-3、M-5、M-6、M-7、M-8、L-1、L-2、L-4、L-5。
+- 受影響的需求與介面：無介面改變。
+- 相容與遷移：無。
+- 受影響的測試與條件：新增 `llmxx-server/tests/test_sai_r1_route_inventory.py`、`llmebm/tests/test_sai_r1_route_inventory.py`；條件不變。
+- 擁有者核准與啟用：未核准，proposed。
+
+另提（不是修訂，寫在這裡給擁有者看）：審查 r3a C1 證明「關鍵字前面有否定詞就整句不算」會被換句話繞過（PROJECT_STATE RJ-11）。
+比關鍵字規則更穩的做法（B-16 安全閘門只讀原文、B-19 NegEx／ConText 式斷言解析或結構化病史欄位）是 Proposed，要擁有者核准才會進 SAI。
