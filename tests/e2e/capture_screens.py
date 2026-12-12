@@ -5,7 +5,9 @@
      （ROOTMEDICALS_E2E_BROWSER=chrome 改用 Chrome）。檔名 <nn>-<task>-<state>-<width>.png，nn 對應 UX_TASKS.md 的任務編號。
      截圖不 commit 進 repo。
 維護提醒: 畫面 id 改了要同步這裡與 test_browser_e2e.py；新增任務或狀態時同步 docs/commercial-grade/UX_TASKS.md。
-版本: v0.2（2026-12-12 Round 3 Fix-3：重寫成依任務命名、等待畫面狀態而不是固定秒數、補 loading／error／
+版本: v0.3（2026-12-12 Round 3 Fix-4：新增 01-doctor-orange-bleeding-words（C1）、01-doctor-other-workstation（H1）、
+      03-doctor-missing-icd 改用會變灰燈的病例（M1）、05 走首頁→Cardiology→AF（M3）、07-admin-query-result 含整頁（M5））
+  v0.2（2026-12-12 Round 3 Fix-3：重寫成依任務命名、等待畫面狀態而不是固定秒數、補 loading／error／
       欄位錯誤／服務停機（灰色無法判讀）狀態；拿掉 before 模式——修正前的截圖已在 before/ 資料夾）
   v0.1（2026-12-11 建立，WIP 未審查）
 """
@@ -59,6 +61,17 @@ def sign_in(driver, service: str, key: str | None = None) -> None:
     driver.find_element(By.ID, "rm-signin-submit").click()
     if key is None:
         wait(driver).until(EC.invisibility_of_element_located((By.ID, "rm-signin-dialog")))
+
+
+def switch_doctor_key(driver, stack, key: str) -> None:
+    """Sign out of the doctor page and sign in again with another workstation key."""
+    driver.find_element(By.ID, "signOutBtn").click()
+    wait(driver).until(lambda d: d.find_elements(By.ID, "signInBtn") or d.find_elements(By.ID, "rm-signin-dialog"))
+    driver.get(stack.url("llmxx-server", "/demo/latest"))
+    sign_in(driver, "llmxx-server", key=key)
+    wait(driver).until(EC.invisibility_of_element_located((By.ID, "rm-signin-dialog")))
+    driver.get(stack.url("llmxx-server", "/demo/latest"))
+    time.sleep(1.0)
 
 
 def open_signed_in(driver, stack, service: str, path: str) -> None:
@@ -123,6 +136,19 @@ def main(out_dir: str) -> None:
         wait(driver).until(EC.visibility_of_element_located((By.ID, "rm-cite-dialog")))
         shoot(driver, out, "01-doctor-citation")
         driver.find_element(By.ID, "rm-cite-close").click()
+        # C1: bleeding written as an abbreviation after "s/p" is still orange (shown, then the original case again).
+        stack.seed_intake(H.synthetic_intake("shot-c1-ich", **dict(H.AF_BLEEDING_CASE, s="Not on aspirin now major bleeding last week")))
+        driver.find_element(By.ID, "refreshBtn").click()
+        doctor_ready(driver, "orange")
+        shoot(driver, out, "01-doctor-orange-bleeding-words")
+        # H1: another workstation's key sees none of these cases.
+        switch_doctor_key(driver, stack, H.WARD_KEYS["e2e-ward-b"])
+        wait(driver).until(lambda d: "這個登入身分還沒有病例" in d.find_element(By.ID, "pageStateText").text)
+        shoot(driver, out, "01-doctor-other-workstation")
+        switch_doctor_key(driver, stack, H.KEYS[H.SERVICE_KEY["llmxx-server"]])
+        stack.seed_intake(H.synthetic_intake("shot-af-bleeding-2", **H.AF_BLEEDING_CASE))
+        driver.find_element(By.ID, "refreshBtn").click()
+        doctor_ready(driver, "orange")
 
         # ---- 02 doctor accepts or overrides with a reason ----
         driver.find_element(By.ID, "fbOverride").click()
@@ -142,7 +168,7 @@ def main(out_dir: str) -> None:
         shoot(driver, out, "02-feedback-accept-saved", element_id="feedbackForm")
 
         # ---- 03 incomplete record / evidence service down ----
-        stack.seed_intake(H.synthetic_intake("shot-no-icd", **dict(H.AF_BLEEDING_CASE, icd="")))
+        stack.seed_intake(H.synthetic_intake("shot-no-icd", **dict(H.AR_CASE, icd="")))
         driver.find_element(By.ID, "refreshBtn").click()
         time.sleep(1.5)
         doctor_ready(driver)
@@ -189,13 +215,17 @@ def main(out_dir: str) -> None:
         # ---- 05 browse a topic ----
         open_signed_in(driver, stack, "llmebm", "/")
         shoot(driver, out, "05-home-specialties")
-        first = wait(driver).until(lambda d: (d.find_elements(
-            By.CSS_SELECTOR, "#specialties-grid-container button, #specialties-grid-container a") or [None])[0])
-        first.click()
+        cardiology = wait(driver).until(lambda d: next(
+            (b for b in d.find_elements(By.CSS_SELECTOR, "#specialties-grid-container button") if b.text == "Cardiology"),
+            None))
+        cardiology.click()
         wait(driver).until(lambda d: d.find_element(By.ID, "specialty-tree-container").text.strip() != "")
         time.sleep(0.5)
         shoot(driver, out, "05-home-tree")
-        driver.get(stack.url("llmebm", "/topic/atrial-fibrillation"))
+        af = next(a for a in driver.find_elements(By.CSS_SELECTOR, "#specialty-tree-container a")
+                  if a.text == "Atrial Fibrillation")
+        af.click()
+        wait(driver).until(lambda d: d.current_url.endswith("/topic/atrial-fibrillation"))
         time.sleep(2.0)
         shoot(driver, out, "05-topic-af")
 
@@ -230,6 +260,7 @@ def main(out_dir: str) -> None:
         run.click()
         wait(driver, 30).until(lambda d: d.find_elements(By.CSS_SELECTOR, "#rag-query-status [data-light]"))
         shoot(driver, out, "07-admin-query-result", element_id="rag-query-status")
+        shoot(driver, out, "07-admin-query-result-full", full=True)
         driver.find_element(By.ID, "nav-system-tab").click()
         time.sleep(0.6)
         shoot(driver, out, "07-admin-system")
