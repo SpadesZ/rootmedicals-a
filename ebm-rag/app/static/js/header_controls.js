@@ -1,7 +1,8 @@
 /*
  * 檔案路徑: rootmedicals-a/ebm-rag/app/static/js/header_controls.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.3（Round 3 Fix-3, 2026-12-11）：字級按鈕的 aria-label 以可見文字 A-/A/A+ 開頭（WCAG 2.5.3）；Documentation 改成真的 button，移除重複的 keydown 開啟。
+ * 版本: v0.4（Round 3 Fix-4, 2026-12-12，審查 r3a M4）：快速說明改成繁體中文。
+ *   v0.3（Round 3 Fix-3, 2026-12-11）：字級按鈕的 aria-label 以可見文字 A-/A/A+ 開頭（WCAG 2.5.3）；Documentation 改成真的 button，移除重複的 keydown 開啟。
  * 說明: RAG 管理介面前端靜態資源。
  * 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
  * ----------------------------------------------------------------------------------------------------
@@ -165,7 +166,7 @@ Description: Shared header controls for local documentation, UI scale, and brows
         panel.style.fontFamily = "'Inter', -apple-system, sans-serif";
 
         const title = document.createElement('h2');
-        title.textContent = 'RootMedicals Demo Quick Guide';
+        title.textContent = 'RootMedicals 證據庫快速說明';
         title.style.margin = '0 0 12px';
         title.style.color = '#005b6e';
         title.style.fontSize = '18px';
@@ -176,11 +177,11 @@ Description: Shared header controls for local documentation, UI scale, and brows
         guideList.style.lineHeight = '1.7';
         guideList.style.fontSize = '13px';
         [
-            'Main page uploads a PDF and shows extraction progress.',
-            'Admin Viewer opens processed papers and supports safe purge confirmation.',
-            'RAG Operations checks readiness, indexes selected papers, and runs Query Tester.',
-            'Demo-only synthetic fallback is controlled inside Query Tester and remains gated by verifier scoring.',
-            'LAVA Setup manages provider connections and task bindings.'
+            '首頁：上傳 PDF，看擷取進度，處理中可以停止。',
+            '管理後台 › 文獻：打開已處理的文獻；刪除前會再確認一次。',
+            '管理後台 › 索引與查詢：檢查索引是否就緒、把選好的文獻加入索引、試查詢並看燈號原因。',
+            '展示用的合成資料只在開發環境的查詢測試裡出現，而且仍要通過驗證。',
+            'LAVA 設定：管理模型供應商連線與任務對應。'
         ].forEach((itemText) => {
             const item = document.createElement('li');
             item.textContent = itemText;
@@ -195,7 +196,7 @@ Description: Shared header controls for local documentation, UI scale, and brows
 
         const adminButton = document.createElement('button');
         adminButton.type = 'button';
-        adminButton.textContent = 'Open Admin';
+        adminButton.textContent = '打開管理後台';
         adminButton.style.background = '#005b6e';
         adminButton.style.color = '#ffffff';
         adminButton.style.border = 'none';
@@ -208,7 +209,7 @@ Description: Shared header controls for local documentation, UI scale, and brows
 
         const lavaButton = document.createElement('button');
         lavaButton.type = 'button';
-        lavaButton.textContent = 'Open LAVA';
+        lavaButton.textContent = '打開 LAVA 設定';
         lavaButton.style.background = '#374151';
         lavaButton.style.color = '#ffffff';
         lavaButton.style.border = 'none';
@@ -221,7 +222,7 @@ Description: Shared header controls for local documentation, UI scale, and brows
 
         const closeButton = document.createElement('button');
         closeButton.type = 'button';
-        closeButton.textContent = 'Close';
+        closeButton.textContent = '關閉';
         closeButton.style.background = '#ffffff';
         closeButton.style.color = '#374151';
         closeButton.style.border = '1px solid #d1d5db';

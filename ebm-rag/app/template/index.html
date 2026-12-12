@@ -1,7 +1,9 @@
 <!--
   檔案路徑: rootmedicals-a/ebm-rag/app/template/index.html
   產生時間: 2026-06-17 16:10 +08:00
-  版本: v0.2（Round 3 Fix-3, 2026-12-11）：字級 ≥14px、對比 AA；Choose File 改成 button；確認改用 RMUI.confirm；加入停止處理與狀態列；手機版不橫向捲動。
+  版本: v0.3（Round 3 Fix-4, 2026-12-12，審查 r3a M4）：頁面改成繁體中文；閒置時「停止處理」真的隱藏（[hidden] 優先於按鈕樣式）；
+        狀態徽章欄不裁切；移除和頁首「管理後台」重複的 Admin 按鈕。
+  v0.2（Round 3 Fix-3, 2026-12-11）：字級 ≥14px、對比 AA；Choose File 改成 button；確認改用 RMUI.confirm；加入停止處理與狀態列；手機版不橫向捲動。
   說明: RAG 管理介面 Jinja/HTML 模板。
   交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
   ----------------------------------------------------------------------------------------------------
@@ -15,11 +17,11 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
 ----------------------------------------------------------------------------------------------------
 -->
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RootMedicals - EBMRAG Center</title>
+    <title>RootMedicals 文獻匯入</title>
     <link rel="stylesheet" href="/static/css/style.css">
     
     <style>
@@ -208,6 +210,11 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
             padding: 0 4px;
         }
 
+        /* Fix-4 M4：[hidden] 一律隱藏（.rm-btn 的 display 規則原本蓋過它，閒置時「停止處理」還看得到）。 */
+        [hidden] { display: none !important; }
+        /* Fix-4 M4：狀態欄依內容寬度，不跟其他欄平分，徽章不會被裁成「ROCESSING」。 */
+        .strip-actions { flex: 0 0 auto; overflow: visible; }
+        .badge-status { white-space: nowrap; }
         .badge-status { 
             padding: 2px 6px; 
             border-radius: 3px; 
@@ -395,23 +402,22 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
 
     <main class="main-wrapper">
         <div style="margin-bottom:12px;text-align:right">
-          <a href="/lava" class="rag-top-link" style="background:#005b6e;color:#fff;padding:6px 14px;border-radius:6px;font-size:14px;text-decoration:none;font-weight:600">⚡ LAVA Setup</a>
-          <a href="/admin" style="background:#6b7280;color:#fff;padding:6px 14px;border-radius:6px;font-size:14px;text-decoration:none;font-weight:600;margin-left:8px">Admin</a>
+          <a href="/lava" class="rag-top-link" style="background:#005b6e;color:#fff;padding:6px 14px;border-radius:6px;font-size:14px;text-decoration:none;font-weight:600">⚡ LAVA 設定</a>
         </div>
         <div class="rag-card">
             <div class="card-body">
                 
                 <div class="section-label">
-                    Medicine Journal Document 
-                    <span class="required-badge">REQUIRED</span>
+                    醫學文獻 PDF
+                    <span class="required-badge">必填</span>
                 </div>
                 
-                <label for="file-input" class="rm-sr-only">Medicine journal PDF</label>
+                <label for="file-input" class="rm-sr-only">醫學文獻 PDF</label>
                 <div class="custom-upload-group">
-                    <button type="button" class="btn-choose-file" id="btn-trigger-file" aria-describedby="filename-text file-error">Choose PDF</button>
-                    <div class="filename-display" id="filename-text" aria-live="polite">No file chosen</div>
+                    <button type="button" class="btn-choose-file" id="btn-trigger-file" aria-describedby="filename-text file-error">選擇 PDF</button>
+                    <div class="filename-display" id="filename-text" aria-live="polite">尚未選擇檔案</div>
                     <button type="button" class="btn-execute-inline" id="btn-execute">
-                        Extract
+                        開始擷取
                         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                             <path d="M8,5.14V19.14L19,12.14L8,5.14Z" />
                         </svg>
@@ -419,20 +425,20 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
                     <input type="file" id="file-input" class="rm-sr-only" tabindex="-1" accept="application/pdf">
                 </div>
                 <p id="file-error" class="rm-field__error" role="alert"></p>
-                <div class="support-hint">PDF only (text-based journal articles). After you press Extract you confirm once; the pages are then processed in five steps shown below, and you can stop at any time.</div>
+                <div class="support-hint">只收 PDF（有文字層的期刊文章或指引）。按「開始擷取」後會先確認一次，接著分成下方五個步驟處理，處理中可以隨時停止。</div>
 
                 <div class="history-section">
                     <div class="history-header-mini">
-                        <h2 class="history-title-text">Processed files</h2>
+                        <h2 class="history-title-text">已處理的檔案</h2>
                         <div>
-                            <button type="button" id="btn-toggle-view" class="btn-mini-tool" aria-expanded="true" aria-controls="history-container">Show latest only</button>
-                            <button type="button" id="btn-refresh" class="btn-mini-tool" style="margin-left:6px;">Refresh</button>
+                            <button type="button" id="btn-toggle-view" class="btn-mini-tool" aria-expanded="true" aria-controls="history-container">只顯示最新一筆</button>
+                            <button type="button" id="btn-refresh" class="btn-mini-tool" style="margin-left:6px;">重新整理</button>
                         </div>
                     </div>
                     
                     <div id="history-container" aria-live="polite">
                         <div style="text-align:center; padding:10px; color:#4b5563; font-size:14px; font-weight:bold;">
-                            Loading processed files…
+                            正在載入已處理的檔案…
                         </div>
                     </div>
                 </div>
@@ -445,39 +451,39 @@ Description: Main RAG pipeline upload page with wired history-to-admin navigatio
                 <div class="pipeline-status">
                     <div class="step" id="step-rasterize">
                         <div class="step-dot">1</div>
-                        <div class="step-label">RASTERIZE</div>
+                        <div class="step-label">轉成影像</div>
                     </div>
                     <div class="step" id="step-layout">
                         <div class="step-dot">2</div>
-                        <div class="step-label">LAYOUT</div>
+                        <div class="step-label">版面分析</div>
                     </div>
                     <div class="step" id="step-crop">
                         <div class="step-dot">3</div>
-                        <div class="step-label">CROP</div>
+                        <div class="step-label">切出區塊</div>
                     </div>
                     <div class="step" id="step-recognize">
                         <div class="step-dot">4</div>
-                        <div class="step-label">RECOGNIZE</div>
+                        <div class="step-label">文字辨識</div>
                     </div>
                     <div class="step" id="step-reconstruct">
                         <div class="step-dot">5</div>
-                        <div class="step-label">RECONSTRUCT</div>
+                        <div class="step-label">重建全文</div>
                     </div>
                 </div>
                 
                 <div class="run-controls">
-                    <p id="run-status" class="run-status" role="status" aria-live="polite">Choose a PDF and press Extract to start.</p>
-                    <button type="button" id="btn-cancel-run" class="rm-btn rm-btn--secondary" hidden>Stop processing</button>
+                    <p id="run-status" class="run-status" role="status" aria-live="polite">選一個 PDF，再按「開始擷取」。</p>
+                    <button type="button" id="btn-cancel-run" class="rm-btn rm-btn--secondary" hidden>停止處理</button>
                 </div>
-                <div id="log-console" role="log" aria-label="Processing log">Waiting for a file…</div>
+                <div id="log-console" role="log" aria-label="處理紀錄">等待檔案…</div>
 
             </div>
         </div>
 
     </main>
 
-    <div id="current-pid-label" style="display:none;">Ready</div>
+    <div id="current-pid-label" style="display:none;">就緒</div>
     
-    <script src="/static/js/index.js?v=20261211-r3"></script>
+    <script src="/static/js/index.js?v=20261212-fix4"></script>
 </body>
 </html>

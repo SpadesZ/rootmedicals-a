@@ -1,7 +1,8 @@
 <!--
   檔案路徑: rootmedicals-a/ebm-rag/app/template/_header.html
   產生時間: 2026-06-17 16:10 +08:00
-  版本: v0.3（Round 3 Fix-3, 2026-12-11）：字體按鈕的 aria-label 含可見文字（WCAG 2.5.3）。
+  版本: v0.4（Round 3 Fix-4, 2026-12-12，審查 r3a M4）：頁首文字改成繁體中文（與醫師、Medpilot 頁一致）。
+  v0.3（Round 3 Fix-3, 2026-12-11）：字體按鈕的 aria-label 含可見文字（WCAG 2.5.3）。
   說明: RAG 管理介面 Jinja/HTML 模板。
   交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
   ----------------------------------------------------------------------------------------------------
@@ -31,23 +32,23 @@ Round 3 Fix-3 (2026-12-11): Documentation is a real <button>; inline onmouseover
 <header class="top-bar" style="background: #005b6e; padding: 12px 25px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 12px rgba(0,0,0,0.15); position: relative; z-index: 100;">
     
     <div class="top-bar-left" style="display: flex; align-items: center;">
-        <a href="/" style="display: flex; align-items: center; cursor: pointer; text-decoration: none; color: white;" title="Return to RAG Control Center">
+        <a href="/" style="display: flex; align-items: center; cursor: pointer; text-decoration: none; color: white;" title="回到文獻匯入首頁">
             <img id="system-brand-logo" src="" alt="" style="display: none; height: 32px; margin-right: 12px; border-radius: 4px; background: white; padding: 2px;">
             <span class="brand-name" id="system-brand-name" style="font-weight: 800; font-size: 19px; letter-spacing: 0.5px; color: #ffffff;">
-                Rootmedicals-EBMRAG Center
+                RootMedicals 證據庫
             </span>
         </a>
         <div style="height: 24px; width: 1px; background-color: rgba(255,255,255,0.3); margin: 0 15px;"></div>
-        <span class="top-link" style="color: #e0f2f1; font-size: 14px; font-weight: 500; letter-spacing: 0.5px;">Knowledge Injector</span>
+        <span class="top-link" style="color: #e0f2f1; font-size: 14px; font-weight: 500; letter-spacing: 0.5px;">文獻匯入與管理</span>
     </div>
     
     <div class="top-bar-right" style="display: flex; align-items: center;">
-        <button type="button" id="btn-open-documentation" class="top-link rm-header-link" title="Open RootMedicals demo quick guide">
-            <span aria-hidden="true">&#8505;</span> Documentation
+        <button type="button" id="btn-open-documentation" class="top-link rm-header-link" title="打開快速說明">
+            <span aria-hidden="true">&#8505;</span> 說明
         </button>
         
-        <a href="/admin" class="top-link admin-link" title="RAG System Settings">
-            <span aria-hidden="true" style="margin-right: 6px; font-size: 16px;">&#9881;</span> Admin Panel
+        <a href="/admin" class="top-link admin-link" title="文獻、索引與系統設定">
+            <span aria-hidden="true" style="margin-right: 6px; font-size: 16px;">&#9881;</span> 管理後台
         </a>
 
         <div style="height: 24px; width: 1px; background-color: rgba(255,255,255,0.3); margin: 0 20px;"></div>
@@ -62,4 +63,4 @@ Round 3 Fix-3 (2026-12-11): Documentation is a real <button>; inline onmouseover
 <link rel="stylesheet" href="/static/css/rm_ui.css?v=0.1">
 <script src="/static/js/auth_fetch.js?v=0.4"></script>
 <script src="/static/js/rm_ui.js?v=0.2"></script>
-<script defer src="/static/js/header_controls.js?v=20260611a"></script>
+<script defer src="/static/js/header_controls.js?v=20261212-fix4"></script>

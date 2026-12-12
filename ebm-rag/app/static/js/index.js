@@ -1,7 +1,9 @@
 /*
  * 檔案路徑: rootmedicals-a/ebm-rag/app/static/js/index.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v1.2（Round 3 Fix-3, 2026-12-11）
+ * 版本: v1.3（Round 3 Fix-4, 2026-12-12，審查 r3a M4）：上傳頁的按鈕、狀態、錯誤與確認視窗改成繁體中文（與醫師、Medpilot
+ *       頁一致）；處理狀態徽章用中文字（處理中／完成／失敗／已停止）且不會被裁切。
+ *   v1.2（Round 3 Fix-3, 2026-12-11）
  * 說明: RAG 管理介面前端靜態資源。
  * 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
  * ----------------------------------------------------------------------------------------------------
@@ -39,7 +41,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const runStatus = document.getElementById('run-status');
     const btnCancel = document.getElementById('btn-cancel-run');
     const fileError = document.getElementById('file-error');
-    const EXECUTE_LABEL = 'Extract';
+    const EXECUTE_LABEL = '開始擷取';
     const MAX_POLL_FAILURES = 8;
     let pollFailures = 0;
     
@@ -134,7 +136,7 @@ document.addEventListener("DOMContentLoaded", () => {
             historyContainer.replaceChildren();
             
             if (!Array.isArray(data) || data.length === 0) {
-                setHistoryMessage('No files processed yet. Choose a PDF above and press Extract.');
+                setHistoryMessage('還沒有處理過的檔案。請在上方選一個 PDF，再按「開始擷取」。');
                 return;
             }
             
@@ -143,7 +145,7 @@ document.addEventListener("DOMContentLoaded", () => {
             });
             
         } catch (error) { 
-            setHistoryMessage('Could not load the processed files. Press Refresh to try again.', true);
+            setHistoryMessage('無法載入已處理的檔案。請按「重新整理」再試一次。', true);
         }
     };
 
@@ -164,7 +166,12 @@ document.addEventListener("DOMContentLoaded", () => {
         const safeFilename = escapeHtml(item.filename);
         const safePaperId = escapeHtml(item.paper_id);
         const safeDuration = escapeHtml(item.duration);
-        const safeStatus = escapeHtml(String(item.status || '').toUpperCase());
+        // M4：狀態用中文字（顏色不是唯一訊號），不再用全大寫英文（會被欄寬裁切）。
+        const rawStatus = String(item.status || '').toLowerCase();
+        const statusWord = rawStatus === 'success' ? '完成'
+            : rawStatus === 'processing' ? '處理中'
+            : rawStatus === 'cancelled' ? '已停止' : '失敗';
+        const safeStatus = escapeHtml(statusWord);
         
         // Done = green, still running = gray, anything else (failed / cancelled) = red. Text always says which.
         let statusColor = '#b91c1c';
@@ -181,7 +188,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 </div>
                 
                 <div class="strip-item" style="flex: 1.5; font-family: monospace; color: var(--rag-primary);">
-                    ID: ${safePaperId}
+                    代號：${safePaperId}
                 </div>
                 
                 <div class="strip-item" style="flex: 2; color: #4b5563;">
@@ -192,12 +199,12 @@ document.addEventListener("DOMContentLoaded", () => {
                     ${safeDuration}
                 </div>
                 
-                <div class="strip-item" style="flex: 1; text-align: right; display: flex; align-items: center; justify-content: flex-end;">
+                <div class="strip-item strip-actions" style="text-align: right; display: flex; align-items: center; justify-content: flex-end;">
                     <span class="badge-status" style="background: ${statusColor}; margin-right: 8px;">
                         ${safeStatus}
                     </span>
                     
-                    <button type="button" class="btn-history-execution" data-paper-id="${safePaperId}" title="Open this paper in Admin Viewer" aria-label="Open ${safeFilename} in Admin Viewer">
+                    <button type="button" class="btn-history-execution" data-paper-id="${safePaperId}" title="在管理後台打開這份文獻" aria-label="在管理後台打開 ${safeFilename}">
                         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                             <path d="M8,5.14V19.14L19,12.14L8,5.14Z" />
                         </svg>
@@ -218,19 +225,19 @@ document.addEventListener("DOMContentLoaded", () => {
         if (isMinimized === false) {
             isMinimized = true;
             historyContainer.classList.add('minimized');
-            btnToggleView.textContent = 'Show all';
+            btnToggleView.textContent = '顯示全部';
             btnToggleView.setAttribute('aria-expanded', 'false');
         } else {
             isMinimized = false;
             historyContainer.classList.remove('minimized');
-            btnToggleView.textContent = 'Show latest only';
+            btnToggleView.textContent = '只顯示最新一筆';
             btnToggleView.setAttribute('aria-expanded', 'true');
         }
     });
 
     // 綁定「重新整理」歷史清單按鈕事件
     btnRefresh.addEventListener('click', () => {
-        setHistoryMessage('Refreshing…');
+        setHistoryMessage('重新整理中…');
         fetchHistory();
     });
 
@@ -241,7 +248,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         const paperId = targetBtn.getAttribute('data-paper-id');
         if (paperId === null || paperId.trim() === '') {
-            window.RMUI.notify('This row has no paper ID, so it cannot be opened. Press Refresh and try again.', 'error');
+            window.RMUI.notify('這一列沒有文獻代號，無法開啟。請按「重新整理」再試一次。', 'error');
             return;
         }
         window.location.href = `/admin?paper_id=${encodeURIComponent(paperId.trim())}`;
@@ -259,10 +266,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // F3: the same rules the server enforces (PDF only, size limit) are checked here first, next to the field.
     const validateFile = (file) => {
-        if (!file) return 'Choose a PDF file first.';
+        if (!file) return '請先選一個 PDF 檔。';
         const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
-        if (!isPdf) return 'This file is not a PDF. Choose a .pdf file.';
-        if (file.size === 0) return 'This file is empty. Choose another PDF.';
+        if (!isPdf) return '這個檔案不是 PDF。請選 .pdf 檔。';
+        if (file.size === 0) return '這個檔案是空的。請選另一個 PDF。';
         return '';
     };
 
@@ -298,13 +305,17 @@ document.addEventListener("DOMContentLoaded", () => {
     const readError = async (response) => {
         try {
             const payload = await response.json();
-            if (payload && typeof payload.detail === 'string') return payload.detail;
+            const detail = payload && typeof payload.detail === 'string' ? payload.detail : '';
+            // 伺服器的固定英文說明對應成中文；不認得的說明不直接顯示。
+            if (/not a pdf/i.test(detail)) return '檔案內容不是 PDF（檔頭不對）。請選真正的 .pdf 檔。';
+            if (/file ?name|filename/i.test(detail)) return '檔名不能使用。請把檔名改成只有英數字、底線或連字號後再上傳。';
         } catch (error) {
             // fall through to the generic text
         }
-        if (response.status === 413) return 'The file is larger than the upload limit. Choose a smaller PDF.';
-        if (response.status === 401 || response.status === 403) return 'You are not signed in. Sign in and try again.';
-        return 'The server could not accept the file. Try again in a moment.';
+        if (response.status === 413) return '檔案超過上傳大小上限。請選小一點的 PDF。';
+        if (response.status === 401 || response.status === 403) return '你還沒有登入。請登入後再試一次。';
+        if (response.status === 400 || response.status === 422) return '伺服器不接受這個檔案。請確認是可讀的 PDF 後再試一次。';
+        return '伺服器暫時無法接收檔案。請稍後再試。';
     };
 
     btnExecute.addEventListener('click', async () => {
@@ -316,10 +327,11 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         setFileError('');
         const ok = await window.RMUI.confirm({
-            title: 'Extract this PDF?',
-            message: `The file "${fileInput.files[0].name}" will be uploaded and processed in five steps (it can take several minutes).`,
-            detail: 'You can stop it while it runs. Nothing is added to the evidence index until an administrator indexes it.',
-            confirmLabel: 'Start extraction'
+            title: '要擷取這個 PDF 嗎？',
+            message: `檔案「${fileInput.files[0].name}」會上傳並分五個步驟處理（可能需要幾分鐘）。`,
+            detail: '處理中可以隨時停止。管理員建立索引之前，這份文獻不會進入證據庫。',
+            confirmLabel: '開始擷取',
+            cancelLabel: '取消'
         });
         if (ok) runPipeline();
     });
@@ -327,10 +339,10 @@ document.addEventListener("DOMContentLoaded", () => {
     btnCancel.addEventListener('click', async () => {
         if (!currentPaperId) return;
         const ok = await window.RMUI.confirm({
-            title: 'Stop processing this PDF?',
-            message: 'Processing stops after the current step finishes. Pages already processed are kept; you can upload the file again later.',
-            confirmLabel: 'Stop processing',
-            cancelLabel: 'Keep processing',
+            title: '要停止處理這個 PDF 嗎？',
+            message: '會在目前這個步驟做完後停止。已處理的頁面會保留；之後可以再上傳一次。',
+            confirmLabel: '停止處理',
+            cancelLabel: '繼續處理',
             danger: true
         });
         if (!ok) return;
@@ -342,10 +354,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 btnCancel.disabled = false;
                 return;
             }
-            setRunStatus('Stopping after the current step…');
-            log('Stop requested. Waiting for the current step to finish…', true);
+            setRunStatus('目前步驟做完後就會停止…');
+            log('已要求停止，等目前步驟做完…', true);
         } catch (error) {
-            setRunStatus('Could not reach the server to stop processing. Check the connection and try again.', true);
+            setRunStatus('連不到伺服器，無法停止。請確認網路後再試一次。', true);
             btnCancel.disabled = false;
         }
     });
@@ -356,12 +368,12 @@ document.addEventListener("DOMContentLoaded", () => {
     
     const runPipeline = async () => {
         btnExecute.disabled = true; 
-        btnExecute.textContent = 'Processing…';
-        setRunStatus('Uploading…');
+        btnExecute.textContent = '處理中…';
+        setRunStatus('上傳中…');
         
         clearLog();
         const targetFile = fileInput.files[0];
-        log(`System is starting the extraction pipeline for: ${targetFile.name}`);
+        log(`開始擷取：${targetFile.name}`);
         
         const formData = new FormData(); 
         formData.append('file', targetFile);
@@ -374,7 +386,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!response.ok) {
                 const message = await readError(response);
                 setFileError(message);
-                setRunStatus('The file was not accepted. See the message next to the file field.', true);
+                setRunStatus('檔案沒有被接受，原因寫在檔案欄位下方。', true);
                 log(message, false, true);
                 resetExecute();
                 return;
@@ -383,19 +395,19 @@ document.addEventListener("DOMContentLoaded", () => {
             
             if (data.status === 'success') {
                 currentPaperId = data.paper_id;
-                log(`Paper ID assigned: ${currentPaperId}`);
-                log(`Step 1 of 5: rasterizing pages…`);
-                setRunStatus('Processing step 1 of 5…');
+                log(`文獻代號：${currentPaperId}`);
+                log(`第 1／5 步：轉成頁面影像…`);
+                setRunStatus('處理中：第 1／5 步…');
                 btnCancel.hidden = false;
                 startPolling();
             } else {
-                setRunStatus('The server did not start the extraction. Try again.', true);
+                setRunStatus('伺服器沒有開始擷取。請再試一次。', true);
                 resetExecute();
             }
         } catch (error) {
             // 上傳失敗：網路中斷等
-            setRunStatus('Could not reach the server. Check the connection and try again.', true);
-            log('Upload failed: the server could not be reached.', false, true);
+            setRunStatus('連不到伺服器。請確認網路後再試一次。', true);
+            log('上傳失敗：連不到伺服器。', false, true);
             resetExecute();
         }
     };
@@ -423,16 +435,19 @@ document.addEventListener("DOMContentLoaded", () => {
                 const doneSteps = Object.values(data.steps || {}).filter(Boolean).length;
                 if (!data.details.error && data.is_complete !== true) {
                     setRunStatus(data.details.cancel_requested
-                        ? 'Stopping after the current step…'
-                        : `Processing step ${Math.min(doneSteps + 1, 5)} of 5…`);
+                        ? '目前步驟做完後就會停止…'
+                        : `處理中：第 ${Math.min(doneSteps + 1, 5)}／5 步…`);
                 }
                 
                 // 處理底層傳回的中斷（失敗或操作者停止）；伺服器只給固定說明，不給例外原文
                 if (data.details.error !== null && data.details.error !== undefined) {
                     clearInterval(pollInterval);
                     const cancelled = data.details.error_kind === 'cancelled';
-                    log(data.details.error, cancelled, !cancelled);
-                    setRunStatus(data.details.error, !cancelled);
+                    const message = cancelled
+                        ? '已停止處理。已處理的頁面會保留；需要時可以再上傳一次。'
+                        : '處理失敗。請再上傳一次；一直失敗請聯絡管理員查看伺服器紀錄。';
+                    log(message, cancelled, !cancelled);
+                    setRunStatus(message, !cancelled);
                     resetExecute();
                     fetchHistory();
                     return;
@@ -441,12 +456,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 // 處理管線全數完成
                 if (data.is_complete === true) {
                     clearInterval(pollInterval);
-                    log(`Done: all five steps finished.`);
-                    setRunStatus('Done. The file is listed under Processed files; open it to review the extracted text.');
+                    log(`完成：五個步驟都做完了。`);
+                    setRunStatus('完成。檔案已列在「已處理的檔案」；打開它可以檢查擷取出的文字。');
                     resetExecute();
                     
                     fileInput.value = "";
-                    filenameText.textContent = "No file chosen";
+                    filenameText.textContent = "尚未選擇檔案";
                     filenameText.style.color = '#4b5563';
                     filenameText.style.fontWeight = 'normal';
                     
@@ -456,10 +471,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 pollFailures += 1;
                 if (pollFailures >= MAX_POLL_FAILURES) {
                     clearInterval(pollInterval);
-                    setRunStatus('Lost contact with the server. The file may still be processing; press Refresh under Processed files to check.', true);
+                    setRunStatus('和伺服器失去聯繫。檔案可能仍在處理；請按「已處理的檔案」旁的「重新整理」確認。', true);
                     resetExecute();
                 } else {
-                    setRunStatus('Connection problem, retrying…', true);
+                    setRunStatus('連線不穩，正在重試…', true);
                 }
             }
         }, 1500); 
@@ -493,10 +508,10 @@ document.addEventListener("DOMContentLoaded", () => {
             lastLogState.rasterized = details.rasterized_pages;
             
             if (details.rasterized_pages < total) {
-                log(`Rasterizing document pages: ${details.rasterized_pages} / ${total} pages`);
+                log(`第 1 步 轉成頁面影像：${details.rasterized_pages}／${total} 頁`);
             } else {
-                log(`Rasterize phase completed. ${total} pages successfully processed.`);
-                log(`Initializing Layout Engine...`);
+                log(`第 1 步完成：${total} 頁。`);
+                log(`第 2 步 版面分析開始…`);
             }
         }
 
@@ -507,10 +522,10 @@ document.addEventListener("DOMContentLoaded", () => {
             lastLogState.layout = details.layout_pages;
             
             if (details.layout_pages < total) {
-                log(`Analyzing semantic layout boundaries: ${details.layout_pages} / ${total} pages`);
+                log(`第 2 步 版面分析：${details.layout_pages}／${total} 頁`);
             } else {
-                log(`Layout phase completed.`);
-                log(`Extracting physical objects... Found ${details.cropped_objects} distinct objects.`);
+                log(`第 2 步完成。`);
+                log(`第 3 步 切出區塊：找到 ${details.cropped_objects} 個區塊。`);
             }
         }
 
@@ -521,7 +536,7 @@ document.addEventListener("DOMContentLoaded", () => {
             let prog = details.recognize_progress;
             
             if (prog.status === 'initializing') {
-                let initStr = `Booting up Recognize Engine...`;
+                let initStr = `第 4 步 文字辨識開始…`;
                 if (initStr !== lastRecogStr) { 
                     log(initStr); 
                     lastRecogStr = initStr; 
@@ -533,11 +548,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 let isWarning = false;
                 
                 if (prog.failed > 0) {
-                    failStr = ` [Fallback Activated: ${prog.failed} timeouts/errors bypassed]`;
+                    failStr = `（${prog.failed} 個區塊逾時或出錯，已略過）`;
                     isWarning = true; // 觸發橘黃色警告文字
                 }
                 
-                let pStr = `Recognizing -> Page ${prog.page}: Processing Object [${prog.processed} / ${prog.total}]${failStr}`;
+                let pStr = `第 4 步 文字辨識：第 ${prog.page} 頁，區塊 ${prog.processed}／${prog.total}${failStr}`;
                 
                 if (pStr !== lastRecogStr) { 
                     // 將是否帶有警告的布林值傳入 log 函式
@@ -551,8 +566,8 @@ document.addEventListener("DOMContentLoaded", () => {
             lastLogState.recognized = details.recognized_pages;
             
             if (details.recognized_pages === total) {
-                log(`Recognize phase completely finished for all pages.`);
-                log(`Activating Reconstruct Engine to generate final payload...`);
+                log(`第 4 步完成：所有頁面都辨識完了。`);
+                log(`第 5 步 重建全文…`);
             }
         }
     };
