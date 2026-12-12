@@ -1,7 +1,7 @@
 # Rootmedicals SAI（單一權威規格）
 
-> **版本 v0.1.3-proposed（2026-12-12，Round 3 review c 與 SAI 稽核 r3 之後的 Fix 6；前一版 v0.1.2-proposed、v0.1.1-proposed、v0.1.0-proposed 同樣未啟用）。狀態：PROPOSED，尚未啟用，等待 Owner Gate。**
-> v0.1.1 改了什麼看第 18 節 A-01～A-06；v0.1.2 新增 A-07（對齊有效 SAI 的規則）、A-08（INV-M1 可量測條件與實際範圍）、A-09（事實更正與 OD-15）；v0.1.3 新增 A-10（禁忌硬閘門只管出血與過敏性休克、寬容比對、OCR 全文、綠燈畫面寫出範圍）、A-11（Medpilot 閘門的實際行為）、A-12（事實更正：v0.1.0 的最後文字、保存期限可設定、拿掉沒有產生者的原因代碼）。
+> **版本 v0.1.4-proposed（2026-12-12，擁有者 OD-16 把通過門檻提高到 > 95 之後；前一版 v0.1.3-proposed、v0.1.2-proposed、v0.1.1-proposed、v0.1.0-proposed 同樣未啟用）。狀態：PROPOSED，尚未啟用，等待 Owner Gate。**
+> v0.1.1 改了什麼看第 18 節 A-01～A-06；v0.1.2 新增 A-07（對齊有效 SAI 的規則）、A-08（INV-M1 可量測條件與實際範圍）、A-09（事實更正與 OD-15）；v0.1.3 新增 A-10（禁忌硬閘門只管出血與過敏性休克、寬容比對、OCR 全文、綠燈畫面寫出範圍）、A-11（Medpilot 閘門的實際行為）、A-12（事實更正：v0.1.0 的最後文字、保存期限可設定、拿掉沒有產生者的原因代碼）；v0.1.4 新增 A-13（通過門檻從 > 90 收緊到 > 95，程式審查與 SAI 稽核都適用；取消 5 輪上限，改成連續兩輪沒有進步就停下回報；依 OD-16）。
 > 本文件是 Rootmedicals 的 SAI 候選版。擁有者核准並在下方登錄表啟用之前，它**不改變任何現行約束**：
 > 現行有約束力的是 `docs/commercial-grade/ACCEPTANCE_CRITERIA.md`（Round 1～3）與擁有者決定（第 12 節）。
 > 動態現況（分支、SHA、測試、審查分數、阻礙）一律看 repo 根目錄的 `PROJECT_STATE.md`，本文件不放會變動的數字。
@@ -14,7 +14,8 @@
 | v0.1.0-proposed | `docs/SAI.md` | proposed（已被 v0.1.1-proposed 取代，從未啟用） | 未核准 | — | 首版 `fc888ba673458ddf4ed9187eff6753f5da617d16`（舊家 84e2999）；這一版的最後文字是 `b83767942a96a019d8f9478ab4e19baeda6050d4`（c5a9670、b837679 兩次事實更正沒有改版本號，A-12 補記，審查 SAI r3 L-1） |
 | v0.1.1-proposed | `docs/SAI.md` | proposed（已被 v0.1.2-proposed 取代，從未啟用） | 未核准 | — | `9e1ed21fdcd2d54d6ea5b20644fa1b9bc29cc622`（這一版的最後文字；A-01～A-06 在 0750bae，9e1ed21 加了第 14 節「對齊有效 SAI」段落，補記為 A-07） |
 | v0.1.2-proposed | `docs/SAI.md` | proposed（已被 v0.1.3-proposed 取代，從未啟用） | 未核准 | — | `62eb1f75698794d61d54093850664b4b693593fd`（這一版的最後文字） |
-| v0.1.3-proposed | `docs/SAI.md` | proposed | 未核准 | — | 加入這一列的 commit 無法在自己裡面寫出自己的 SHA；固定 SHA 記在 `PROJECT_STATE.md` 第 1 項。之後再改本文件就是新版本（第 14 節第 8 點） |
+| v0.1.3-proposed | `docs/SAI.md` | proposed（已被 v0.1.4-proposed 取代，從未啟用） | 未核准 | — | `67009ce34df66253bed8b74a6734e084c4136f32`（這一版的最後文字） |
+| v0.1.4-proposed | `docs/SAI.md` | proposed | 未核准（OD-16 原話只核准門檻本身，不是啟用本 SAI） | — | 加入這一列的 commit 無法在自己裡面寫出自己的 SHA；固定 SHA 記在 `PROJECT_STATE.md` 第 1 項。之後再改本文件就是新版本（第 14 節第 8 點） |
 
 - **現行啟用版本：無。** 在擁有者核准前，SAI 只是候選；衝突時以 ACCEPTANCE_CRITERIA 與擁有者原話為準。
 - 新版本：在此表加一列，舊列保留不刪（第 14 節）。不另設 ACTIVE_SPEC 檔，避免兩個機制。
@@ -42,13 +43,13 @@
 | 7 | 安全、隱私、授權 | activated executable（M0、M5、F7）＋ proposed 補充（含 AZ-01，A-02） |
 | 8 | 階段與相依 | activated（OD-03、OD-04）＋ proposed |
 | 9 | 量化驗收條件 | activated executable（引用 ACCEPTANCE_CRITERIA） |
-| 10 | 獨立審查與評分 | activated（OD-07、OD-08、Round 3 評分） |
+| 10 | 獨立審查與評分 | activated（OD-07、OD-08、OD-16、Round 3 評分；> 95 門檻由擁有者 OD-16 直接決定、已寫進 ACCEPTANCE_CRITERIA；第 10 節的 A-13 文字 proposed） |
 | 11 | 發布與部署閘門 | proposed（整理既有規則） |
 | 12 | 擁有者決定 | 照錄；待決事項見 PROJECT_STATE.md 第 8 項 |
 | 13 | 禁止行為 | 部分 activated executable，部分 proposed |
 | 14 | 版本與啟用程序 | proposed（依擁有者治理規則 OD-12） |
 | 15～17 | 需求對照、文件權威、未解衝突 | proposed |
-| 18 | 修訂紀錄（A-01～A-12） | proposed |
+| 18 | 修訂紀錄（A-01～A-13） | proposed |
 
 ---
 
@@ -171,8 +172,9 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 ## 10. 獨立審查與評分
 
 - 審查者必須是全新、獨立的 agent，不能是做事的同一個 session（OD-07）。
-- 每輪打分滿分 100；低於 90 繼續修；高於 90 換另一位全新審查者（OD-08）。
-- 通過：**連續兩位不同的全新審查者都 > 90，而且沒有 Critical／High**；每個 repo 最多 5 輪，第 5 輪還不到就停下回報卡點。
+- 每輪打分滿分 100；〔v0.1.4-proposed，A-13，依 OD-16 收緊〕沒有高於 95（95 分以下，含 91～95）就繼續修；高於 95 換另一位全新審查者（OD-08、OD-16）。〔已取代（v0.1.4-proposed）：~~低於 90 繼續修；高於 90 換另一位全新審查者（OD-08）~~〕
+- 通過：〔v0.1.4-proposed，A-13〕**連續兩位不同的全新審查者都 > 95，而且沒有 Critical／High**；91～95 分不算通過。程式審查（Round 3 review）與 SAI 稽核都用這個門檻（OD-16）。沒有輪數上限；某個 repo 連續兩輪沒有任何進步就停下回報卡點（OD-16）。〔已取代（v0.1.4-proposed）：~~通過：連續兩位不同的全新審查者都 > 90，而且沒有 Critical／High；每個 repo 最多 5 輪，第 5 輪還不到就停下回報卡點。~~〕
+- 門檻只能升不能降（OD-16「Never lower this bar」，第 13 節 PB-08）。
 - 上限：有 Critical 最多 60；有 High 最多 80；主要使用者流程走不完或令人困惑視為 High。
 - Round 3 起用新評分（前端與 UX 25 分），審查者要自己跑真的畫面並截圖；**Round 2 舊標準的分數不計入**（OD-09、OD-10）。
 - 通過後擁有者送 GPT 做外部 audit（OD-08）；外部 audit 用 `docs/commercial-grade/AUDIT_PROMPT.md`。
@@ -202,6 +204,7 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 - OD-13（2026-12-12 08:29）：不要改任何 LAVA-Cowork repo，只在擁有者私人 SpadesZ repo 工作；搬移後刪掉 LAVA-Cowork/rootmedicals 的工作分支（原話「都不要改到LAVA cowork群組的都只改我私人那邊」「刪掉」）。這台機器不能刪 GitHub 分支，**由擁有者自己在 GitHub 上刪**；agent 不得對任何 LAVA-Cowork repo 做任何寫入。
 - OD-14（2026-12-12 09:09～09:12）：新家是 SpadesZ/rootmedicals-a，維持公開（原話「先改私人再搬」「先維持公開反正沒有敏感資料」「沒在跑，照樣推」）。
 - OD-15（2026-12-12 12:30）〔v0.1.2-proposed，A-09 照錄〕：(a) 先不管 LAVA-Cowork 的工作分支；(b) SAI 通過後，**先向擁有者報告 SAI 寫的系統定位**，讓擁有者確認有沒有偏離原本目標（OD-02），再請擁有者決定是否啟用；(c) 擁有者同意啟用後，每一個實作與審查的子代理都要對齊有效的 SAI，不得跑偏（第 14 節「對齊有效 SAI」，A-07）。原話：「先不管那lava新分支 sai搞定後你先跟我講他的定位我看一下有沒有跟原本目標偏移 我同意啟用後其他子代理要對齊sai不要跑偏」。(b) 是 Owner Gate 前的待決步驟（PROJECT_STATE 第 8 項 P12）；(c) 只在啟用後生效。
+- OD-16（2026-12-12 15:04 UTC）〔v0.1.4-proposed，A-13 照錄〕：通過門檻提高：程式審查與 SAI 稽核都要**連續兩位不同的全新審查者各 > 95**，而且沒有 Critical／High（原本 > 90）；91～95 分不再算通過。取消 5 輪上限，繼續修，但某個 repo 連續兩輪沒有任何進步就停下回報。這個門檻不得降低。原話：「改成95分」。第 10 節與 ACCEPTANCE_CRITERIA 的門檻已依此收緊（A-13）。
 - 編號、日期、原話的完整表照抄在 PROJECT_STATE.md 第 8 項（來源：repo 外 `OWNER_DECISIONS.md`）。
 
 ## 13. 禁止行為
@@ -388,7 +391,7 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 | OC-05 | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 自稱 llmebm 的「唯一完成定義」（2026-07-15 使用者指定），和 commercial-grade 的驗收條件是兩套。本 SAI 不選邊：清單的權威註記已改成「關係待擁有者決定，在那之前兩者都不得放寬」（SAI 稽核 r1 M-6 更正，原註記說它「不是唯一完成定義」等於先選了一邊）；P0～P8 的編號與清單自己記的狀態列在第 15 節 | Master Checklist、ACCEPTANCE_CRITERIA | 擁有者 |
 | OC-06 | 〔**已解決**：Round 3 review a（c5a9670）已獨立審過 Fix-3 的結果〕agent 規則說 Fix-3 收尾「進行中」，fix agent 報告說已完成（HEAD 2d28e9c、CI 綠）；以報告與 CI 為準記錄 | PROJECT_STATE 第 4 項 | 已由審查解決 |
 
-## 18. 修訂紀錄（A-01～A-06：v0.1.1-proposed，SAI 稽核 r1 修正；A-07～A-09：v0.1.2-proposed，Fix 5；A-10～A-12：v0.1.3-proposed，Fix 6；全部 proposed，等 Owner Gate）
+## 18. 修訂紀錄（A-01～A-06：v0.1.1-proposed，SAI 稽核 r1 修正；A-07～A-09：v0.1.2-proposed，Fix 5；A-10～A-12：v0.1.3-proposed，Fix 6；A-13：v0.1.4-proposed，OD-16；全部 proposed，等 Owner Gate）
 
 每筆依第 14 節第 2 點寫七個欄位。沒有任何一筆降低或放寬既有條件；「行為」欄說的是程式已經做到、有測試的事，
 「文字」是本候選版新寫的規格句，等擁有者核准。
@@ -500,6 +503,15 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 - 相容與遷移：無。第 11 節第 5 點的新句子是部署前檢查的提議。
 - 受影響的測試與條件：`tests/test_fix6_green_scope_and_ui.py::ReasonCodesHaveProducersTests::test_every_ui_reason_code_is_produced_by_a_service`（在 9258461 上失敗：`['medpilot_question_hard_contraindication']`）；條件不變。
 - 擁有者核准與啟用：未核准，proposed。
+
+**A-13 通過門檻從 > 90 收緊到 > 95（第 0、10、12 節；ACCEPTANCE_CRITERIA 的兩處評分規則）**〔v0.1.4-proposed；只收緊，沒有放寬任何條件〕
+- 前一版：v0.1.3-proposed（最後文字 `67009ce34df66253bed8b74a6734e084c4136f32`）第 10 節：「低於 90 繼續修；高於 90 換另一位全新審查者」「通過：連續兩位不同的全新審查者都 > 90，而且沒有 Critical／High；每個 repo 最多 5 輪，第 5 輪還不到就停下回報卡點」；ACCEPTANCE_CRITERIA 第 133～134 行（Round 2 評分規則）與第 174 行（Round 3 評分）寫 > 90 與 5 輪上限；第 12 節停在 OD-15；SAI 稽核的通過門檻沒有寫在 repo 裡。
+- 改了什麼：第 10 節的門檻改成 > 95（91～95 分不算通過），寫明程式審查與 SAI 稽核都用這個門檻，取消 5 輪上限、改成連續兩輪沒有任何進步就停下回報，並寫明門檻只能升不能降；舊句標「已取代（v0.1.4-proposed）」保留。ACCEPTANCE_CRITERIA 兩處同樣改成 > 95，舊句以刪除線保留並註明 OD-16。第 12 節照錄 OD-16。第 0 節 v0.1.3-proposed 列填固定 SHA，加 v0.1.4-proposed 列。
+- 理由與證據：擁有者 2026-12-12 15:04 UTC 原話「改成95分」（OD-16，共用紀錄 repo 外 `/mnt/project-files/root-phases/sai/OWNER_DECISIONS.md` 的 OD-16 列；照抄在 PROJECT_STATE 第 8 項）。同一列記錄：程式審查與 SAI 稽核都適用、91～95 分不再算通過、取消 5 輪上限、連續兩輪沒有進步就停下回報、不得降低這個門檻。
+- 受影響的需求與介面：第 10 節；ACCEPTANCE_CRITERIA「審查評分規則」（Round 2）與 Round 3「評分」的「通過」句；PROJECT_STATE 第 4、5 項的評分紀錄與下一步。沒有程式介面改變，程式沒改。
+- 相容與遷移：只會更嚴：以前 91～95 分算通過，現在不算。到 OD-16 為止的分數（Round 3 review a 60、b 60、c 78；SAI 稽核 r1 68、r2 80、r3 80）都沒有超過 90，所以「連續兩次」的計數仍是 0 次，不必重算。輪數規則改變的是何時停下回報，不改變任何通過條件；拿掉的 5 輪上限是擁有者 OD-16 的決定，不是 agent 放寬。
+- 受影響的測試與條件：沒有自動測試讀這些文件（評分是流程規則，由全新審查者執行）；條件只收緊：G6、U1～U7、F1～F8 與 Round 3 評分權重不變，只有通過門檻從 > 90 變成 > 95。
+- 擁有者核准與啟用：門檻本身由擁有者原話「改成95分」（OD-16）直接核准，已寫進有約束力的 ACCEPTANCE_CRITERIA；本 SAI 整體（含 A-13 的文字）仍是 proposed，未啟用，等 Owner Gate。
 
 另提（不是修訂，寫在這裡給擁有者看）：審查 r3a C1 證明「關鍵字前面有否定詞就整句不算」會被換句話繞過（PROJECT_STATE RJ-11）。
 比關鍵字規則更穩的做法（B-16 安全閘門只讀原文、B-19 NegEx／ConText 式斷言解析或結構化病史欄位）是 Proposed，要擁有者核准才會進 SAI。
