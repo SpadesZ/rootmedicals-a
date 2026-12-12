@@ -66,7 +66,7 @@
       <form id="feedbackForm" class="feedback" novalidate>
         <fieldset>
           <legend>你是否採用這個提醒？</legend>
-          <div class="feedback-buttons">
+          <div id="feedbackButtons" class="feedback-buttons">
             <button id="fbAccept" type="button" class="rm-btn">採用</button>
             <button id="fbOverride" type="button" class="rm-btn rm-btn--secondary" aria-expanded="false" aria-controls="overrideBox">不採用…</button>
           </div>
@@ -88,6 +88,7 @@
             <button id="fbSubmit" type="submit" class="rm-btn">送出不採用</button>
           </div>
           <p id="feedbackStatus" class="rm-muted" role="status" aria-live="polite"></p>
+          <button id="fbChange" type="button" class="rm-btn rm-btn--secondary" hidden>改變決定</button>
         </fieldset>
       </form>
     </section>

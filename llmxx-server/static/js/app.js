@@ -1,7 +1,8 @@
 /*
  * 檔案路徑: rootmedicals-a/llmxx-server/static/js/app.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v1.1（2026-12-12 Fix 5：欄位被截短時標「已截斷：只顯示前段」並在值後加 …，不再標「已擷取」（審查 r3b C-1））
+ * 版本: v1.2（2026-12-12 Fix 5：已記錄的決定從伺服器 clinician_feedback 事件讀回，重新整理後仍顯示「已記錄：不採用（原因）· 改變決定」（審查 r3b M-2））
+ *   v1.1（2026-12-12 Fix 5：欄位被截短時標「已截斷：只顯示前段」並在值後加 …，不再標「已擷取」（審查 r3b C-1））
  *   v1.0（2026-12-12 Round 3 Fix-4：灰燈分「資料不足」與「系統問題」——缺 ICD 等資料問題說要補什麼、重新送出，
  *         不叫醫師按重新整理（審查 r3a M1）；結果卡顯示病例時間、工作站與病人代號，讓醫師確認是自己的病例（H1））
  *   v0.9（2026-12-12 Round 3 Fix-3：來源卡標題／期刊／年份改讀 retrieval chunk 的 payload，不再顯示內部 paper_id）
@@ -247,6 +248,8 @@ function render(payload) {
   renderInputs(result.clinical_parse || {});
   renderEngineering(payload, result);
   resetFeedback();
+  const decision = latestFeedback(payload.events);
+  if (decision) showRecorded(decision);
   // A gray result is a system state with nothing clinical to adopt or reject, so it gets no feedback question.
   byId("feedbackForm").hidden = light === "gray";
   ["resultCard", "inputCard", "engineering"].forEach((id) => { byId(id).hidden = false; });
@@ -285,7 +288,49 @@ async function loadLatest() {
   render(payload);
 }
 
+// Fix 5（審查 r3b M-2）：已記錄的決定來自伺服器的 clinician_feedback 事件（最新一筆為準），
+// 所以按「重新整理」或重開頁面後仍顯示「已記錄：不採用（原因）」與「改變決定」，不會再問一次採用／不採用。
+function reasonLabel(code) {
+  const input = document.querySelector("input[name='override_reason'][value='" + String(code).replace(/[^a-z_]/g, "") + "']");
+  return input && input.parentElement ? input.parentElement.textContent.trim() : "";
+}
+
+function recordedText(outcome, reason) {
+  if (outcome === "accepted") return "已記錄：採用";
+  const label = reasonLabel(reason);
+  return "已記錄：不採用" + (label ? "（" + label + "）" : "");
+}
+
+function latestFeedback(events) {
+  let found = null;
+  (events || []).forEach((event) => {
+    if (!event || event.stage !== "clinician_feedback") return;
+    let meta = {};
+    try { meta = JSON.parse(event.event_metadata_json || "{}") || {}; } catch (error) { meta = {}; }
+    const outcome = meta.outcome || event.event_type;
+    if (outcome === "accepted" || outcome === "overridden") found = { outcome: outcome, reason: meta.override_reason || "" };
+  });
+  return found;
+}
+
+function showRecorded(decision) {
+  byId("overrideBox").hidden = true;
+  byId("fbOverride").setAttribute("aria-expanded", "false");
+  byId("feedbackButtons").hidden = true;
+  byId("fbChange").hidden = false;
+  text("feedbackStatus", recordedText(decision.outcome, decision.reason));
+}
+
+function changeDecision() {
+  byId("fbChange").hidden = true;
+  byId("feedbackButtons").hidden = false;
+  text("feedbackStatus", "");
+  byId("fbAccept").focus();
+}
+
 function resetFeedback() {
+  byId("feedbackButtons").hidden = false;
+  byId("fbChange").hidden = true;
   byId("overrideBox").hidden = true;
   byId("fbOverride").setAttribute("aria-expanded", "false");
   byId("feedbackStatus").textContent = "";
@@ -307,8 +352,8 @@ async function sendFeedback(body) {
   }
   ["fbAccept", "fbOverride", "fbSubmit"].forEach((id) => { byId(id).disabled = false; });
   if (response && response.ok) {
-    byId("overrideBox").hidden = true;
-    text("feedbackStatus", body.outcome === "accepted" ? "已記錄：採用。謝謝。" : "已記錄：不採用與原因。謝謝。");
+    showRecorded({ outcome: body.outcome, reason: body.override_reason || "" });
+    byId("fbChange").focus();
     return;
   }
   let errors = {};
@@ -348,6 +393,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!box.hidden) document.querySelector("input[name='override_reason']").focus();
   });
   byId("feedbackForm").addEventListener("submit", submitOverride);
+  byId("fbChange").addEventListener("click", changeDecision);
   loadLatest().catch(() => {
     setPageState("error", "畫面載入時發生問題。請重新整理頁面。", { id: "retryBtn", label: "再試一次", onClick: loadLatest });
   });

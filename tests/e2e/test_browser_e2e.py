@@ -765,3 +765,35 @@ def test_21_medpilot_question_about_a_bleeding_patient_is_never_green(stack, dri
     control = ask_medpilot(driver, "Apixaban for stroke prevention in atrial fibrillation")
     assert control.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light") == "green"
     assert_no_js_errors(driver)
+
+
+def test_22_recorded_decision_is_still_shown_after_refresh(stack, driver):
+    """Fix 5 (review r3b M-2): after 不採用 + 原因 the page used to forget the decision on 重新整理 and ask
+    採用／不採用 again. The decision comes from the server's clinician_feedback event, so it survives a refresh;
+    「改變決定」 opens the buttons again and a new choice replaces the shown one."""
+    stack.seed_intake(H.synthetic_intake("e2e-m2-recorded", **H.AF_BLEEDING_CASE))
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest")
+    assert doctor_light(driver) == "orange"
+    driver.find_element(By.ID, "fbOverride").click()
+    visible(driver, By.ID, "overrideBox")
+    driver.find_element(By.CSS_SELECTOR, "input[name='override_reason'][value='patient_differs']").click()
+    driver.find_element(By.ID, "fbSubmit").click()
+    text_contains(driver, "feedbackStatus", "已記錄：不採用（病人狀況不同）")
+
+    driver.find_element(By.ID, "refreshBtn").click()
+    time.sleep(1.0)
+    status = text_contains(driver, "feedbackStatus", "已記錄：不採用（病人狀況不同）")
+    assert "採用" not in [b.text.strip() for b in driver.find_elements(By.CSS_SELECTOR, "#feedbackForm button") if b.is_displayed()], status
+    assert not driver.find_element(By.ID, "fbAccept").is_displayed()
+    change = visible(driver, By.ID, "fbChange")
+    assert change.text.strip() == "改變決定"
+
+    change.click()
+    accept = visible(driver, By.ID, "fbAccept")
+    accept.click()
+    text_contains(driver, "feedbackStatus", "已記錄：採用")
+    driver.find_element(By.ID, "refreshBtn").click()
+    time.sleep(1.0)
+    text_contains(driver, "feedbackStatus", "已記錄：採用")
+    assert not driver.find_element(By.ID, "fbAccept").is_displayed()
+    assert_no_js_errors(driver)
