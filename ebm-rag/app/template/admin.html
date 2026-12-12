@@ -507,6 +507,9 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             max-height: 420px;
         }
 
+        /* Fix 6（審查 r3c M-1）：結果框可以用 Tab 聚焦捲動，聚焦時要看得到。 */
+        .rag-json-box:focus { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+
         .rag-light {
             display: inline-block;
             padding: 4px 10px;
@@ -744,7 +747,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
                         <div class="rag-status" id="rag-readiness-status" role="status" aria-live="polite">Not checked</div>
                     </div>
                     <div class="rag-health-row" id="rag-readiness-summary"></div>
-                    <pre class="rag-json-box" id="rag-readiness-output">{}</pre>
+                    <pre class="rag-json-box" id="rag-readiness-output" tabindex="0" role="region" aria-label="Readiness result (JSON)">{}</pre>
                 </section>
 
                 <section class="rag-panel">
@@ -820,7 +823,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
                         </details>
                     </fieldset>
                     <div class="rag-status" id="rag-index-status" role="status" aria-live="polite"></div>
-                    <pre class="rag-json-box" id="rag-chunks-output">{}</pre>
+                    <pre class="rag-json-box" id="rag-chunks-output" tabindex="0" role="region" aria-label="Index result (JSON)">{}</pre>
                 </section>
 
                 <section class="rag-panel">
@@ -877,7 +880,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
                     <button type="button" class="rag-button" id="btn-rag-query">Run Query</button>
                     <div class="rag-status" id="rag-query-status" role="status" aria-live="polite"></div>
                     <div class="rag-summary-box" id="rag-query-summary"></div>
-                    <pre class="rag-json-box" id="query-output">{}</pre>
+                    <pre class="rag-json-box" id="query-output" tabindex="0" role="region" aria-label="Query result (JSON)">{}</pre>
                 </section>
 
                 <section class="rag-panel">
@@ -888,7 +891,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
                         <button type="button" class="rag-button" id="btn-load-retrieval">Load Log</button>
                     </div>
                     <div class="rag-status" id="retrieval-status" role="status" aria-live="polite"></div>
-                    <pre class="rag-json-box" id="retrieval-output">{}</pre>
+                    <pre class="rag-json-box" id="retrieval-output" tabindex="0" role="region" aria-label="Retrieval log (JSON)">{}</pre>
                 </section>
             </div>
         </div>

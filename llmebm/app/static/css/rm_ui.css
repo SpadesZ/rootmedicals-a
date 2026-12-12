@@ -61,6 +61,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .rm-conclusion { font-size: 18px; line-height: 1.5; font-weight: 600; margin: 8px 0 0; color: var(--rm-text); }
 .rm-muted { color: var(--rm-text-muted); }
+/* Fix 6：綠燈的禁忌檢查範圍說明（審查 r3c H-1）。 */
+.rm-scope-note { margin: 10px 0 0; padding: 8px 10px; border: 1px solid var(--rm-border); border-radius: var(--rm-radius); background: var(--rm-surface); color: var(--rm-text); font-size: 14px; line-height: 1.5; }
 .rm-reasons { margin: 8px 0 0; padding-left: 20px; color: var(--rm-text); }
 .rm-reasons li { margin: 4px 0; }
 

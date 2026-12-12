@@ -800,3 +800,81 @@ def test_22_recorded_decision_is_still_shown_after_refresh(stack, driver):
     text_contains(driver, "feedbackStatus", "已記錄：採用")
     assert not driver.find_element(By.ID, "fbAccept").is_displayed()
     assert_no_js_errors(driver)
+
+
+# ---------------------------------------------------------------------------------------------
+# Fix 6 (review r3c H-1, M-1; SAI audit r3 H-1)
+# ---------------------------------------------------------------------------------------------
+R3C_DOCTOR_HISTORIES = (
+    "Intracranial hemmorhage 3 days ago",
+    "active GI bleding, melana",
+    "上週腦 出 血",
+    "bIeeding from the ulcer",
+    "anaphylactic reaction to apixaban",
+    "無法止血",
+    "no history of GI bleeding until yesterday",
+)
+
+
+def test_23_misspelled_and_ocr_spaced_bleeding_is_orange_on_the_doctor_page_and_in_medpilot(stack, driver):
+    """r3c H-1: misspellings, OCR spaces between Chinese characters, OCR letter confusion, word forms and
+    「until」 after a negation all reach 「先覆核」 on the doctor page and in Medpilot."""
+    for index, history in enumerate(R3C_DOCTOR_HISTORIES):
+        case = dict(H.AF_BLEEDING_CASE, s=history)
+        gate = stack.seed_intake(H.synthetic_intake(f"e2e-r3c-{index}", **case))["final_gate"]
+        assert gate["light_color"] == "orange" and gate["evidence_backed"] is False, (history, gate)
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest")
+    assert doctor_light(driver) == "orange"
+    assert "先覆核" in text_present(driver, "conclusion")
+    assert driver.find_element(By.ID, "greenScopeNote").is_displayed() is False
+    open_page(driver, stack, "llmebm", "/")
+    for question in ("心房顫動病人上週腦 出 血，現在可以開 apixaban 嗎？",
+                     "AF patient with intracranial hemmorhage last week, can I start apixaban?"):
+        answer = ask_medpilot(driver, question)
+        light = answer.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light")
+        assert light == "orange", (question, light, answer.text[:200])
+        assert not answer.find_elements(By.CSS_SELECTOR, ".rm-scope-note")
+    assert_no_js_errors(driver)
+
+
+def test_24_green_result_says_the_contraindication_check_only_knows_common_wording(stack, driver, axe):
+    """r3c H-1 / SAI r3 H-1: every green screen says plainly that the check only recognises common wording, only
+    looks for bleeding and anaphylaxis, and that the clinician has to check the history."""
+    stack.seed_intake(H.synthetic_intake("e2e-scope-ar", **H.AR_CASE))
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest", settle=1.5)
+    assert doctor_light(driver) == "green"
+    note = visible(driver, By.ID, "greenScopeNote").text
+    for words in ("只認得常見寫法", "出血與過敏性休克", "懷孕", "請醫師自己核對病史"):
+        assert words in note, (words, note)
+    problems = _quality_problems(driver, axe, "doctor green with scope note")
+    open_page(driver, stack, "llmebm", "/")
+    answer = ask_medpilot(driver, "allergic rhinitis maintenance therapy")
+    assert answer.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light") == "green"
+    medpilot_note = answer.find_element(By.CSS_SELECTOR, ".rm-scope-note").text
+    assert "只認得常見寫法" in medpilot_note and "出血與過敏性休克" in medpilot_note, medpilot_note
+    problems += _quality_problems(driver, axe, "medpilot green answer with scope note")
+    assert not problems, "\n".join(problems)
+    assert_no_js_errors(driver)
+
+
+def test_25_admin_query_result_passes_axe_after_a_query(stack, driver, axe):
+    """r3c M-1: the JSON box under Run Query scrolls once it holds a result; it must be reachable by keyboard
+    (axe scrollable-region-focusable) at 1280 and 390."""
+    open_signed_in(driver, stack, "ebm-rag", "/admin", settle=1.5)
+    driver.find_element(By.ID, "nav-rag-tab").click()
+    run = visible(driver, By.ID, "btn-rag-query")
+    wait(driver).until(lambda d: run.is_enabled())
+    driver.find_element(By.ID, "query-dx-summary").send_keys("Atrial fibrillation, stroke prevention")
+    icd = driver.find_element(By.ID, "query-icd")
+    icd.clear()
+    icd.send_keys("I48.91")
+    driver.find_element(By.ID, "query-tx").send_keys("apixaban 5 mg bid")
+    driver.execute_script("arguments[0].scrollIntoView({block: 'center'})", run)
+    run.click()
+    wait(driver, 30).until(lambda d: d.find_elements(By.CSS_SELECTOR, "#rag-query-status [data-light]"))
+    wait(driver).until(lambda d: len(d.find_element(By.ID, "query-output").text) > 200)
+    output = driver.find_element(By.ID, "query-output")
+    assert output.get_attribute("tabindex") == "0" and output.get_attribute("aria-label"), "JSON box needs keyboard focus"
+    problems = _quality_problems(driver, axe, "ebm-rag admin after Run Query")
+    assert not problems, "\n".join(problems)
+    assert_no_js_errors(driver)

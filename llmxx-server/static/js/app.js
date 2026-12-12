@@ -237,6 +237,11 @@ function render(payload) {
   text("lightHint", spec.hint);
   byId("resultCard").className = "panel result-panel rm-panel rm-panel--" + light;
   text("conclusion", conclusionFor(light, result, reasons));
+  // Fix 6（審查 r3c H-1）：綠燈固定說明禁忌檢查的範圍（只認常見寫法、只查出血與過敏性休克）。
+  const scopeNote = byId("greenScopeNote");
+  scopeNote.textContent = "";
+  if (light === "green") scopeNote.appendChild(RM.greenScopeNote());
+  scopeNote.hidden = light !== "green";
   const meta = caseMeta(payload.session || {});
   byId("caseMeta").textContent = meta;
   byId("caseMeta").hidden = !meta;

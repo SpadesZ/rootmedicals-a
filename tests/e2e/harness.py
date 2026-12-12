@@ -45,7 +45,25 @@ SERVICE_KEY = {"ebm-rag": "EBM_RAG_API_KEY", "llmebm": "LLMEBM_API_KEY", "llmxx-
 WARD_KEYS = {"e2e-ward-a": "synthetic-e2e-ward-a-key-0000000", "e2e-ward-b": "synthetic-e2e-ward-b-key-0000000"}
 
 
+_TAKEN_PORTS: set[int] = set()
+
+
 def free_port() -> int:
+    # ROOTMEDICALS_E2E_PORT_RANGE="18410-18499"（Fix 6）：共用機器上每個 agent 有自己的 port 範圍；沒設時讓 OS 挑。
+    port_range = os.environ.get("ROOTMEDICALS_E2E_PORT_RANGE", "").strip()
+    if port_range:
+        low, high = (int(part) for part in port_range.split("-", 1))
+        for port in range(low, high + 1):
+            if port in _TAKEN_PORTS:
+                continue
+            with contextlib.closing(socket.socket()) as sock:
+                try:
+                    sock.bind(("127.0.0.1", port))
+                except OSError:
+                    continue
+            _TAKEN_PORTS.add(port)
+            return port
+        raise RuntimeError(f"no free port in ROOTMEDICALS_E2E_PORT_RANGE={port_range}")
     with contextlib.closing(socket.socket()) as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]

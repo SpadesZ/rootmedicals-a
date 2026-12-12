@@ -11,6 +11,8 @@
  * 安全邊界: 所有文字一律用 textContent / createTextNode；外部連結只組 https://doi.org/ 與 https://pubmed.ncbi.nlm.nih.gov/。
  * 維護提醒: 本檔在 ebm-rag/app/static/js、llmebm/app/static/js、llmxx-server/static/js 各一份，內容必須相同
  *   （tests/test_r3_shared_ui_kit.py 檢查）。新增原因代碼時同步 REASONS。
+ * 版本: v0.4（2026-12-12，Fix 6）：GREEN_SCOPE_NOTE／greenScopeNote()：綠燈固定附上禁忌檢查的範圍說明（審查 r3c H-1、
+ *   SAI 稽核 r3 H-1）；拿掉沒有程式產生的 medpilot_question_hard_contraindication（SAI 稽核 r3 L-5）。
  * 版本: v0.3（2026-12-12，Fix 5）：REASONS 加上 clinical_text_truncated、clinician_text_truncated（審查 r3b C-1）
  *   與 medpilot_question_hard_contraindication（審查 r3b H-1）。
  * 版本: v0.2（2026-12-12）：REASONS 補上系統狀態代碼（rag_unavailable 等），灰燈不再顯示「其他系統檢查未通過」。
@@ -30,7 +32,6 @@
     patient_context_hard_contraindication: "病人病史有明確禁忌或高風險（例如活動性出血）。",
     clinical_text_truncated: "病歷有欄位太長，畫面與文獻檢索只用了前段（標「已截斷」）。禁忌檢查有讀全文，但這次不給綠燈，請核對完整病歷。",
     clinician_text_truncated: "病歷有欄位太長，文獻檢索只用了前段，所以不給綠燈。",
-    medpilot_question_hard_contraindication: "問題裡描述的病人有明確禁忌或高風險（例如出血），這個回答不能當成可直接採用。",
     rag_orange_hard_gate: "證據檢查判定為先覆核。",
     local_hard_gate: "處置與病人狀況有衝突，需先覆核。",
     contraindication_hard_gate: "偵測到明確禁忌或病人端高風險。",
@@ -76,6 +77,9 @@
     audit_unavailable: "稽核紀錄暫時無法寫入，所以先不顯示結果。"
   };
   var UNKNOWN_REASON = "其他系統檢查未通過（代碼見工程細節）。";
+  // Fix 6（審查 r3c H-1、SAI 稽核 r3 H-1）：綠燈一定附上這段固定文字。禁忌閘門是詞表規則，只查出血與過敏性休克。
+  var GREEN_SCOPE_NOTE = "綠燈不代表沒有禁忌。系統的禁忌檢查只認得常見寫法，而且只檢查出血與過敏性休克；" +
+    "懷孕、機械瓣膜、腎或肝功能不全、一般藥物過敏與藥物交互作用都沒有檢查。請醫師自己核對病史。";
   var REASON_ORDER = Object.keys(REASONS);
 
   function normalizeLight(value) {
@@ -85,6 +89,12 @@
 
   function light(value) {
     return LIGHTS[normalizeLight(value)];
+  }
+
+  function greenScopeNote() {
+    return el("p", { className: "rm-scope-note", "data-testid": "green-scope-note" }, [
+      el("strong", { text: "請注意：" }), GREEN_SCOPE_NOTE
+    ]);
   }
 
   function el(tag, attrs, children) {
@@ -317,6 +327,8 @@
     normalizeLight: normalizeLight,
     light: light,
     lightBadge: lightBadge,
+    GREEN_SCOPE_NOTE: GREEN_SCOPE_NOTE,
+    greenScopeNote: greenScopeNote,
     reasonText: reasonText,
     orderedReasons: orderedReasons,
     strengthText: strengthText,

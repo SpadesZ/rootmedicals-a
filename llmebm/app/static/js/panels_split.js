@@ -244,6 +244,8 @@ document.addEventListener('DOMContentLoaded', function() {
             conclusion.className = 'medpilot-conclusion';
             conclusion.textContent = payload.answer || '沒有收到回答。';
             message.appendChild(conclusion);
+            // Fix 6（審查 r3c H-1）：綠燈固定說明禁忌檢查的範圍（只認常見寫法、只查出血與過敏性休克）。
+            if (light === 'green') message.appendChild(RM.greenScopeNote());
 
             const citations = payload.citations || [];
             const citeKey = (index) => `mp-${answerCount}-${index}`;

@@ -1,6 +1,8 @@
 # 檔案路徑: rootmedicals-a/llmxx-client/apps/thin-capture-client/src/llmxx_client_thin_capture/doctor_alert_widget.py
 # 產生時間: 2026-06-25 16:30 +08:00
-# 版本: v0.10（2026-12-12, Fix 5，審查 r3b C-1）：server 截短的病歷欄位在浮窗標「已截斷」（Tx/Dx 後加 …，詳情第一行說明）。
+# 版本: v0.11（2026-12-12, Fix 6，審查 r3c H-1）：綠燈說明改成禁忌檢查的實際範圍（只查出血與過敏性休克的常見寫法），
+#   不再宣稱沒有偵測到禁忌（那句話比閘門的實際範圍大）；展開區第一行是和網頁相同的範圍說明（GREEN_SCOPE_NOTE）。
+# 前版: v0.10（2026-12-12, Fix 5，審查 r3b C-1）：server 截短的病歷欄位在浮窗標「已截斷」（Tx/Dx 後加 …，詳情第一行說明）。
 # 前版: v0.9（2026-12-12, SAI 稽核 r1 H-3：浮窗前端驗收和網頁一樣嚴格）：
 #       1. 所有顯示文字的 QLabel 一律 PlainText：HIS 畫面 OCR 來的 Dx／Tx 不會被 Qt 當 HTML 畫（F7）。
 #       2. 視窗大小（任何字級、收合或展開）都夾在目前螢幕可用範圍內（F4）。
@@ -115,7 +117,7 @@ TEXT = {
         "orange_action": "請先修正診斷分類或處置方向，再重新送審。",
         "no_evidence": "目前沒有可顯示的文獻來源。",
         "none": "-",
-        "green_comment": "目前處置與可用證據一致，未偵測到明顯紅旗或禁忌訊號。",
+        "green_comment": "與證據一致；綠燈不代表沒有禁忌，請核對病史。",
         "yellow_comment": "目前資訊不足或文獻支持尚未完整，建議醫師人工確認後再採用。",
         "orange_comment": "系統偵測到可能風險，請先覆核診斷、處置與禁忌症。",
         "red_comment": "EBM 流程未完成，請檢查系統或改由人工判讀。",
@@ -195,7 +197,7 @@ TEXT = {
         "orange_action": "Correct the diagnosis category or treatment direction, then review again.",
         "no_evidence": "No traceable evidence source is available yet.",
         "none": "-",
-        "green_comment": "The current plan is consistent with available evidence; no obvious red flags or contraindication signals were detected.",
+        "green_comment": "Consistent with the evidence; green does not rule out contraindications.",
         "yellow_comment": "Evidence support is incomplete or the chart is insufficient; physician review is recommended before use.",
         "orange_comment": "A possible safety risk was detected; review the diagnosis, plan, and contraindications first.",
         "red_comment": "The EBM workflow did not complete; check the system or use manual review.",
@@ -506,6 +508,16 @@ def _has_active_bleeding_anticoagulation(clinical: Dict[str, Any]) -> bool:
     has_active_bleeding = any(term in clinical_text for term in ("active bleeding", "active gastrointestinal bleeding", "major bleeding"))
     has_anticoagulation = any(term in clinical_text for term in ("anticoagulation", "anticoagulant", "apixaban"))
     return has_active_bleeding and has_anticoagulation
+
+
+# Fix 6（審查 r3c H-1、SAI 稽核 r3 H-1）：綠燈展開區第一行固定的範圍說明，與網頁 rm_ui.js GREEN_SCOPE_NOTE 同義。
+GREEN_SCOPE_NOTE = {
+    "zh": "綠燈不代表沒有禁忌。系統的禁忌檢查只認得常見寫法，而且只檢查出血與過敏性休克；"
+          "懷孕、機械瓣膜、腎或肝功能不全、一般藥物過敏與藥物交互作用都沒有檢查。請醫師自己核對病史。",
+    "en": "Green does not mean there is no contraindication. The check only recognises common wording and only looks "
+          "for bleeding and anaphylaxis; pregnancy, mechanical valves, kidney or liver failure, other drug allergies "
+          "and drug interactions are not checked. Check the history yourself.",
+}
 
 
 def _clinical_comment(
@@ -1150,7 +1162,8 @@ class DoctorAlertWidget:
 
         clinical_guidance = _clinical_guidance_lines(clinical, final_gate, light, self.language)
         note = truncation_note(cut, self.language)
-        analysis_lines = [*([note] if note else []), *clinical_guidance["clues"], *clinical_guidance["fit"]]
+        scope = [GREEN_SCOPE_NOTE[self.language]] if light == "green" else []
+        analysis_lines = [*scope, *([note] if note else []), *clinical_guidance["clues"], *clinical_guidance["fit"]]
         recommendation_lines = clinical_guidance["counsel"]
         # 醫師展開區只回答「結論、分析、下一步、依據」；工程追蹤仍保留在 diagnostics/server log。
         summary = f"{label}：{short_comment}" if self.language == "zh" else f"{label}: {short_comment}"
