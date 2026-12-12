@@ -260,7 +260,7 @@ Round 3 review b（60/100，原始 70，Critical 封頂）與 SAI 稽核 r2（80
 | SAI r2 M-1、M-2、L-1～L-7 | Medium、Low | SAI v0.1.2-proposed：A-07（對齊有效 SAI 的規則）、A-08、A-09（事實更正、OD-15 照錄）；每個版本釘固定 SHA；PROJECT_STATE 的 HEAD 規則、OD-15、P12、RJ 基準指令；主金鑰回饋測試 | `llmxx-server/tests/test_r3_fix4_session_client_scope.py::SessionClientScopeTests::test_other_client_cannot_post_feedback` | c291d6b、文件 commit |
 
 沒修（PROJECT_STATE 第 10 項 B-20～B-22）：r3b L-3 管理端 RAG Operations 頁英文與原始 JSON（D13）；r3b L-4 早已有測試（`test_m5_session_retention.py`）；數值型檢驗值的閘門、Medpilot 答案第一句的改寫、片語表的臨床審閱（要醫師，G11）。
-CI：41d5084 的 run 48982531342 success（pip-audit orjson 照舊只報告）；最後 HEAD 與它的 CI 看 PROJECT_STATE 第 2、7 項。截圖與 axe-core 4.14.1 結果在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix5/`（1280 與 390，0 個違規）。
+CI：最後一個改程式或 SAI 的 commit 2a6d9d5，run 48983927312 success（pip-audit orjson 照舊只報告）；中間 62eb1f7 的 run 有一次 e2e test_05 時間差失敗，2a6d9d5 修測試。最後 HEAD 看 PROJECT_STATE 第 2、7 項。截圖與 axe-core 4.14.1 結果在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix5/`（1280 與 390，0 個違規）。
 
 ## 4. 上線前一定要知道的事（部署影響）
 

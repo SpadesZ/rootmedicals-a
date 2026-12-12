@@ -12,7 +12,7 @@
 - 規格 SHA（每個版本的最後文字，固定 SHA，不用會變的指令）：
   - v0.1.0-proposed：`fc888ba673458ddf4ed9187eff6753f5da617d16`。
   - v0.1.1-proposed：`9e1ed21fdcd2d54d6ea5b20644fa1b9bc29cc622`（A-01～A-06 在 0750bae，9e1ed21 加了第 14 節「對齊有效 SAI」段落，Fix 5 補記為 A-07；SAI 稽核 r2 M-1 指出前一版寫「在 0750bae」已過期）。
-  - v0.1.2-proposed：就是加入它的那個 Fix 5 文件 commit；那個 commit 不能寫出自己的 SHA，由它之後的 PROJECT_STATE commit 填在第 2 項「最後一個改程式或 SAI 的 commit」。
+  - v0.1.2-proposed：`62eb1f75698794d61d54093850664b4b693593fd`（Fix 5 的文件 commit；由之後這個只改本文件的 commit 補上）。
   - 還沒有被啟用的版本。SAI 第 14 節第 8 點：擁有者啟用時把那一刻的 40 字元完整 SHA 寫進 SAI 第 0 節。要自己查時注意：`git log -1 --format=%H -- docs/SAI.md` 需要完整歷史，淺層 clone（`--depth`）會得到錯的答案，先 `git fetch --unshallow`。[verified：`git log --format=%H -- docs/SAI.md`，完整 clone]
 
 ## 2. 目前階段、里程碑、分支、實作 SHA
@@ -20,9 +20,9 @@
 - 階段：**Round 3**（前端與 UX 驗收，U1～U7、F1～F8）。review a（60/100）→ Fix 4 → SAI 稽核 r1（68/100）→ SAI fix r1 → **Round 3 review b（60/100）與 SAI 稽核 r2（80/100）→ Fix 5（本次，已修完並推上）**。**下一步：Round 3 review c 與 SAI 稽核 r3**（第 5 項）。[verified：第 7 項的 CI run 與 `git log`]
 - 分支：`claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a）。
   - **HEAD 記錄規則**（Fix 5 起，SAI 稽核 r2 M-1）：這裡寫「最後一個改程式或 SAI 的 commit」與它的 CI run；之後若還有只改 `PROJECT_STATE.md`／`REPORT.md`／`HANDOFF.md` 的 commit，逐一列在下面，不寫「只多一個」。改 SAI 的 commit 要在同一個 commit 更新本文件第 1、2、7、14 項；它自己的 SHA 與 CI 由下一個只改本文件的 commit 補上。
-  - 最後一個改程式的 commit：**41d5084**（Fix 5），CI run **48982531342** success（pip-audit `llmebm/requirements-scan.txt` 照舊 failure，只報告，D3）。
-  - 最後一個改 SAI 的 commit：Fix 5 的文件 commit（SAI v0.1.2-proposed；SHA 與 CI 由下一個 PROJECT_STATE commit 補上）。
-  - 之後只改文件的 commit：[pending]。
+  - **最後一個改程式或 SAI 的 commit：2a6d9d5**（Fix 5，e2e test_05 的等待改看路徑），CI run **48983927312** success：desktop widget、browser e2e（Chrome）、四組單元測試 × py3.11／3.12 全部 success；pip-audit `llmebm/requirements-scan.txt` 照舊 failure（只報告，D3、P7）。[verified：`gh api .../actions/runs/48983927312/jobs`]
+  - 最後一個改 SAI 的 commit：**62eb1f7**（SAI v0.1.2-proposed），CI run 48983048562 failure：只有 browser e2e test_05 失敗（主題頁載入後自己加上 `#slot=...`，測試比對整個網址，時間差造成；同樣的程式在 41d5084 的 run 48982531342 是 success），2a6d9d5 修測試（斷言沒改）。
+  - 之後只改文件的 commit：只有補這些紀錄的 PROJECT_STATE／REPORT commit（Fix 5 最後一個 commit，是分支 HEAD）；它的 CI 看分支最新的 run。
   - Fix 5 的 commit（`git log 9e1ed21..HEAD`）：33e8f1b（H-2、L-1）、5c0ffca（C-1）、197f5b8（H-1）、7caa6b2（M-2）、c291d6b（L-2、SAI r2 L-4 測試）、41d5084（CI 修測試）與文件 commit。[verified：`git log`]
   - Round 3 review b 與 SAI 稽核 r2 審的都是 **9e1ed21**（CI run 48976875096 success）。[reported：兩份審查報告的表頭；CI verified：`gh api .../actions/runs`]
   - 更早：SAI fix r1 最後的程式與文件 commit c233e0b（CI run 48972148212 success），之後 d66cb58（只改本文件，run 48972749705 success）與 9e1ed21（改 SAI 第 14 節與本文件第 13 項，run 48976875096 success；前一版說 c233e0b 之後「只多一個更新本文件的 commit」是錯的，SAI 稽核 r2 M-1）；Fix 4 的最後 HEAD fe19b18（run 48965391646 success）；review a 審 c5a9670（run 48957740031 success）；SAI 稽核 r1 審 0bf1cd6（run 48963131633 success）。[verified：`gh api "repos/SpadesZ/rootmedicals-a/actions/runs?branch=claude/commercial-grade-20261211"`；更早的 reported]
@@ -163,7 +163,7 @@
 ## 7. 最新測試、CI、審查分數、證據連結
 
 - CI（新家，SpadesZ/rootmedicals-a）[verified：`gh api "repos/SpadesZ/rootmedicals-a/actions/runs?branch=claude/commercial-grade-20261211"` 與 `.../runs/<id>/jobs`，Fix 5 agent]：
-  - Fix 5：run **48982531342**（41d5084，最後一個改程式的 commit）success：desktop widget、browser e2e（Chrome）、四組單元測試 × py3.11／3.12 全部 success，pip-audit 只有 orjson 那個照舊 failure（D3、P7）；文件 commit 的 run 由下一個 PROJECT_STATE commit 補上（第 2 項）；run **48982160651**（c291d6b）**failure**：llmebm py3.11／py3.12 的新測試 `test_fix5_medpilot_patient_gate.py::...::test_question_text_is_sent_as_case_context` import `main_ebm` 需要 jinja2，CI 沒裝（本機有裝所以沒看到）；41d5084 改成用 AST 取出函式，斷言沒改；其他 job 成功（pip-audit orjson 照舊）。run **48981190686**（5c0ffca）success。
+  - Fix 5：run **48983927312**（2a6d9d5，最後一個改程式或 SAI 的 commit）success，job 同下；run 48983048562（62eb1f7，SAI 與文件）failure：只有 browser e2e test_05（網址多了主題頁自己加的 `#slot=...`，測試的時間差），2a6d9d5 修；run **48982531342**（41d5084）success：desktop widget、browser e2e（Chrome）、四組單元測試 × py3.11／3.12 全部 success，pip-audit 只有 orjson 那個照舊 failure（D3、P7）；run **48982160651**（c291d6b）**failure**：llmebm py3.11／py3.12 的新測試 `test_fix5_medpilot_patient_gate.py::...::test_question_text_is_sent_as_case_context` import `main_ebm` 需要 jinja2，CI 沒裝（本機有裝所以沒看到）；41d5084 改成用 AST 取出函式，斷言沒改；其他 job 成功（pip-audit orjson 照舊）。run **48981190686**（5c0ffca）success。
   - run **48976875096**（9e1ed21，review b 與 SAI 稽核 r2 審的）success；run **48972749705**（d66cb58）success（SAI 稽核 r2 M-1：前一版沒列這兩個）。
   - run **48972148212**（c233e0b，本次最後一個程式與文件 commit）：整體 success。desktop widget（PySide6 offscreen, py3.12）、browser e2e（Chrome, py3.12）、ebm-rag／llmxx-server／llmebm／repo-deployment 各 py3.11 與 py3.12、5 個 pip-audit 成功；`pip-audit llmebm/requirements-scan.txt` failure（orjson，只報告，D3、P7）。
   - run **48971637899**（e69fed6）：同上，desktop widget job 第一次跑，25 passed、0 skipped。
@@ -474,7 +474,7 @@ python ebm-rag/rag_core/common/audit_chain.py verify <audit.jsonl>              
 
 ## 14. 最後驗證時間
 
-- **2026-12-12 14:05Z 左右（UTC）**，Fix 5 agent，在 `claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a），程式 HEAD 41d5084 加上 Fix 5 文件 commit。驗證內容：本機四組測試、浮窗兩個測試檔（0 skipped）、瀏覽器 e2e（xvfb＋WebKitGTK）、新測試的先紅後綠、沒有 jinja2 時的 llmebm 測試（模擬 CI）、審查者探針重跑、CI run 48976875096、48972749705、48981190686、48982160651、48982531342（`gh api`）、Fix 5 截圖與 axe-core 4.14.1、OD-15 照抄、SAI 引用的 file::test 全部存在（自寫檢查腳本）。Fix 5 最後的 CI 由下一個 PROJECT_STATE commit 補上（第 2 項）。[verified]
+- **2026-12-12 14:05Z 左右（UTC）**，Fix 5 agent，在 `claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a），最後一個改程式或 SAI 的 commit 2a6d9d5（CI run 48983927312 success）。驗證內容：本機四組測試、浮窗兩個測試檔（0 skipped）、瀏覽器 e2e（xvfb＋WebKitGTK）、新測試的先紅後綠、沒有 jinja2 時的 llmebm 測試（模擬 CI）、審查者探針重跑、CI run 48976875096、48972749705、48981190686、48982160651、48982531342、48983048562、48983927312（`gh api`）、Fix 5 截圖與 axe-core 4.14.1、OD-15 照抄、SAI 引用的 file::test 全部存在（自寫檢查腳本）。瀏覽器 e2e 在本機跑了兩次全部（第二次在 test_05 修正後）。[verified]
 - 2026-12-12 12:10Z 左右（UTC），SAI fix agent r1（歷史），程式與文件 HEAD c233e0b；9e1ed21（12:56Z）之後到 Fix 5 之前沒有驗證紀錄（SAI 稽核 r2 M-1）。[reported]
 - 2026-12-12，Round 3 Fix 4 agent（歷史）：本機四組測試與瀏覽器 e2e（WebKitGTK）、CI run 48965188037、Fix 4 截圖。[reported]
 - 2026-12-12 09:20Z 左右，SAI agent（歷史，v0.1.0；當時在它自己的本地分支，基於舊家 2d28e9c）：本機四組測試、Track 1 重跑、舊家 CI run 48953597696。[reported]
