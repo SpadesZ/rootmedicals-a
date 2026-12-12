@@ -187,9 +187,9 @@ def ask_medpilot(driver, question: str):
 
 
 def doctor_light(driver) -> str:
-    return wait(driver).until(
-        lambda d: (d.find_elements(By.CSS_SELECTOR, "#lightBadge [data-light]") or [None])[0]
-    ).get_attribute("data-light")
+    # Read inside the page: the badge is re-rendered on refresh, so a held element reference can go stale.
+    return wait(driver).until(lambda d: d.execute_script(
+        "var b = document.querySelector('#lightBadge [data-light]'); return b ? b.getAttribute('data-light') : null;"))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -420,7 +420,12 @@ def test_11_evidence_service_down_reads_as_not_evaluable_not_as_a_clinical_light
         assert doctor_light(driver) == "gray"
         conclusion = text_contains(driver, "conclusion", "無法判讀")
         assert "不是臨床判讀" in conclusion
+        assert "重新整理" in conclusion, "gray state must say what to do next"
         assert not driver.find_elements(By.CSS_SELECTOR, "#claims [data-cite]")
+        reasons = driver.find_element(By.ID, "reasons").text
+        assert "證據服務暫時無法連線" in reasons and "其他系統檢查未通過" not in reasons, reasons
+        # Nothing clinical to adopt or reject: no 「採用／不採用」 question on a system failure.
+        assert not driver.find_element(By.ID, "feedbackForm").is_displayed()
 
         open_signed_in(driver, stack, "llmebm", "/")
         error = ask_medpilot(driver, "allergic rhinitis maintenance therapy")

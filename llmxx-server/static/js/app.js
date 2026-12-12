@@ -1,7 +1,8 @@
 /*
  * 檔案路徑: rootmedicals-a/llmxx-server/static/js/app.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.7（2026-12-11 Round 3 Fix-3：醫師可讀的結果頁）
+ * 版本: v0.8（2026-12-12 Round 3 Fix-3：灰燈（系統無法判讀）說明下一步、不問採用／不採用；系統狀態代碼有白話原因）
+ *   v0.7（2026-12-11 Round 3 Fix-3：醫師可讀的結果頁）
  * 說明: /demo/latest 頁的資料渲染與醫師回饋。
  * 版本紀錄:
  * - v0.1–v0.6: latest-session fetch、evidence table、event log、ICD anchor 與 ICD gate。
@@ -76,7 +77,7 @@ function conclusionFor(light, result, reasons) {
   if (light === "orange") return "先覆核：" + (reasons[0] || "系統偵測到高風險。") + "這個處置暫不當成有證據支持的建議。";
   if (light === "yellow") return "需確認：目前沒有足夠且經過驗證的高等級證據支持這個處置，請依臨床判斷。";
   const why = DEGRADED_TEXT[result.error_code] || "系統這次無法完成證據檢查";
-  return "無法判讀：" + why + "。這不是臨床判讀，不代表有或沒有證據。";
+  return "無法判讀：" + why + "。這不是臨床判讀，不代表有或沒有證據。請稍後按「重新整理」再試；持續發生請聯絡系統管理員。";
 }
 
 function renderClaims(light, result) {
@@ -185,6 +186,8 @@ function render(payload) {
   renderInputs(result.clinical_parse || {});
   renderEngineering(payload, result);
   resetFeedback();
+  // A gray result is a system state with nothing clinical to adopt or reject, so it gets no feedback question.
+  byId("feedbackForm").hidden = light === "gray";
   ["resultCard", "inputCard", "engineering"].forEach((id) => { byId(id).hidden = false; });
   setPageState("ready");
 }

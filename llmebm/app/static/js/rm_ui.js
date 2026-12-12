@@ -11,6 +11,7 @@
  * 安全邊界: 所有文字一律用 textContent / createTextNode；外部連結只組 https://doi.org/ 與 https://pubmed.ncbi.nlm.nih.gov/。
  * 維護提醒: 本檔在 ebm-rag/app/static/js、llmebm/app/static/js、llmxx-server/static/js 各一份，內容必須相同
  *   （tests/test_r3_shared_ui_kit.py 檢查）。新增原因代碼時同步 REASONS。
+ * 版本: v0.2（2026-12-12）：REASONS 補上系統狀態代碼（rag_unavailable 等），灰燈不再顯示「其他系統檢查未通過」。
  */
 (function () {
   "use strict";
@@ -59,7 +60,15 @@
     demo_payload_outside_dev: "展示用資料不能在正式環境顯示。",
     demo_verifier_missing: "展示驗證結果不完整。",
     demo_verifier_not_pass: "展示驗證未通過。",
-    model_reported_warning: "生成模型回報了限制；模型寫的文字未經驗證，不顯示。"
+    model_reported_warning: "生成模型回報了限制；模型寫的文字未經驗證，不顯示。",
+    // System states (llmxx-server errors.py): the check could not run; these are never clinical findings.
+    rag_not_ready: "證據索引尚未就緒（需要管理員先建立索引）。",
+    rag_timeout: "證據服務沒有及時回應。",
+    rag_unavailable: "證據服務暫時無法連線。",
+    rag_malformed_json: "證據服務回傳的資料無法讀取。",
+    lava_unbound: "選用的模型工作尚未設定。",
+    llm_malformed_json: "模型回傳的資料無法讀取。",
+    audit_unavailable: "稽核紀錄暫時無法寫入，所以先不顯示結果。"
   };
   var UNKNOWN_REASON = "其他系統檢查未通過（代碼見工程細節）。";
   var REASON_ORDER = Object.keys(REASONS);

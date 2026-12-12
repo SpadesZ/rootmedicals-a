@@ -1,10 +1,13 @@
-"""Capture UX screenshots of every main screen and state at 1280x800 and 390x844 (Round 3 U3).
+"""Capture UX screenshots of every main task, screen and state at 1280x800 and 390x844 (Round 3 U3).
 
-模組定位: 截圖腳本（不是測試）。用 harness 啟動真的服務（假 LLM / 合成資料），用 Selenium 走主要任務並截圖。
-用法: xvfb-run -a python tests/e2e/capture_screens.py <out_dir> [before|after]
-     檔名格式 <nn>-<task>-<state>-<width>.png。截圖不 commit 進 repo。
-維護提醒: 畫面 id 改了要同步這裡；after 版本用頁面上的登入表單，before 版本（舊 UI 用 window.prompt）改用頁內 fetch 換 session。
-版本: v0.1（2026-12-11 Round 3 Fix-3 建立）
+模組定位: 截圖腳本（不是測試）。用 harness 啟動真的三個服務（假 LLM / 合成資料），用 Selenium 走 UX_TASKS.md 的主要任務並截圖。
+用法: xvfb-run -a python tests/e2e/capture_screens.py <out_dir>
+     （ROOTMEDICALS_E2E_BROWSER=chrome 改用 Chrome）。檔名 <nn>-<task>-<state>-<width>.png，nn 對應 UX_TASKS.md 的任務編號。
+     截圖不 commit 進 repo。
+維護提醒: 畫面 id 改了要同步這裡與 test_browser_e2e.py；新增任務或狀態時同步 docs/commercial-grade/UX_TASKS.md。
+版本: v0.2（2026-12-12 Round 3 Fix-3：重寫成依任務命名、等待畫面狀態而不是固定秒數、補 loading／error／
+      欄位錯誤／服務停機（灰色無法判讀）狀態；拿掉 before 模式——修正前的截圖已在 before/ 資料夾）
+  v0.1（2026-12-11 建立，WIP 未審查）
 """
 
 from __future__ import annotations
@@ -17,172 +20,232 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import harness as H  # noqa: E402
 
+from selenium.webdriver.common.by import By  # noqa: E402
+from selenium.webdriver.support import expected_conditions as EC  # noqa: E402
+from selenium.webdriver.support.ui import WebDriverWait  # noqa: E402
+
 WIDTHS = ((1280, 800), (390, 844))
+SAVED: list[str] = []
 
 
-def shoot(driver, out: pathlib.Path, name: str, full: bool = False) -> None:
+def shoot(driver, out: pathlib.Path, name: str, full: bool = False, element_id: str | None = None) -> None:
+    """Save <name>-<width>.png at both widths. full=True grows the window to the page height (max 2400 px)."""
     for width, height in WIDTHS:
         H.set_viewport(driver, width, height)
         time.sleep(0.4)
-        path = out / f"{name}-{width}.png"
+        if element_id:
+            driver.execute_script("var e=document.getElementById(arguments[0]); if (e) e.scrollIntoView({block:'start'});",
+                                  element_id)
+            time.sleep(0.2)
         if full:
-            body = driver.execute_script("return Math.min(document.documentElement.scrollHeight, 3000)")
+            body = driver.execute_script("return Math.min(document.documentElement.scrollHeight, 2400)")
             H.set_viewport(driver, width, max(height, int(body)))
             time.sleep(0.3)
+        path = out / f"{name}-{width}.png"
         driver.save_screenshot(str(path))
-        print("saved", path.name)
+        SAVED.append(path.name)
+        print("saved", path.name, flush=True)
     H.set_viewport(driver, *WIDTHS[0])
 
 
-def legacy_sign_in(driver, stack, service: str) -> None:
-    key = H.KEYS[H.SERVICE_KEY[service]]
-    driver.execute_async_script(
-        "var done = arguments[1]; fetch('/auth/session', {method: 'POST', headers: {'X-API-Key': arguments[0]},"
-        " credentials: 'same-origin'}).then(function (r) { done(r.status); }, function () { done(0); });", key)
+def wait(driver, timeout: float = 20):
+    return WebDriverWait(driver, timeout)
 
 
-def sign_in(driver, stack, service: str, phase: str) -> None:
-    if phase == "before":
-        legacy_sign_in(driver, stack, service)
-        return
-    from selenium.webdriver.common.by import By
-    from selenium.webdriver.support import expected_conditions as EC
-    from selenium.webdriver.support.ui import WebDriverWait
-
-    field = WebDriverWait(driver, 10).until(EC.visibility_of_element_located((By.ID, "rm-signin-key")))
-    field.send_keys(H.KEYS[H.SERVICE_KEY[service]])
+def sign_in(driver, service: str, key: str | None = None) -> None:
+    field = wait(driver).until(EC.visibility_of_element_located((By.ID, "rm-signin-key")))
+    field.clear()
+    field.send_keys(key or H.KEYS[H.SERVICE_KEY[service]])
     driver.find_element(By.ID, "rm-signin-submit").click()
-    WebDriverWait(driver, 10).until(EC.invisibility_of_element_located((By.ID, "rm-signin-dialog")))
+    if key is None:
+        wait(driver).until(EC.invisibility_of_element_located((By.ID, "rm-signin-dialog")))
 
 
-def dismiss_alerts(driver) -> None:
-    try:
-        driver.switch_to.alert.dismiss()
-    except Exception:  # noqa: BLE001 - no native dialog open
-        pass
+def open_signed_in(driver, stack, service: str, path: str) -> None:
+    driver.get(stack.url(service, path))
+    time.sleep(1.0)
+    if driver.find_elements(By.ID, "rm-signin-dialog"):
+        sign_in(driver, service)
+        driver.get(stack.url(service, path))
+        time.sleep(1.0)
 
 
-def main(out_dir: str, phase: str = "after") -> None:
-    from selenium.webdriver.common.by import By
+def doctor_ready(driver, light: str | None = None) -> None:
+    def ready(d):
+        current = d.execute_script("var b = document.querySelector('#lightBadge [data-light]');"
+                                   " return b ? b.getAttribute('data-light') : null;")
+        return current and (light is None or current == light)
+    wait(driver).until(ready)
 
+
+MEDPILOT_DONE = ("#chat-history-float .medpilot-evidence_answer, #chat-history-float .medpilot-insufficient_evidence, "
+                 "#chat-history-float .chat-error")
+
+
+def medpilot_send(driver, question: str) -> int:
+    if not driver.find_element(By.ID, "llm-chat-input-float").is_displayed():
+        driver.find_element(By.ID, "medpilot-fab").click()
+    before = len(driver.find_elements(By.CSS_SELECTOR, MEDPILOT_DONE))
+    box = wait(driver).until(EC.visibility_of_element_located((By.ID, "llm-chat-input-float")))
+    box.clear()
+    box.send_keys(question)
+    driver.find_element(By.ID, "btn-send-chat-float").click()
+    return before
+
+
+def medpilot_done(driver, before: int, timeout: float = 30) -> None:
+    wait(driver, timeout).until(lambda d: len(d.find_elements(By.CSS_SELECTOR, MEDPILOT_DONE)) > before)
+    time.sleep(0.3)
+
+
+def main(out_dir: str) -> None:
     out = pathlib.Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    stack = H.Stack(pathlib.Path(tempfile.mkdtemp(prefix="rm-e2e-"))).start()
+    stack = H.Stack(pathlib.Path(tempfile.mkdtemp(prefix="rm-shots-"))).start()
     driver = H.make_driver(*WIDTHS[0])
     try:
-        # 01 doctor review page (llmxx-server): sign-in, empty, orange, green.
+        # ---- 01 doctor reads the result and checks the source (llmxx-server /demo/latest) ----
         driver.get(stack.url("llmxx-server", "/demo/latest"))
-        time.sleep(1.0)
-        dismiss_alerts(driver)
-        if phase == "after":
-            shoot(driver, out, "01-doctor-signin")
-        sign_in(driver, stack, "llmxx-server", phase)
-        driver.get(stack.url("llmxx-server", "/demo/latest"))
+        wait(driver).until(EC.visibility_of_element_located((By.ID, "rm-signin-dialog")))
+        shoot(driver, out, "01-doctor-signin")
+        sign_in(driver, "llmxx-server", key="not-the-right-key")
+        wait(driver).until(lambda d: d.find_element(By.ID, "rm-signin-error").text.strip())
+        shoot(driver, out, "01-doctor-signin-error")
+        sign_in(driver, "llmxx-server")
         time.sleep(1.0)
         shoot(driver, out, "01-doctor-empty")
-        stack.seed_intake(H.synthetic_intake("e2e-shot-af", **H.AF_BLEEDING_CASE))
-        driver.refresh()
-        time.sleep(1.2)
-        shoot(driver, out, "01-doctor-orange", full=True)
-        if phase == "after":
-            try:
-                driver.find_element(By.CSS_SELECTOR, "[data-cite]").click()
-                time.sleep(0.5)
-                shoot(driver, out, "01-doctor-citation")
-                driver.find_element(By.ID, "rm-cite-close").click()
-                driver.find_element(By.ID, "fbOverride").click()
-                time.sleep(0.4)
-                shoot(driver, out, "01-doctor-override")
-            except Exception as exc:  # noqa: BLE001 - screenshot script keeps going
-                print("doctor interactions skipped:", exc)
-        stack.seed_intake(H.synthetic_intake("e2e-shot-ar", **H.AR_CASE))
-        driver.refresh()
-        time.sleep(1.2)
-        shoot(driver, out, "01-doctor-green", full=True)
+        stack.seed_intake(H.synthetic_intake("shot-af-bleeding", **H.AF_BLEEDING_CASE))
+        driver.find_element(By.ID, "refreshBtn").click()
+        doctor_ready(driver, "orange")
+        shoot(driver, out, "01-doctor-orange")
+        shoot(driver, out, "01-doctor-orange-full", full=True)
+        driver.find_element(By.CSS_SELECTOR, "#claims [data-cite]").click()
+        wait(driver).until(EC.visibility_of_element_located((By.ID, "rm-cite-dialog")))
+        shoot(driver, out, "01-doctor-citation")
+        driver.find_element(By.ID, "rm-cite-close").click()
 
-        # 02 Medpilot (llmebm home): open, answer, insufficient.
-        driver.get(stack.url("llmebm", "/"))
-        time.sleep(1.2)
-        shoot(driver, out, "04-home-specialties")
+        # ---- 02 doctor accepts or overrides with a reason ----
+        driver.find_element(By.ID, "fbOverride").click()
+        driver.find_element(By.ID, "fbSubmit").click()
+        wait(driver).until(lambda d: d.find_element(By.ID, "reasonError").text.strip())
+        shoot(driver, out, "02-feedback-override-error", element_id="feedbackForm")
+        driver.find_element(By.CSS_SELECTOR, "input[name='override_reason'][value='patient_differs']").click()
+        driver.find_element(By.ID, "fbSubmit").click()
+        wait(driver).until(lambda d: "已記錄" in d.find_element(By.ID, "feedbackStatus").text)
+        shoot(driver, out, "02-feedback-override-saved", element_id="feedbackForm")
+        stack.seed_intake(H.synthetic_intake("shot-ar", **H.AR_CASE))
+        driver.find_element(By.ID, "refreshBtn").click()
+        doctor_ready(driver, "green")
+        shoot(driver, out, "01-doctor-green")
+        driver.find_element(By.ID, "fbAccept").click()
+        wait(driver).until(lambda d: "已記錄" in d.find_element(By.ID, "feedbackStatus").text)
+        shoot(driver, out, "02-feedback-accept-saved", element_id="feedbackForm")
+
+        # ---- 03 incomplete record / evidence service down ----
+        stack.seed_intake(H.synthetic_intake("shot-no-icd", **dict(H.AF_BLEEDING_CASE, icd="")))
+        driver.find_element(By.ID, "refreshBtn").click()
+        time.sleep(1.5)
+        doctor_ready(driver)
+        shoot(driver, out, "03-doctor-missing-icd", full=True)
+        stack.stop_service("ebm-rag")
+        stack.seed_intake(H.synthetic_intake("shot-rag-down", **H.AR_CASE))
+        driver.find_element(By.ID, "refreshBtn").click()
+        doctor_ready(driver, "gray")
+        shoot(driver, out, "03-doctor-service-down")
+
+        # ---- 04 Medpilot question (llmebm) ----
+        open_signed_in(driver, stack, "llmebm", "/")
         driver.find_element(By.ID, "medpilot-fab").click()
         time.sleep(0.5)
-        shoot(driver, out, "02-medpilot-open")
-        box = driver.find_element(By.ID, "llm-chat-input-float")
-        box.send_keys("allergic rhinitis maintenance therapy")
-        driver.find_element(By.ID, "btn-send-chat-float").click()
-        time.sleep(1.0)
-        dismiss_alerts(driver)
-        if phase == "before":
-            legacy_sign_in(driver, stack, "llmebm")
-        else:
-            shoot(driver, out, "02-medpilot-signin")
-            sign_in(driver, stack, "llmebm", phase)
-        time.sleep(2.5)
-        if phase == "before":
-            box = driver.find_element(By.ID, "llm-chat-input-float")
-            box.send_keys("allergic rhinitis maintenance therapy")
-            driver.find_element(By.ID, "btn-send-chat-float").click()
-            time.sleep(3)
-        shoot(driver, out, "02-medpilot-answer")
-        if phase == "after":
-            try:
-                driver.find_element(By.CSS_SELECTOR, "#chat-history-float [data-cite]").click()
-                time.sleep(0.5)
-                shoot(driver, out, "02-medpilot-citation")
-                driver.find_element(By.ID, "rm-cite-close").click()
-            except Exception as exc:  # noqa: BLE001
-                print("medpilot citation skipped:", exc)
+        shoot(driver, out, "04-medpilot-open")
+        before = medpilot_send(driver, "allergic rhinitis maintenance therapy")
+        wait(driver).until(lambda d: d.find_elements(By.ID, "rm-signin-dialog")
+                           or len(d.find_elements(By.CSS_SELECTOR, MEDPILOT_DONE)) > before)
+        if driver.find_elements(By.ID, "rm-signin-dialog"):
+            shoot(driver, out, "04-medpilot-signin")
+            sign_in(driver, "llmebm")
+        medpilot_done(driver, before)
+        shoot(driver, out, "04-medpilot-service-down")
+        stack.start_service("ebm-rag")
+        driver.find_element(By.CSS_SELECTOR, "#chat-history-float .chat-error button.chat-retry").click()
+        medpilot_done(driver, before + 1)
+        shoot(driver, out, "04-medpilot-answer")
+        driver.find_elements(By.CSS_SELECTOR, "#chat-history-float .medpilot-evidence_answer [data-cite]")[0].click()
+        wait(driver).until(EC.visibility_of_element_located((By.ID, "rm-cite-dialog")))
+        shoot(driver, out, "04-medpilot-citation")
+        driver.find_element(By.ID, "rm-cite-close").click()
+        before = medpilot_send(driver, "slow-demo rare unknown syndrome treatment")
+        wait(driver).until(lambda d: d.find_elements(By.ID, "medpilot-cancel"))
+        time.sleep(3.0)
+        shoot(driver, out, "04-medpilot-loading")
+        medpilot_done(driver, before)
+        shoot(driver, out, "04-medpilot-insufficient")
         box = driver.find_element(By.ID, "llm-chat-input-float")
         box.clear()
-        box.send_keys("rare unknown syndrome treatment")
         driver.find_element(By.ID, "btn-send-chat-float").click()
-        time.sleep(3)
-        shoot(driver, out, "02-medpilot-insufficient")
+        time.sleep(0.4)
+        shoot(driver, out, "04-medpilot-empty-question")
 
-        # 04 specialty tree and 03 topic page.
-        driver.get(stack.url("llmebm", "/"))
-        time.sleep(1.2)
-        try:
-            driver.find_element(By.CSS_SELECTOR, "#specialties-grid-container a, #specialties-grid-container button").click()
-            time.sleep(1.0)
-            shoot(driver, out, "04-home-tree")
-        except Exception as exc:  # noqa: BLE001
-            print("tree skipped:", exc)
+        # ---- 05 browse a topic ----
+        open_signed_in(driver, stack, "llmebm", "/")
+        shoot(driver, out, "05-home-specialties")
+        first = wait(driver).until(lambda d: (d.find_elements(
+            By.CSS_SELECTOR, "#specialties-grid-container button, #specialties-grid-container a") or [None])[0])
+        first.click()
+        wait(driver).until(lambda d: d.find_element(By.ID, "specialty-tree-container").text.strip() != "")
+        time.sleep(0.5)
+        shoot(driver, out, "05-home-tree")
         driver.get(stack.url("llmebm", "/topic/atrial-fibrillation"))
         time.sleep(2.0)
-        shoot(driver, out, "03-topic-af")
-        driver.get(stack.url("llmebm", "/admin"))
-        time.sleep(1.5)
-        dismiss_alerts(driver)
-        shoot(driver, out, "07-review-admin")
+        shoot(driver, out, "05-topic-af")
 
-        # 05/06 ebm-rag upload and admin, 08 LLM setup.
+        # ---- 06 admin uploads a guideline PDF (ebm-rag /) ----
         driver.get(stack.url("ebm-rag", "/"))
-        time.sleep(1.2)
-        dismiss_alerts(driver)
-        if phase == "after":
-            shoot(driver, out, "05-upload-signin")
-        sign_in(driver, stack, "ebm-rag", phase)
-        driver.get(stack.url("ebm-rag", "/"))
-        time.sleep(1.2)
-        shoot(driver, out, "05-upload-idle")
-        driver.get(stack.url("ebm-rag", "/admin"))
-        time.sleep(1.5)
-        dismiss_alerts(driver)
-        shoot(driver, out, "06-admin-literature")
-        try:
-            driver.find_element(By.CSS_SELECTOR, "#nav-rag-tab").click()
-            time.sleep(0.6)
-            shoot(driver, out, "06-admin-querytester")
-        except Exception as exc:  # noqa: BLE001
-            print("query tester nav skipped:", exc)
-        driver.get(stack.url("ebm-rag", "/lava"))
-        time.sleep(1.2)
-        dismiss_alerts(driver)
-        shoot(driver, out, "08-llm-setup")
+        wait(driver).until(EC.visibility_of_element_located((By.ID, "rm-signin-dialog")))
+        shoot(driver, out, "06-upload-signin")
+        sign_in(driver, "ebm-rag")
+        open_signed_in(driver, stack, "ebm-rag", "/")
+        shoot(driver, out, "06-upload-idle")
+        driver.find_element(By.ID, "btn-execute").click()
+        wait(driver).until(lambda d: d.find_element(By.ID, "file-error").text.strip())
+        shoot(driver, out, "06-upload-no-file-error")
+
+        # ---- 07 admin checks why a case got its light (ebm-rag /admin Query Tester) ----
+        open_signed_in(driver, stack, "ebm-rag", "/admin")
+        shoot(driver, out, "07-admin-literature")
+        driver.find_element(By.ID, "nav-rag-tab").click()
+        run = wait(driver).until(EC.visibility_of_element_located((By.ID, "btn-rag-query")))
+        wait(driver).until(lambda d: run.is_enabled())
+        shoot(driver, out, "07-admin-rag-operations")
+        driver.find_element(By.ID, "query-dx-summary").send_keys("Atrial fibrillation, stroke prevention")
+        driver.find_element(By.ID, "query-icd").send_keys("not an icd")
+        run.click()
+        wait(driver).until(lambda d: d.find_element(By.ID, "query-icd-error").text.strip())
+        shoot(driver, out, "07-admin-query-field-error", element_id="query-dx-summary")
+        icd = driver.find_element(By.ID, "query-icd")
+        icd.clear()
+        icd.send_keys("I48.91")
+        driver.find_element(By.ID, "query-tx").send_keys("apixaban 5 mg bid")
+        driver.find_element(By.ID, "query-hx").send_keys("active gastrointestinal bleeding")
+        run.click()
+        wait(driver, 30).until(lambda d: d.find_elements(By.CSS_SELECTOR, "#rag-query-status [data-light]"))
+        shoot(driver, out, "07-admin-query-result", element_id="rag-query-status")
+        driver.find_element(By.ID, "nav-system-tab").click()
+        time.sleep(0.6)
+        shoot(driver, out, "07-admin-system")
+
+        # ---- 08 reviewer approves a topic section (llmebm /admin) ----
+        open_signed_in(driver, stack, "llmebm", "/admin")
+        time.sleep(1.0)
+        shoot(driver, out, "08-review-admin")
+
+        # ---- 09 operator sets up the LLM connections (ebm-rag /lava) ----
+        open_signed_in(driver, stack, "ebm-rag", "/lava")
+        shoot(driver, out, "09-llm-setup")
     finally:
         driver.quit()
         stack.stop()
+    print(f"{len(SAVED)} screenshots in {out}")
 
 
 if __name__ == "__main__":
