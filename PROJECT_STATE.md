@@ -1,158 +1,235 @@
 # Rootmedicals PROJECT_STATE（現況唯一入口）
 
 > 本 repo 唯一的動態現況文件（擁有者治理規則第 4 節）。每次實質實作、研究、審查、整合或擁有者決定之後都要更新。
-> 標記：**[verified]** 我這次親自檢查過（附指令或證據）；**[reported]** 開發者或 agent 報告說的（附來源）；**[assumed]** 假設；**[proposed]** 提案；**[unknown]** 不知道。
-> 沒有證據就不寫 PASS。測試數以 CI 紀錄或報告為準，這裡只放連結，不手抄。
-> 「repo 外」的路徑在協調用的雲端資料夾 `/mnt/project-files/`，新 agent 不一定讀得到；有約束力的內容都已帶進 repo。
+> 標記：**[verified]** 寫這一版的 agent 這次親自檢查過（附指令或證據）；**[reported]** 開發者、審查者或 agent 報告說的（附來源）；**[assumed]** 假設；**[proposed]** 提案；**[unknown]** 不知道。
+> 沒有證據就不寫 PASS。測試數以 CI 紀錄為準，這裡只放 run id 與指令，不手抄細數。
+> 「repo 外」的路徑在協調用的雲端資料夾 `/mnt/project-files/`，新 agent 不一定讀得到；有約束力的內容（擁有者原話、驗收條件、發現清單）都已帶進 repo（本文件第 8 項、`docs/SAI.md` 第 15 節）。
 
 ## 1. 現行 SAI 版本、啟用狀態、規格 SHA
 
-- SAI 候選：`docs/SAI.md` **v0.1.0-proposed**，狀態 **PROPOSED，尚未啟用，等 Owner Gate**。[verified：`docs/SAI.md` 第 0 節]
-- 現行啟用的 SAI：**無**。在擁有者核准前，有約束力的是 `docs/commercial-grade/ACCEPTANCE_CRITERIA.md`（Round 1～3）與擁有者決定（本文件第 8 項）。[verified]
-- 規格 SHA：`git log -1 --format=%h -- docs/SAI.md`（cherry-pick 或搬 repo 後會變，請用指令查）。[proposed]
+- SAI 候選：`docs/SAI.md` **v0.1.1-proposed**（取代 v0.1.0-proposed，修訂 A-01～A-06 記在 SAI 第 18 節），狀態 **PROPOSED，尚未啟用，等 Owner Gate**。[verified：`docs/SAI.md` 第 0 節與第 18 節，SAI fix agent r1，2026-12-12]
+- 現行啟用的 SAI：**無**。擁有者核准前，有約束力的是 `docs/commercial-grade/ACCEPTANCE_CRITERIA.md`（Round 1～3）、擁有者決定（本文件第 8 項）與 G6（審查發現就是要求）。[verified：讀檔]
+- 規格 SHA：還沒有被啟用的版本，所以沒有固定 SHA。v0.1.0-proposed 的文字在 commit **fc888ba**；v0.1.1-proposed 的文字在 commit **0750bae**。SAI 第 14 節第 8 點規定：擁有者啟用時，把那一刻的 40 字元完整 SHA 寫進第 0 節，之後不再用指令查。[verified：`git log --format=%h -- docs/SAI.md`]
 
 ## 2. 目前階段、里程碑、分支、實作 SHA
 
-- 階段：**Round 3**（前端與 UX 驗收，U1～U7、F1～F8）。Round 3 review a done; findings addressed in Fix 4; next: fresh review b。[verified：Fix 4 agent 2026-12-12，commit 見第 3 項]
-- 分支：`claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a）。實作 SHA：看該分支的 `git log -1`；最後記錄：**8a62021**（Fix 4 最後一個程式與測試 commit，CI run 48965188037 success；之後只多一個把本行填上的記錄 commit，它的 CI 看分支最新 run）。Round 3 review a 審的是 **c5a9670**（CI run 48957740031 success）。舊家最後的 2d28e9c（CI run 48953597696）是歷史，SHA 對照看第 13 項。[verified：`gh api repos/SpadesZ/rootmedicals-a/actions/runs?branch=claude/commercial-grade-20261211`，Fix 4 agent 2026-12-12]
-- 程式碼的家：**SpadesZ/rootmedicals-a**（擁有者私人帳號下，**公開** repo），分支 `claude/commercial-grade-20261211`。擁有者 2026-12-12 09:09Z 選「搬到 rootmedicals-a」，09:11Z 說「先維持公開反正沒有敏感資料」，09:12Z 回「沒在跑，照樣推」（舊版 VM 沒有在網路上跑）。[verified：協調者轉述擁有者原話]
-- 搬移方式：在 rootmedicals-a 的 main (408b4fe) 上做一個同步 commit，讓樹等於舊 repo 的 main aa28f18（保留本 repo 的 docs/assets），再依序套用全部 59 個 commit（到 SAI commit）。套用後的樹和舊工作分支完全相同（docs/assets 除外）。舊 SHA 和本 repo SHA 不同，對照看第 13 項。[verified：`git ls-tree` 比對]
-- 舊家 LAVA-Cowork/rootmedicals：擁有者 2026-12-12 08:29Z 起不准再改；它的工作分支在新家測試與 CI 通過後刪除（擁有者已同意「刪掉」）。
-- SAI 文件已隨搬移一起推到新家的工作分支。[verified]
-- 比較基準：原始 `main` @ aa28f18；凍結點 68bdbcd（Round 2）、bb1af00（Fix-2）、fe5cf78（Fix-3）。[verified：`git log`]
+- 階段：**Round 3**（前端與 UX 驗收，U1～U7、F1～F8）。Round 3 review a（60/100）已完成 → Fix 4 已修完並推上 → SAI 稽核 r1（68/100）已完成 → SAI fix r1（本次）已修完並推上。**下一步：Round 3 review b 與 SAI 稽核 r2**（第 5 項）。[verified：本文件第 7 項的 CI run 與 `git log`]
+- 分支：`claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a）。
+  - 最後一個程式與文件 commit：**c233e0b**，CI run **48972148212** success（第 7 項）。之後只多一個更新本文件的 commit，它的 CI 看分支最新的 run。[verified：`gh run view 48972148212 --repo SpadesZ/rootmedicals-a --json conclusion,headSha,jobs`]
+  - Fix 4 的最後 HEAD：**fe19b18**（CI run 48965391646 success）；Fix 4 最後一個程式 commit 8a62021（CI run 48965188037 success）。[verified：`gh run view 48965391646 ... --json conclusion,headSha`；48965188037 為 Fix 4 agent 記錄，reported]
+  - Round 3 review a 審的是 **c5a9670**（CI run 48957740031 success）。SAI 稽核 r1 審的是 **0bf1cd6**（CI run 48963131633 success）。[reported：兩份審查報告的表頭]
+- 程式碼的家：**SpadesZ/rootmedicals-a**（擁有者私人帳號下，**公開** repo），見 OD-14（第 8 項，有原話）。[verified：`git remote -v`；擁有者原話照錄自 repo 外 `OWNER_DECISIONS.md`]
+- 搬移方式：在 rootmedicals-a 的 main (408b4fe) 上做一個同步 commit，讓樹等於舊 repo 的 main aa28f18（保留本 repo 的 docs/assets），再依序套用全部 59 個 commit（到 SAI commit）。套用後的樹和舊工作分支完全相同（docs/assets 除外）。舊 SHA 對照看第 13 項。[reported：搬移時的 `git ls-tree` 比對，協調者與 SAI agent 2026-12-12]
+- 舊家 LAVA-Cowork/rootmedicals：OD-13 之後不准再改；它的工作分支由**擁有者自己在 GitHub 上刪**（這台機器不能刪 GitHub 分支），**agent 不得對任何 LAVA-Cowork repo 做任何寫入**。[reported：OWNER_DECISIONS「Not decided」段]
+- 比較基準：原始 `main` @ ca4cefa（＝舊 aa28f18）；凍結點 ef554b4（Round 2）、7744e10（Fix-2）、ba2120f（Fix-3 起點）。[reported：第 13 項對照表]
 
 ## 3. 已完成的工作與已驗證的交付
 
 | 範圍 | 內容 | 證據 | 標記 |
 |---|---|---|---|
-| Phase 0（M0-1～M0-4） | 端點 fail closed、上傳路徑、金鑰讀取、VM 綁 127.0.0.1 | `PHASE_RESULTS.md`；CI run 48742754353 | [reported] |
+| Phase 0（M0-1～M0-4） | 端點 fail closed、上傳路徑、金鑰讀取、VM 綁 127.0.0.1 | `PHASE_RESULTS.md`；CI run 48742754353（舊家） | [reported] |
 | Phase 4（M4-1～M4-7） | rootmedicals-a 修正移植、燈號看被引用證據、claim_verify 進正式流程、稽核、Track 1 E 組、llmebm 端點驗證 | `PHASE_RESULTS.md`；REPORT 第 3 節（含審查後的更正：M4-3 當時未達成，M4-1、M4-4 部分） | [reported] |
 | Round 2（M5、G6～G11） | demo 閘門、摘要驗證、每主張高等級證據、具名 key、雜湊鏈稽核、retrieval_logs 隱私 | REPORT 第 3 節 Round 2 表；審查 r2 第 2 節 | [reported] |
 | Round 2 Fix-2（N1～N8） | 模型輸出白名單、llmxx 獨立檢查、Medpilot 等級取檢索 metadata | REPORT 第 3 節 Fix-2 表 | [reported] |
-| Round 3 Fix-3（NEW-1～NEW-7、UX、e2e） | 原文 Hx 閘門、支持而非引用、Python 3.12、稽核原因碼、共用 UI kit、CSP、醫師結果頁、Medpilot／首頁／管理 UX、瀏覽器 e2e 必要 CI job、每服務 cookie | REPORT 第 3 節 Fix-3 段；`fix3-rootmedicals-report.md`（repo 外） | [reported]，未經獨立審查 |
-| Round 3 Fix 4（審查 r3a C1、H1、M1～M6、L1～L5、L7～L9） | C1 共用禁忌規則（否定只到子句、中文與縮寫）；H1 病例依 client 隔離；M1 缺 ICD 說要補什麼；M2 桌面浮窗回饋、來源連結、只有橘燈置頂、gray＝無法判讀；M3 科別樹讀主題索引、拿掉 buyer demo 橫幅；M4 上傳頁中文（部分）；M5 管理端查詢結果白話、390 不撐破；M6 假驗證器可說不支持；L1～L3 Medpilot 鍵盤與訊息、不用 innerHTML；L4 稽核拒絕重複 key；L5 登入錯誤退避；L7 e2e viewport 重試；L8 UX_TASKS；L9 回饋記錄 client。L6（orjson）延後 | commit d3a7462～291fddf 與之後的文件 commit；REPORT 第 3 節 Fix 4 表；截圖 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix4/` | [verified：本機測試與 CI]，未經獨立審查（等 review b） |
-| 四組單元測試在 Fix 4 HEAD 全過 | `tests`、`llmxx-server/tests`、`llmebm/tests`、`ebm-rag/tests`，0 failed；瀏覽器 e2e（WebKitGTK）全過。本機 `tests` 有 1 個 skip（沒有 DISPLAY 時 e2e 模組跳過）；CI 的 `tests` job 顯示 2 個 skipped（審查 r3a 在 c5a9670 看到），llmxx-server 的 Qt 視窗測試在沒有 PySide6 的 CI 也會 skip；數字看 CI job log | `ROOTMEDICALS_AUTH_DEV_BYPASS="" /home/claude/venvs/rm/bin/python -m pytest -q -p no:cacheprovider <suite>`、`xvfb-run -a python -m pytest -q tests/e2e`，Python 3.12.3，Fix 4 agent 2026-12-12 | [verified] |
-| CI 在 2d28e9c 成功（舊家，歷史） | 整體 success；e2e、8 個單元測試 job、5 個 pip-audit 成功；`pip-audit llmebm/requirements-scan.txt` failure（只報告） | `gh api .../actions/runs/48953597696/jobs` | [verified] |
-| Track 1 E 組在 2d28e9c 重跑 | 數字和 Round 2 相同（第 9 項） | `python ebm-rag/tools/run_track1_eval.py --out /tmp/rm_track1_sai.json` | [verified] |
-| SAI 與本文件 | `docs/SAI.md`、`PROJECT_STATE.md`、Round 2／3 條件帶進 `ACCEPTANCE_CRITERIA.md`、文件權威註記、HANDOFF／REPORT 過時句更正 | 本地分支 `sai/rm-candidate` | [verified] |
+| Round 3 Fix-3（NEW-1～NEW-7、UX、e2e） | 原文 Hx 閘門、支持而非引用、Python 3.12、稽核原因碼、共用 UI kit、CSP、醫師結果頁、Medpilot／首頁／管理 UX、瀏覽器 e2e 必要 CI job、每服務 cookie | REPORT 第 3 節 Fix-3 段；`fix3-rootmedicals-report.md`（repo 外）；Round 3 review a 已審（第 7 項） | [reported] |
+| Round 3 review a（全新獨立審查者） | 審 c5a9670，**60/100**，Critical 1、High 1、Medium 6、Low 9（原始分 63，因有 Critical 封頂 60）。發現 ID 與狀態見下一列與 SAI 第 15 節 r3a 各列 | repo 外 `/mnt/project-files/root-phases/reviews/rootmedicals-r3a.md` | [reported：審查報告第 1 行與第 1 節] |
+| Round 3 Fix 4（修 r3a） | 已修：C1 共用禁忌規則（否定只到子句、中文與縮寫、不確定語氣算有）d3a7462；H1 病例只屬於送出它的 client 3088086、301fbca；M1 缺 ICD 說要補什麼 301fbca；M2 桌面浮窗回饋、可點來源、只有橘燈置頂、gray＝無法判讀 0bf1cd6；M3 科別樹讀主題索引、拿掉 buyer demo 橫幅 d55ba31；M4 上傳頁中文 df12fb3（**部分**：/admin 表單仍英文，D13）；M5 管理端查詢結果白話、390 不撐破 3449211；M6 假驗證器可說不支持 7a196cd；L1～L3 Medpilot 鍵盤與訊息、不用 innerHTML 4579da3；L4 稽核拒絕重複 key 5b8d3b2；L5 登入錯誤退避 dbbf2c0；L7 e2e viewport 7a196cd；L8 UX_TASKS 291fddf；L9 回饋記錄 client 3088086。**延後**：L6 orjson（沒有修好的版本，P7） | commit d3a7462～fe19b18；每個發現對應的測試函式在 SAI 第 15 節；截圖 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix4/` | [verified：`git log c5a9670..fe19b18`、CI run 48965391646]；未經第二位審查者審（等 review b） |
+| SAI 稽核 r1（全新獨立、唯讀） | 審 0bf1cd6，**68/100**，Critical 0、High 3、Medium 9、Low 6 | repo 外 `/mnt/project-files/root-phases/reviews/sai-rootmedicals-r1.md` | [reported：稽核報告「分數」節] |
+| SAI fix r1（本次，修 SAI 稽核 r1） | 逐項狀態見下表「SAI 稽核 r1 的發現與狀態」 | commit bd633a3、cc80865、e69fed6、7825776、0750bae、c233e0b 與本文件的 commit；CI run 48971637899、48972148212 | [verified] |
+| 四組單元測試與浮窗測試在 c233e0b 全過 | 本機：`tests`、`llmxx-server/tests`、`llmebm/tests`、`ebm-rag/tests` 0 failed（`tests` 1 個 skip：沒有 DISPLAY 時 e2e 模組跳過）；浮窗兩個測試檔在 `ROOTMEDICALS_REQUIRE_QT=1 QT_QPA_PLATFORM=offscreen` 下 0 skipped。瀏覽器 e2e 本次沒有在本機跑，以 CI 的 Chrome job 為準 | 指令見第 13 項；Python 3.12、PySide6 6.12.1，SAI fix agent r1 2026-12-12 | [verified] |
+| Track 1 E 組在 c233e0b 重跑 | 數字和 2d28e9c、Round 2 相同（第 9 項） | `python ebm-rag/tools/run_track1_eval.py --out /tmp/rm_track1_saifix.json --min-light-accuracy 1.0` | [verified] |
+| SAI 候選與本文件 | v0.1.0-proposed 由 SAI agent 產生（當時在它的本地分支），協調者搬到本 repo 成為 fc888ba；v0.1.1-proposed 是 0750bae | `git log -- docs/SAI.md` | [verified] |
+
+**SAI 稽核 r1 的發現與狀態**（SAI fix agent r1；檔案行號是修完後的位置）：
+
+| 發現 | 狀態 | 改了什麼 | 證據 |
+|---|---|---|---|
+| H-1 PROJECT_STATE 落後 | fixed | 本文件第 2、3、4、5、6、7、10、11、14 項（r3a 審查者、HEAD、分數、C/H/M/L、報告位置、每個發現的狀態、未修項、下一步、寫入權）；SAI 第 15 節有 r3a 各列 | 本 commit |
+| H-2 INV-M1 寫得不夠、Fix 4 規則沒進 SAI | fixed（SAI 文字 proposed） | SAI 修訂 A-01（INV-M1 (a)～(f)，附 file::test）、A-02（第 7 節 AZ-01 病例依 client 隔離）、A-03（共用檔清單加 `contraindication_rules.py`）；新測試 `ebm-rag/tests/test_sai_r1_contraindication_invariant.py` | 7825776、0750bae；紅燈證據見第 7 項 |
+| H-3 桌面浮窗驗收比後端寬鬆 | fixed（Windows 實機的部分 pending，見 D18） | 浮窗 v0.9（純文字標籤、縮放後不超出螢幕、鍵盤可開詳情、每個控制項有名字）；驗收項 W1～W7 與測試 `llmxx-server/tests/test_sai_r1_desktop_widget_acceptance.py`；CI 新的必要 job「desktop widget (PySide6 offscreen, py3.12)」有 skip 就失敗；UX_TASKS T9；SAI 第 9、11 節（A-04） | cc80865、e69fed6；CI run 48971637899、48972148212 |
+| M-1 新家寫成已決定與未決定 | fixed | SAI 開頭（Fix 4 已改）；本文件 B1、P1 標已解決並指 OD-14 | 本 commit |
+| M-2 SHA 與 CI 指向舊家 | fixed | 第 2、7、14 項改用新家 SHA 與 run id；舊家只在第 13 項對照表與歷史列 | 本 commit |
+| M-3 灰燈語意 | fixed（記錄依據；擁有者仍可改） | SAI OC-03 關閉：依據是已啟用的 F8（同一件事全站同一種說法）與 G6（r3a M2 是要求）；INV-M9 改引用有測試的函式；P6 改成「擁有者可推翻」 | 0750bae |
+| M-4 只有 ebm-rag 有完整路由清單測試 | fixed | `llmxx-server/tests/test_sai_r1_route_inventory.py::RouteInventoryTests`、`llmebm/tests/test_sai_r1_route_inventory.py` | bd633a3 |
+| M-5 PB-01 的測試不測它 | fixed（PB-01 仍 proposed，等 Owner Gate） | `llmxx-server/tests/test_sai_r1_route_inventory.py::NoClinicalDecisionWritePathTests` | bd633a3、0750bae |
+| M-6 Master Checklist 註記先選了一邊 | fixed | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md:1` 改成關係待擁有者決定、兩者都不得放寬；SAI 第 15 節列 P0～P8 | c233e0b |
+| M-7 刪 LAVA 分支沒寫誰做 | fixed | 第 2、5、8 項與 SAI 第 12 節、PB-09：擁有者在 GitHub 刪，agent 不得寫入 LAVA-Cowork | 本 commit、0750bae |
+| M-8 README 病歷說法 | fixed | `README.md:40` 寫實際保存範圍與期限 | c233e0b |
+| M-9 r3a 沒進待辦與否決做法 | fixed | 第 11 項 RJ-11；B-16 重新評估；B-19 新增 | 本 commit |
+| L-1 統計數字錯 | fixed | SAI 第 15 節統計改成可重算的指令與數字 | 0750bae |
+| L-2 ICD 主檔懸空引用 | fixed | 第 8 項 P10 | 本 commit |
+| L-3 規格 SHA 是指令 | fixed | SAI 第 14 節第 8 點；本文件第 1 項 | 0750bae |
+| L-4 SAI 用舊家 SHA | fixed | SAI 第 3 節寫 cb22dba（＝舊 2d28e9c） | 0750bae |
+| L-5 擁有者決定只有摘要 | fixed | 第 8 項照抄 OD-01～OD-14 表（編號、日期、原話） | 本 commit |
+| L-6 沒有 8 類定義、沒有 Implemented and verified | fixed | 第 10 項開頭列 8 類定義；B-09、B-18 狀態更新（仍沒有一項 Implemented and verified，因為 review b 還沒審） | 本 commit |
 
 ## 4. 目前工作、負責 agent、寫入權
 
-- Round 3 Fix-3：fix agent 報告**已完成**（HEAD 2d28e9c、CI 綠）。SAI agent 規則寫的是「進行中」；以報告與 CI 為準，見 SAI OC-06。[reported＋verified CI]
-- Round 3 評分：Round 3 review a done; findings addressed in Fix 4; next: fresh review b。舊分數（Round 1、Round 2）在 Round 3 評分規則下作廢，連續兩位 >90 要從頭算。[verified：`ACCEPTANCE_CRITERIA.md` Round 3「評分」]
-- 寫入權（2026-12-12，依 SAI agent 規則）[reported：`sai-agent-rules.md`（repo 外）]：
+- 現在沒有 agent 在改程式。SAI fix agent r1 已完成並交回協調者。[verified：本次]
+- Round 3 評分：review a 60/100 已完成；review b 還沒開始。舊分數（Round 1、Round 2）在 Round 3 評分規則下作廢，「連續兩位全新審查者各 >90、沒有 Critical／High」從 Round 3 從頭算，目前 0 次。[verified：`ACCEPTANCE_CRITERIA.md` Round 3「評分」、OD-08]
+- 寫入權 [reported：各 agent 的規則檔（repo 外 `/mnt/project-files/root-phases/`）]：
 
-| 誰 | 可以改 | 在哪裡 |
-|---|---|---|
-| fix agent（Round 3 Fix-3，歷史） | 程式碼、`docs/commercial-grade/UX_TASKS.md`、`UX_BENCHMARK.md` | 舊 clone `/home/claude/rootmedicals`（舊家）；已結束 |
-| Fix 4 agent（2026-12-12） | 程式碼、測試、UX_TASKS、本文件、REPORT／HANDOFF 的 Rootmedicals 段、SAI 狀態與衝突段的事實更正（不改啟用狀態） | clone `/home/claude/rm-private`，只推 `claude/commercial-grade-20261211` 到 SpadesZ/rootmedicals-a；完成後交回協調者 |
-| SAI agent | `docs/SAI.md`、`PROJECT_STATE.md`、ACCEPTANCE_CRITERIA 的 Round 2／3 帶入、文件權威註記、HANDOFF／REPORT 的更正 | worktree `/tmp/sai-rm`，分支 `sai/rm-candidate`，不推送 |
-| 協調者 | 把兩邊的 commit 搬到新家、更新本文件的 SHA | — |
-| 擁有者 | SAI 啟用、待決事項 | — |
+| 誰 | 可以改 | 在哪裡 | 狀態 |
+|---|---|---|---|
+| fix agent（Round 3 Fix-3） | 程式碼、UX 文件 | 舊家 clone `/home/claude/rootmedicals` | 已結束（歷史） |
+| SAI agent（v0.1.0） | `docs/SAI.md`、本文件等 | 本地 worktree，由協調者搬到本 repo | 已結束（歷史） |
+| Fix 4 agent | 程式碼、測試、UX_TASKS、本文件、REPORT／HANDOFF 的 Rootmedicals 段、SAI 的事實更正 | clone `/home/claude/rm-private` | 已結束 |
+| SAI fix agent r1（本次） | 程式碼、測試、CI、`docs/SAI.md`（只加 proposed 修訂，不啟用）、本文件、UX_TASKS、README、Master Checklist 註記 | clone `/home/claude/rm-private`，只推 `claude/commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 已結束，交回協調者 |
+| Round 3 review b、SAI 稽核 r2 | 唯讀 | 全新 agent | 下一步，等協調者開 |
+| 協調者 | 開 agent、搬 commit、轉擁有者決定 | — | — |
+| 擁有者 | SAI 啟用、待決事項、刪 LAVA-Cowork 分支 | GitHub | — |
 
 ## 5. 待辦與優先順序（下一個被授權的工作）
 
-1. ~~擁有者決定 Rootmedicals 的新家~~：**已決定**，SpadesZ/rootmedicals-a（公開）。[verified：擁有者 2026-12-12 09:09Z～09:12Z]
-2. ~~協調者把分支與 SAI commit 搬到新家並確認 CI~~：**已完成**，新家 c5a9670 的 CI run 48957740031 success。[verified：gh api]
-3. 搬完後刪掉 LAVA-Cowork/rootmedicals 的工作分支（擁有者已同意「刪掉」）。[reported]
-4. Round 3 review a done; findings addressed in Fix 4; next: fresh review b。**下一個被授權的工作：Round 3 第二位全新獨立審查者（review b）** 審 Fix 4 的 HEAD（第 2 項）；不得在審查前改規格。[verified：OD-08、Round 3 規則]
-5. 擁有者在 Owner Gate 決定是否啟用 SAI v0.1.0-proposed，並決定 SAI 第 17 節的衝突。[proposed]
-6. 依審查結果修；低於 90 就修，最多 5 輪。[verified：規則]
+1. ~~擁有者決定新家~~：**已決定**，OD-14。[verified：第 8 項原話]
+2. ~~搬到新家並確認 CI~~：**已完成**，c5a9670 的 CI run 48957740031 success。[reported：Fix 4 agent]
+3. ~~Fix 4~~、~~SAI fix r1~~：已完成（第 3 項）。
+4. **下一個被授權的工作：Round 3 review b（第二位全新獨立審查者）審本分支 HEAD，以及 SAI 稽核 r2（全新獨立稽核者）。** 兩者都是唯讀、互相獨立；不得在審查前改規格。[verified：OD-07、OD-08、Round 3 規則；sai-fix-r1-rules（repo 外）指定]
+5. 依審查結果修；低於 90 或有 Critical／High 就修，每個 repo 最多 5 輪。[verified：OD-08]
+6. 擁有者：在 Owner Gate 決定是否啟用 SAI v0.1.1-proposed（含 A-01～A-06、PB-01、PB-11），以及第 8 項待決。[proposed]
+7. 擁有者：在 GitHub 上刪 LAVA-Cowork/rootmedicals 的工作分支（OD-13 已同意）。**agent 不做**，這台機器也不能刪。[reported：OWNER_DECISIONS]
 
 ## 6. 已知缺陷、未解風險、外部阻礙
 
 | # | 項目 | 標記 |
 |---|---|---|
-| D1 | `roothinx/` 只是 8 行註解，沒有 `app`；根目錄 `docker-compose.yml` 會建它，啟動指令 `paper_generator:app` 會失敗；`roothinx/Dockerfile` 仍是 python:3.10-slim | [verified：讀檔、`grep ^FROM`] |
+| D1 | `roothinx/` 只是 8 行註解，沒有 `app`；根目錄 `docker-compose.yml` 會建它，啟動指令 `paper_generator:app` 會失敗；`roothinx/Dockerfile` 仍是 python:3.10-slim | [reported：SAI agent 讀檔] |
 | D2 | Python 3.12 Docker 映像沒有實際建過（proxy 擋 torch 下載）；llmxx-server 保留 torch 2.6.0+cpu | [reported：fix3 報告第 7 節] |
-| D3 | `llmebm/requirements-scan.txt` 的 orjson 3.13.0 有 PYSEC-2026-4403～4406，沒有修好的版本 | [verified：CI job failure]；細節 [reported] |
+| D3 | `llmebm/requirements-scan.txt` 的 orjson 3.13.0 有 PYSEC-2026-4403～4406，沒有修好的版本（r3a L6） | [verified：CI run 48972148212 的 pip-audit job failure]；細節 [reported] |
 | D4 | 本機 WebKitGTK 只能在頁面載入後收集 JS 錯誤；載入時的錯誤只有 CI 的 Chrome 收得到 | [reported] |
 | D5 | 上傳五個階段沒有在 e2e 跑完（沒有 OCR／版面模型），沒有處理中截圖；390 寬的上傳頁文獻清單會截斷檔名與日期 | [reported] |
-| D6 | UX 未完成：橘燈替代方案、不採用 2 次點擊、Medpilot 回饋、採用率報表、證據不足時的搜尋範圍、管理端 JSON 欄位、審核用證據表、p50／p95、頁面 lang、醫師實測計時 | [reported：`UX_BENCHMARK.md` 第 3、4 節] |
-| D7 | ~~燈號 `gray` 在網頁是「無法判讀」，在桌面浮窗是「處理中」~~：Fix 4（0bf1cd6）已統一成「無法判讀」，處理中另用 pending（SAI OC-03 已註記；擁有者仍可推翻） | [verified：`llmxx-server/tests/test_r3_fix4_desktop_widget.py`] |
-| D8 | 沒有掃描整個 repo 確認只有合成資料的測試（SAI INV-M8） | [verified：grep 測試] |
+| D6 | UX 未完成：橘燈替代方案、不採用 2 次點擊、Medpilot 回饋、採用率報表、證據不足時的搜尋範圍、管理端 JSON 欄位、審核用證據表、p50／p95、醫師實測計時 | [reported：`UX_BENCHMARK.md` 第 3、4 節] |
+| D7 | ~~gray 在網頁與浮窗意思不同~~：Fix 4（0bf1cd6）統一成「無法判讀」，處理中另用 pending；SAI OC-03 依 F8＋G6 關閉，擁有者仍可推翻（P6） | [verified：CI desktop widget job 跑 `test_r3_fix4_desktop_widget.py` 與 `test_sai_r1_desktop_widget_acceptance.py::...::test_w6_light_is_icon_word_and_colour_and_gray_matches_the_web_page`] |
+| D8 | 沒有掃描整個 repo 確認只有合成資料的測試（SAI INV-M8、B-08） | [reported：SAI agent grep] |
 | D9 | session 撤銷表只在行程記憶體；雜湊鏈擋不住整份重寫；Windows 稽核鎖只在同一行程；PowerShell LiveSynthetic 模式 ebm-rag 側 fail closed | [reported：REPORT 第 5 節第 22、25、26、27 項] |
 | D10 | PowerShell 腳本與 Windows 控制台沒有在 Windows 實跑 | [reported] |
-| D11 | Round 3 review a done; findings addressed in Fix 4; next: fresh review b。Fix 4 的修正還沒有獨立審查 | [verified] |
-| D12 | 2d28e9c 推到 LAVA-Cowork 的時間（CI run 建立於 08:41:28Z；fc29416 以後的 commit 時間 08:30Z 起）晚於擁有者 08:29Z「不要改 LAVA-Cowork」的指示；fix agent 當時是否已知 [unknown] | [verified：gh api、`git log`] |
-| B1 | ~~外部阻礙：新家 repo 未定~~：**已解決**，SpadesZ/rootmedicals-a（第 2 項） | [verified] |
-| D13 | Fix 4 留下的：ebm-rag 管理頁表單仍是英文（M4 部分）；主題頁「No content」標籤仍是英文；搜尋仍要登入（設計如此）；管理端原始 JSON 欄位仍在；`/demo/latest` 路由名稱沿用，只改行為與文件 | [verified：讀畫面截圖] |
-| D14 | 桌面浮窗（M2）只用 Qt offscreen 與 Linux 本機 PySide6 6.12.1 測過；沒有在 Windows 或 CI 實際開過視窗（CI 沒裝 PySide6，Qt 視窗測試會 skip，純函式測試照跑） | [verified] |
-| D15 | 登入退避（L5）的計數只在行程記憶體裡、最多 10,000 個位址；在反向代理後面看到的是代理位址 | [verified：讀 `service_auth.py`] |
-| D16 | 升級前已存的 llmxx-server session 沒有 owner_client_id，升級後任何 client 都看不到（fail closed，72 小時後本來就刪） | [verified：讀 `state_db.py`] |
+| D11 | Fix 4 與 SAI fix r1 的修正還沒有第二位獨立審查者審（等 review b、SAI 稽核 r2） | [verified] |
+| D12 | 2d28e9c 推到 LAVA-Cowork 的時間（CI run 建立於 08:41:28Z）晚於擁有者 08:29Z「不要改 LAVA-Cowork」的指示；fix agent 當時是否已知 [unknown] | [reported：SAI agent 用 gh api、`git log` 查] |
+| D13 | Fix 4 留下的：ebm-rag `/admin` 管理頁表單仍是英文（r3a M4 部分）；主題頁「No content」標籤仍是英文；搜尋仍要登入（設計如此）；管理端原始 JSON 欄位仍在；`/demo/latest` 路由名稱沿用，只改行為與文件 | [reported：Fix 4 agent 看截圖] |
+| D14 | 桌面浮窗：Qt 視窗測試現在在 CI 的必要 job「desktop widget (PySide6 offscreen, py3.12)」跑，不准 skip（run 48972148212：25 passed、0 skipped）。一般的 llmxx-server job 沒有裝 PySide6，同一批測試在那裡會 skip，這是預期的。**沒有在 Windows 實際開過視窗**（D18） | [verified：CI job log] |
+| D15 | 登入退避（r3a L5）的計數只在行程記憶體裡、最多 10,000 個位址；在反向代理後面看到的是代理位址 | [reported：Fix 4 agent 讀 `service_auth.py`] |
+| D16 | 升級前已存的 llmxx-server session 沒有 owner_client_id，升級後任何 client 都看不到（fail closed，72 小時後本來就刪） | [reported：Fix 4 agent 讀 `state_db.py`] |
+| D17 | 浮窗收合時「不採用」那一列的說明輸入框，在縮放 1.0 時提示文字被截成「說明（選…」；文字可以輸入、版面不重疊，只是提示看不全 | [verified：本次截圖 `w-orange-override-no-reason.png`（repo 外 sai-fix-r1 資料夾）] |
+| D18 | 浮窗只能在 Windows 實機確認的項目：HIS 畫面上的位置與遮擋、Ctrl+Alt+G 熱鍵、擷取與 OCR、高 DPI 縮放、工作列行為、NVDA 等螢幕報讀器實際念法、醫師實測計時。這台 Linux 機器跑不了 | [verified：列在 `docs/commercial-grade/UX_TASKS.md` T9] |
+| B1 | ~~外部阻礙：新家 repo 未定~~：**已解決**，OD-14 | [verified：第 8 項原話] |
 | B2 | 外部阻礙：G11 範圍外（真供應商、臨床醫師評估、壓力測試、備份還原、SSO／RBAC） | [verified：ACCEPTANCE_CRITERIA G11] |
-| B3 | VM 版是否已上線：擁有者 2026-12-11 07:42 被問，還沒回答 | [reported：OWNER_DECISIONS] |
+| B3 | VM 版是否已上線：擁有者 2026-12-11 07:42 被問，OD-14 時說「沒在跑」（指舊版 VM 沒在網路上跑）；正式部署狀態仍未明說 | [reported：OWNER_DECISIONS] |
 
 ## 7. 最新測試、CI、審查分數、證據連結
 
-- 本機（Fix 4 HEAD，Fix 4 agent 2026-12-12）：四組全過，0 failed；瀏覽器 e2e 全過。[verified，指令見第 3 項]
-- CI：Fix 4 最後一個程式 commit run **48965188037**（8a62021）：整體 success；browser e2e（Chrome）、8 個單元測試 job（4 組 × py3.11／3.12）、5 個 pip-audit 成功；`pip-audit llmebm/requirements-scan.txt` failure（orjson，只報告，沒有修好的版本，審查 r3a L6）。之前 run 48964456393（810d9fe）同樣 success；run 48964658297（528625f，只改文件）的 browser e2e test_05 偶發一次點了 AF 連結沒換頁，8a62021 讓測試等連結停住再點，並在失敗時回報點到什麼（斷言沒改）。新家 c5a9670 run 48957740031 success。[verified：gh api] 舊家：run 48953597696（2d28e9c）success；之前：48952650030（fc29416）與 48952204374（63c9192）failure，原因是 test_11 的預期 503，2d28e9c 已修 [reported：fix3 報告第 5 節]。
-- 測試數：看 CI run 的 job log 與 fix3 報告第 4 節，不抄在這裡。
-- 截圖：Fix 4 之後的在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix4/`（1280 與 390 網頁，外加 5 張桌面浮窗）；之前的在上一層資料夾。重產網頁截圖：`xvfb-run -a python tests/e2e/capture_screens.py <資料夾>`。[verified：Fix 4 agent 產生並看過]
-- 審查分數（歷史，Round 3 規則下作廢）：
+- CI（新家，SpadesZ/rootmedicals-a）[verified：`gh run view <id> --repo SpadesZ/rootmedicals-a --json conclusion,headSha,jobs`，SAI fix agent r1]：
+  - run **48972148212**（c233e0b，本次最後一個程式與文件 commit）：整體 success。desktop widget（PySide6 offscreen, py3.12）、browser e2e（Chrome, py3.12）、ebm-rag／llmxx-server／llmebm／repo-deployment 各 py3.11 與 py3.12、5 個 pip-audit 成功；`pip-audit llmebm/requirements-scan.txt` failure（orjson，只報告，D3、P7）。
+  - run **48971637899**（e69fed6）：同上，desktop widget job 第一次跑，25 passed、0 skipped。
+  - run 48965391646（fe19b18，Fix 4 最後 HEAD）：success。
+  - 之前（reported：Fix 4 agent 與審查報告）：48965188037（8a62021）success；48964658297（528625f）browser e2e test_05 偶發一次，8a62021 修測試的等待（斷言沒改）；48963131633（0bf1cd6，SAI 稽核 r1 用的）success；48957740031（c5a9670，r3a 用的）success。舊家的 run 只當歷史：48953597696（2d28e9c）success。
+- 本機（c233e0b，SAI fix agent r1）：四組 0 failed；浮窗測試 0 skipped。指令見第 13 項。[verified]
+- 先紅後綠的證據（本次新測試，SAI fix agent r1）[verified：本機實跑]：
+  - `llmxx-server/tests/test_sai_r1_route_inventory.py`：在 main.py 暫時加一個公開路由與一個 `POST /api/his/orders` → 6 failed；還原後全過。
+  - `llmebm/tests/test_sai_r1_route_inventory.py`：暫時拿掉 `update_system_settings` 的 `_require_hierarchy_admin_token` → 2 failed；還原後全過。
+  - `llmxx-server/tests/test_sai_r1_desktop_widget_acceptance.py`：在修之前的浮窗（bd633a3）上 W1、W2、W3、W4 失敗（共 24 個子項失敗，W5～W7 通過）；修完全過。
+  - `ebm-rag/tests/test_sai_r1_contraindication_invariant.py`：暫時把「排除」加進否定觸發詞 → 2 個子項失敗；還原後全過。
+- 測試數：看 CI run 的 job log，不抄在這裡。
+- 截圖：本次的桌面浮窗截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/sai-fix-r1/`（9 張：綠、黃、橘、鍵盤開詳情、不採用沒填原因、灰＝無法判讀、處理中、錯誤、最大字級展開）；Fix 4 的在 `.../fix4/`；更早的在上一層。重產：`QT_QPA_PLATFORM=offscreen python tests/e2e/capture_widget_screens.py <資料夾>`、`xvfb-run -a python tests/e2e/capture_screens.py <資料夾>`。[verified：本次產生並看過]
+- 審查分數（Round 1、Round 2 的分數在 Round 3 規則下作廢，只當歷史）：
 
 | 輪 | 審查者 | HEAD | 分數 | C/H/M/L | 主要發現 | 紀錄 |
 |---|---|---|---|---|---|---|
-| 獨立 audit（2026-12-11） | 獨立 | 41e7eab | 沒有打分；Phase 0 PASS、Phase 4 FAIL | F1 Critical、F2～F5 High、F6～F11 Medium、F12 Low | demo 模式矛盾主張綠燈等 | `root-review/audit-work/rootmedicals.md`（repo 外） |
-| Round 2 Review 1 | 全新 | bb1af00 | 60 | 1/2/1/4 | N1 模型輸出可跳過驗證器 | `root-phases/reviews/rootmedicals-r1.md`（repo 外） |
-| Round 2 Review 2 | 全新 | fe5cf78 | 60 | 1/1/1/4 | NEW-1 LLM 改寫病史藏住出血；NEW-2 引用不等於支持 | `root-phases/reviews/rootmedicals-r2.md`（repo 外） |
-| Round 3 review a | 全新 | c5a9670 | — | — | Round 3 review a done; findings addressed in Fix 4; next: fresh review b | repo 外 |
+| 獨立 audit（2026-12-11） | 獨立 | 41e7eab（舊家） | 沒有打分；Phase 0 PASS、Phase 4 FAIL | F1 Critical、F2～F5 High、F6～F11 Medium、F12 Low | demo 模式矛盾主張綠燈等 | `root-review/audit-work/rootmedicals.md`（repo 外） |
+| Round 2 Review 1 | 全新 | bb1af00（舊家） | 60 | 1/2/1/4 | N1 模型輸出可跳過驗證器 | `root-phases/reviews/rootmedicals-r1.md`（repo 外） |
+| Round 2 Review 2 | 全新 | fe5cf78（舊家） | 60 | 1/1/1/4 | NEW-1 LLM 改寫病史藏住出血；NEW-2 引用不等於支持 | `root-phases/reviews/rootmedicals-r2.md`（repo 外） |
+| **Round 3 review a** | 全新 | c5a9670 | **60**（原始 63，Critical 封頂） | 1/1/6/9 | C1 禁忌換句話（子句、中文、縮寫）繞過硬閘門→綠燈；H1 別的工作站讀得到病例 | `root-phases/reviews/rootmedicals-r3a.md`（repo 外）；狀態見第 3 項 |
 | Round 3 review b | — | — | 未開始 | — | — | — |
 
-所有分數 [reported：審查報告]，在 Round 3 評分規則下不算入「連續兩位 >90」。
+- 治理稽核分數（不算進 OD-08 的產品評分）：
+
+| 輪 | 稽核者 | HEAD | 分數 | C/H/M/L | 主要發現 | 紀錄 |
+|---|---|---|---|---|---|---|
+| **SAI 稽核 r1** | 全新、唯讀 | 0bf1cd6 | **68** | 0/3/9/6 | H-1 本文件落後；H-2 INV-M1 不足；H-3 浮窗驗收較鬆 | `root-phases/reviews/sai-rootmedicals-r1.md`（repo 外）；狀態見第 3 項 |
+| SAI 稽核 r2 | — | — | 未開始 | — | — | — |
+
+所有分數 [reported：審查報告]。
 
 ## 8. 擁有者決定（已核准與待決）
 
-已核准（原話在 repo 外 `OWNER_DECISIONS.md`；SAI 第 12 節照錄要點）[reported]：
-OD-01 商用等級、授權之後再說；OD-02 定位（醫療旗艦）；OD-03 Rootmedicals 放最後；OD-04 分 phase、先訂條件、累積重審；OD-05 報告與 handoff 放 GitHub、不合併；OD-06 可裝 repo 列出的套件；OD-07 獨立審查；OD-08 打分循環；OD-09、OD-10 使用者角度驗收、前端一樣重要；OD-12 SAI 治理。
-另外（協調者轉述，2026-12-12 08:29Z）[reported]：
-- 不要改任何 LAVA-Cowork repo，只在擁有者私人 SpadesZ repo 工作。
-- 搬移後刪掉 LAVA-Cowork/rootmedicals 的工作分支：擁有者回「刪掉」（已核准，**還沒執行**，要等搬完）。
+已核准。下表照抄 repo 外 `/mnt/project-files/root-phases/sai/OWNER_DECISIONS.md`（2026-12-12 08:30Z 版，OD-14 後補）；引號內是擁有者原話，日期是 UTC。[reported：協調者從擁有者訊息整理；SAI fix agent r1 照抄並核對過檔案內容]
+
+| ID | 日期 | 決定 | 擁有者原話 |
+|---|---|---|---|
+| OD-01 | 2026-12-11 07:52 | 做到商用等級品質；授權與上市之後擁有者提了再說 | 「先不管商不商用 我只是要商用等級 那個之後要商用才說」 |
+| OD-02 | 2026-12-11 07:43–07:52 | 定位：類腦分工的 AI 平台，賣可驗證的 AI；Rootmedicals 是醫療旗艦 | 「目前這樣的定位是對的」 |
+| OD-03 | 2026-12-11 07:41 | Rootmedicals 放最後 | 「Rootmedicals放最後」 |
+| OD-04 | 2026-12-11 07:52 | 分 phase、先訂驗收條件；下一個 phase 連同前面一起再審 | 「要分phase，做完自審一次，這個phase審完通過才接續下一個，下一個做完要連同前面的一起再審一次，驗收條件要訂好」 |
+| OD-05 | 2026-12-11 07:52 | 報告與 handoff 放 GitHub；不合併，擁有者先 audit | 「做完要給一份報告與handoff放在GitHub先不合併我來audit一次」 |
+| OD-06 | 2026-12-11 07:54 | 雲端工作機可以裝 repo 列出的套件 | 「可以裝」 |
+| OD-07 | 2026-12-11 11:37–11:38 | 審查要用全新獨立 agent，不能是做事的那個 | 「如果是用同一個審一定會出現自己同意自己的問題」「開新任務審」 |
+| OD-08 | 2026-12-11 12:24 | 打分循環：全新審查者打 100 分制，低於 90 繼續修，超過 90 換另一位全新審查者再審。協調者據此訂的操作規則：完成＝連續兩位不同的全新審查者各 >90 且沒有 Critical／High；每個 repo 最多 5 輪 | 「先這邊修完我再送gpt，子代理審完要打分若分數不夠就繼續修，第一個子代理審完超過90分就換下一個子代理繼續審。以此類推」 |
+| OD-09 | 2026-12-11 14:33 | 產品從使用者角度驗收：真畫面、直覺、方便、完整，上網參考類似系統 | 「商品類的你要記得要從使用者的角度來看畫面驗收還要看操作模式是否夠直覺夠符合人類夠方便夠全面，類似的參考你自己上網去看哪些系統可以參考哪些資訊」 |
+| OD-10 | 2026-12-11 14:33 | 前端驗收和後端一樣重要 | 「不能只有驗收後端功能 前端一樣重要」 |
+| OD-11 | 2026-12-11 16:13–16:14 | （ASR，與本 repo 無關）ASR 改到擁有者私人 repo | 「ASR不要改LAVA cowork的 要改我私人的那個」「你到時候自己同步過去 不要保留」 |
+| OD-12 | 2026-12-12 07:54 | SAI 單一權威、一份 PROJECT_STATE、改進待辦、否決做法、接手順序、Owner Gate | 全文在 repo 外 `governance-sai-owner-text.md` |
+| OD-13 | 2026-12-12 08:29 | 不改任何 LAVA-Cowork repo，只在擁有者私人 SpadesZ repo 工作；搬完後刪 LAVA-Cowork/rootmedicals 的工作分支（main 不動）。**由擁有者在 GitHub 上刪；agent 不得對任何 LAVA-Cowork repo 寫入** | 「都不要改到LAVA cowork群組的都只改我私人那邊」「刪掉」 |
+| OD-14 | 2026-12-12 09:09–09:12 | 新家是 SpadesZ/rootmedicals-a，維持公開；擁有者說沒有敏感資料、舊版沒有在網路上跑 | 「先改私人再搬」「先維持公開反正沒有敏感資料」「沒在跑，照樣推」 |
 
 待決：
 
 | # | 問題 | 誰在等 | 標記 |
 |---|---|---|---|
-| P1 | ~~Rootmedicals 的新家~~：**已決定** SpadesZ/rootmedicals-a（公開），第 2 項 | — | [verified] |
-| P2 | SAI v0.1.0-proposed 是否啟用（Owner Gate） | — | [verified：未啟用] |
-| P3 | VM 版是否已上線（2026-12-11 07:42 問，未答） | 部署 | [reported] |
-| P4 | REPORT 第 5 節第 9～38 項的臨床與營運行為改變，逐項確認（例如綠燈更嚴、稽核寫不進去就不給結果、Medpilot 低等級證據照顯示並標示） | — | [reported：REPORT 第 5 節] |
-| P5 | llmebm Master Checklist 的「唯一完成定義」是否仍有約束力（SAI OC-05） | — | [proposed] |
-| P6 | 燈號 gray 的意思統一成哪一種（SAI OC-03）。Fix 4 照網頁統一成「無法判讀」，處理中另用 pending；擁有者可推翻 | UX | [proposed] |
-| P7 | 是否接受 orjson 漏洞暫時無解（只在掃描用需求檔） | — | [proposed] |
+| P1 | ~~新家~~：**已決定**，OD-14 | — | [verified：上表原話] |
+| P2 | 是否啟用 SAI v0.1.1-proposed（含修訂 A-01～A-06），以及 PB-01（只是決策輔助、不寫回 HIS、不開醫囑）、PB-11（DynaMed）是否一起核准 | 所有後續工作 | [verified：未啟用] |
+| P3 | 正式部署（VM 版）是否已上線：OD-14 說舊版「沒在跑」，正式部署未明說 | 部署 | [reported] |
+| P4 | REPORT 第 5 節第 9～38 項的臨床與營運行為改變，逐項確認（綠燈更嚴、稽核寫不進去就不給結果、Medpilot 低等級證據照顯示並標示等）。**新增（A-01）**：禁忌規則改成「看不懂的否定與不確定語氣都算有」，所以「排除出血」「需排除顱內出血」「bleeding ruled out」這類寫法現在會變橘燈，比以前更常出現橘燈 | 臨床 | [reported：REPORT 第 5 節；A-01 行為 verified：`ebm-rag/tests/test_sai_r1_contraindication_invariant.py::FailTowardOrangeTests`] |
+| P5 | llmebm Master Checklist 的「唯一完成定義」和 ACCEPTANCE_CRITERIA 的關係（SAI OC-05）；在那之前兩者都不得放寬 | — | [proposed] |
+| P6 | 燈號 gray 的意思：程式已統一成「無法判讀」，處理中另用 pending；依據是 F8 與 G6（r3a M2），SAI OC-03 已關閉。擁有者如果要別的意思可以推翻 | UX | [proposed] |
+| P7 | 是否接受 orjson 漏洞暫時無解（只在掃描用需求檔；r3a L6 延後） | — | [proposed] |
 | P8 | confused deputy（REPORT 第 5 節第 24 項）：主題閱讀頁要不要登入 | — | [reported] |
 | P9 | UX 速度目標 p50／p95 的數值 | UX | [reported：UX_BENCHMARK 第 4 節] |
+| P10 | ICD-10 正式主檔的來源與授權（SAI 第 5 節引用這裡）；目前缺 ICD 時醫師頁說要補什麼（r3a M1），但主檔本身沒有定 | 臨床、資料 | [reported：SAI 第 5 節] |
+| P11 | 在 GitHub 上刪 LAVA-Cowork/rootmedicals 的工作分支（OD-13 已同意；agent 不做、這台機器不能做） | 擁有者自己 | [reported：OWNER_DECISIONS] |
 
 ## 9. 研究結果（含負面結果）
 
-- **Track 1 E 組（合成資料，不是臨床驗證；experimental）**：2d28e9c 重跑，16 題：燈號正確率 1.0、拒答正確率 1.0、拒答率 0.25、綠燈精確率 1.0、引用支持率 0.8333、引用精確率 0.8462、引用召回率 0.9167；和 Round 2 數字相同。[verified：`run_track1_eval.py --out /tmp/rm_track1_sai.json`]
+- **Track 1 E 組（合成資料，不是臨床驗證；experimental）**：c233e0b 重跑，16 題：燈號正確率 1.0、拒答正確率 1.0、拒答率 0.25、綠燈精確率 1.0、引用支持率 0.8333、引用精確率 0.8462、引用召回率 0.9167；和 2d28e9c、Round 2 的數字相同，Fix 4 的禁忌規則改動沒有改變這組題目的結果。[verified：`run_track1_eval.py --out /tmp/rm_track1_saifix.json --min-light-accuracy 1.0`，SAI fix agent r1]
 - 負面：舊程式碼（Round 2 前）在同一組題目上燈號正確率只有 0.75。[reported：REPORT 第 3 節]
 - 負面：Round 1 自評「M4-1～M4-7 全部達成」與「每項先紅後綠」不正確；M4-3 未達成，先紅後綠只對 M0-3 真的證明。[reported：REPORT 第 3 節更正]
-- 負面：三次獨立審查都找到 Critical（F1、N1、NEW-1），共同根因是「模型輸出被當成可信的控制狀態或安全閘門的輸入」。[reported：審查報告]
-- 剩下的根本限制：被注入的**驗證器**仍可能說「supported」，這是 LLM 驗證本身的限制；確定性閘門不能依賴它。[reported：審查 r2 第 3 節]
+- 負面：四次獨立審查都找到 Critical（F1、N1、NEW-1、r3a C1）。前三次的共同根因是「模型輸出被當成可信的控制狀態或安全閘門的輸入」；r3a C1 的根因不同：醫師**原文**本身用換句話、中文或縮寫就能繞過關鍵字＋否定詞的做法（RJ-11）。[reported：審查報告]
+- 負面：Round 3 的 Fix 4 之前，桌面浮窗在最大字級會超出螢幕、標籤會把 HIS 帶來的文字當 HTML、幾個按鈕沒有可念的名字、詳情不能用鍵盤打開；這些在 CI 從沒跑過（視窗測試全部 skip）。[verified：第 7 項的先紅後綠證據]
+- 剩下的根本限制：被注入的**驗證器**仍可能說「supported」，這是 LLM 驗證本身的限制；確定性閘門不能依賴它。禁忌關鍵字表無論多大都可能漏掉沒收錄的同義詞（B-19）。[reported：審查 r2 第 3 節、r3a C1]
 
 ## 10. 改進待辦與未解假說
 
+分類（擁有者治理規則第 5 節的 8 類）：
+- **Hypothesis**：還沒有證據的想法。
+- **Proposed**：寫成具體提案，還沒評估。
+- **Under evaluation**：正在做實驗或審查。
+- **Validated**：有證據支持，但還沒核准實作。
+- **Rejected**：評估後否決，記錄在第 11 項。
+- **Deferred**：先不做，寫明等什麼。
+- **Approved for implementation**：擁有者或已啟用的條件要求做。
+- **Implemented and verified**：已實作，而且經過獨立審查確認。實作了但還沒經過全新審查者確認的，寫「已實作，待審」，不算這一類。
+
+改進提案不會自動改 SAI；影響醫療安全、證據規則、安全邊界、範圍或發布條件的，要走 SAI 第 14 節修訂。
+
 | ID | 提案 | 分類 | 來源 |
 |---|---|---|---|
-| B-01 | Docker 與 CI 換 Python 3.12、Pillow>=13 | Under evaluation（已實作、CI 驗證；映像未建） | NEW-3；87f1b55 |
+| B-01 | Docker 與 CI 換 Python 3.12、Pillow>=13 | Under evaluation（已實作、CI 驗證；映像未建） | NEW-3；87f1b55（舊家） |
 | B-02 | 定期把稽核鏈最後的 record_hash 匯出到別的系統 | Proposed | REPORT 第 5 節第 25 項 |
 | B-03 | 橘燈的替代方案由 server 依證據產生並帶引用 | Proposed | UX_BENCHMARK 第 4 節 |
 | B-04 | 不採用改 2 次點擊、Medpilot 回饋、各燈號採用率報表 | Proposed | UX_BENCHMARK 第 4 節 |
 | B-05 | 證據不足時說明搜尋範圍與篇數 | Proposed | UX_BENCHMARK 第 4 節 |
-| B-06 | p50／p95 量測與目標 | Proposed（目標值待擁有者） | UX_BENCHMARK 第 4 節 |
+| B-06 | p50／p95 量測與目標 | Proposed（目標值待擁有者，P9） | UX_BENCHMARK 第 4 節 |
 | B-07 | 2～3 位醫師用真畫面計時 | Deferred（需要擁有者安排醫師，G11 類） | UX_BENCHMARK 第 4 節 |
 | B-08 | 整庫合成資料掃描測試 | Proposed | SAI INV-M8 |
-| B-09 | 統一 gray 燈號語意（網頁與桌面浮窗） | 已實作（Fix 4，0bf1cd6），待 review b 才算 Implemented and verified | SAI OC-03；審查 r3a M2 |
+| B-09 | 統一 gray 燈號語意（網頁與桌面浮窗） | Approved for implementation（F8、G6）→ 已實作（0bf1cd6），測試在 CI desktop widget job 跑；待 review b | SAI OC-03；r3a M2 |
 | B-10 | session 撤銷表跨行程（多 worker） | Proposed | REPORT 第 5 節第 22 項 |
-| B-11 | 修 confused deputy（主題頁要不要登入） | Deferred（擁有者決定） | REPORT 第 5 節第 24 項 |
+| B-11 | 修 confused deputy（主題頁要不要登入） | Deferred（擁有者決定，P8） | REPORT 第 5 節第 24 項 |
 | B-12 | 臨床醫師參與的真實評估 | Deferred（G11） | ACCEPTANCE_CRITERIA G11 |
 | B-13 | roothinx：做出來或從 compose 移除 | Proposed | 第 6 項 D1 |
-| B-14 | 頁面 `lang` 與實際語言一致 | 部分實作（Fix 4：上傳頁 zh-Hant；管理頁表單仍英文） | UX_BENCHMARK 做法 20 |
+| B-14 | 頁面 `lang` 與實際語言一致 | Approved for implementation（U5）→ 部分實作（上傳頁 zh-Hant；/admin 表單仍英文，D13） | UX_BENCHMARK 做法 20；r3a M4 |
 | B-15 | Medpilot 只有低等級證據時改成拒答 | Hypothesis（擁有者決定） | REPORT 第 5 節第 33 項 |
-| B-16 | 安全閘門**只**讀原文、LLM 改寫只給檢索用（比現在的聯集更嚴） | Proposed | 審查 r2 NEW-1「Better」 |
+| B-16 | 安全閘門**只**讀原文、LLM 改寫只給檢索用（比現在的聯集更嚴） | Proposed。**重新評估（SAI fix r1，因 r3a C1）**：C1 的繞過發生在原文本身，不是改寫，所以 B-16 擋不到 C1；它擋的是另一種風險（改寫把原文沒有的否定帶進來），仍值得做，優先序不變 | 審查 r2 NEW-1「Better」；r3a C1 |
 | B-17 | 在 Rootmedicals 做 NOUS Track 1 的 A／B 組（不只 E 組基準） | Deferred（OD-03；先在 Roothinks 做 EXP-PTSC-T1-001） | product blueprint、OWNER_DECISIONS |
-| B-18 | 原始病歷安全閘門（NEW-1）與支持規則（NEW-2）的修正 | Approved for implementation → 已實作，待 Round 3 審查才算 Implemented and verified | 審查 r2；fix3 報告 |
+| B-18 | 原始病歷安全閘門（NEW-1）與支持規則（NEW-2）的修正 | Approved for implementation → 已實作；r3a 審過，找到 C1（同一類傷害的新繞過法），Fix 4 已修；待 review b 才算 Implemented and verified | 審查 r2；fix3 報告；r3a |
+| B-19 | 禁忌判斷改用 NegEx／ConText 式的斷言分析（觸發詞、終止詞、範圍），或讓 HIS 傳結構化的病史與禁忌欄位，取代關鍵字表 | Proposed（不會讓閘門變鬆：A-01 規定只能把燈號往橘改） | r3a C1「Better」；RJ-11 |
 
 ## 11. 被否決的做法與理由
 
@@ -187,9 +264,9 @@ OD-01 商用等級、授權之後再說；OD-02 定位（醫療旗艦）；OD-03
 - 基準：每主張各自驗證的版本。
 - 結果：只有病例系列支持的主張與標題拿到綠燈與 `evidence_backed=True`（NEW-2，High）。
 - 否決理由：引用不等於支持；改成 supporting ∩ 高等級不為空（cddf1ae）。
-- 不確定：等 Round 3 審查。
+- 不確定：Round 3 review a 在 c5a9670 檢查過「模型自報的證據等級不能提高燈號」「只有摘要、或驗證器用同一個模型都不給綠燈」，沒有新發現；仍待 review b。
 - 重新評估條件：無。
-[reported：審查 r2、fix3 報告]
+[reported：審查 r2、fix3 報告、r3a 第 4 節「Checked and held」]
 
 **RJ-04 拒答只用正規表達式**
 - 版本與環境：Round 1。
@@ -209,7 +286,7 @@ OD-01 商用等級、授權之後再說；OD-02 定位（醫療旗艦）；OD-03
 - 基準：確定性 hx 是橘燈。
 - 結果：改寫後綠燈、`evidence_backed=True`（NEW-1，Critical）。
 - 否決理由：模型輸出不能移除硬閘門；改成讀原文並與改寫取聯集（199b6c3）。
-- 不確定：等 Round 3 審查；B-16 更嚴的做法未做。
+- 不確定：Round 3 review a 找到同一類傷害的新繞過法，但發生在原文本身（RJ-11），Fix 4 已修；B-16 更嚴的做法仍未做（重新評估見第 10 項 B-16）。
 - 重新評估條件：無。
 [reported：審查 r2、fix3 報告]
 
@@ -268,6 +345,17 @@ OD-01 商用等級、授權之後再說；OD-02 定位（醫療旗艦）；OD-03
 - 重新評估條件：compose 行為改變時。
 [reported：REPORT 第 3 節 N5]
 
+**RJ-11 禁忌關鍵字前面一段距離內有否定詞，就把整句當成「沒有」**
+- 版本與環境：c5a9670（新家；同樣的行為在原始 main ca4cefa 就有）；`ebm-rag/rag_core/core4_ragging/traffic_light.py` 與 `llmxx-server/server_app/core/clinical_safety.py` 各一份，英文關鍵字、往前看 80 字元內最多 4 個字有否定詞就算否定；Python 3.12、假 LLM。
+- 原假說：「no／denies／否認」等否定詞出現在關鍵字前不遠處，就表示病人沒有這個禁忌；英文關鍵字表就夠用。
+- 評估條件：Round 3 review a 的探針（審查者的 `probe_gate.py` 與對 llmxx-server `POST /api/intake` 的端對端請求），抗凝血計畫＋高等級支持文獻，病史用下列 7 個字串：「Denies chest pain and reports active gastrointestinal bleeding」「No fever and active bleeding from gastric ulcer」「Not on aspirin now major bleeding last week」「目前活動性腸胃道出血」「上週顱內出血」「active UGIB」「s/p ICH」。
+- 基準：對照組「Active GI bleeding…」是橘燈、`evidence_backed=false`、reason_codes 有 contraindication。
+- 結果：7 個字串全部**綠燈**、`evidence_backed=true`、reason_codes 空白；醫師頁顯示「可參考 有高等級證據支持」。這正是 Round 2 NEW-1 的傷害（活動性出血仍讓抗凝血藥綠燈）。
+- 否決理由：否定範圍跨過子句與連接詞（and、but、逗號、句號）；沒有中文關鍵字與常見縮寫；看不懂時沒有往安全的方向判。Fix 4（d3a7462）改成兩個服務共用一份 `contraindication_rules.py`：否定只到子句邊界、只跨允許的修飾詞；加中文與縮寫；「排除」「r/o」「疑似」「未控制的」等不算否定、看不懂就算有（往橘燈判）。SAI 修訂 A-01 把這些寫進 INV-M1（proposed）。
+- 剩下的不確定：關鍵字表沒有收錄的同義詞、錯字、少見縮寫仍可能漏；往橘燈判會讓醫師看到更多橘燈（P4）。
+- 重新評估條件：不再用「關鍵字＋往前找否定詞」當唯一的禁忌判斷；改用 B-19 的斷言分析或 HIS 結構化欄位時，要拿這 7 個字串與 `ebm-rag/tests/test_r3_fix4_contraindication_scope.py`、`tests/test_r3_fix4_contraindication_cross_service.py` 的案例當回歸測試，而且只能把燈號往橘改。
+[reported：審查 r3a C1 的探針與結果表；修正與測試 verified：`git show --stat d3a7462`、CI run 48972148212]
+
 ## 12. 重新評估被否決做法的條件
 
 - 只有在**新的假說或條件改變**時才重做（模型能力、相依套件、硬體、價格、證據改變）；不能沒有新理由就重跑失敗實驗。
@@ -277,9 +365,9 @@ OD-01 商用等級、授權之後再說；OD-02 定位（醫療旗艦）；OD-03
 ## 13. 交接資訊（新 agent 從這裡開始）
 
 接手順序（擁有者規則第 6 節）：
-1. 讀 `docs/SAI.md`（候選，未啟用）與它引用的 `docs/commercial-grade/ACCEPTANCE_CRITERIA.md`。
+1. 讀 `docs/SAI.md`（v0.1.1-proposed，候選，未啟用）與它引用的 `docs/commercial-grade/ACCEPTANCE_CRITERIA.md`。
 2. 讀本文件。
-3. 確認分支與 SHA：`git fetch origin && git rev-parse origin/claude/commercial-grade-20261211`，和第 2 項的最後記錄比對；不同就回報並用證據更新本文件。（新家是 SpadesZ/rootmedicals-a，看第 2 項。）
+3. 確認分支與 SHA：`git fetch origin && git rev-parse origin/claude/commercial-grade-20261211`，和第 2 項的最後記錄（c233e0b，之後只多本文件的 commit）比對；不同就回報並用證據更新本文件。`git remote -v` 要指向 SpadesZ/rootmedicals-a。
 4. 看第 8 項待決事項與第 4 項寫入權。
 5. 看程式、測試、證據（下面的指令）。
 6. 找出下一個被授權的工作（第 5 項）。不能把對話摘要當規格。
@@ -290,14 +378,18 @@ ROOTMEDICALS_AUTH_DEV_BYPASS="" python -m pytest -q -p no:cacheprovider tests
 ROOTMEDICALS_AUTH_DEV_BYPASS="" python -m pytest -q -p no:cacheprovider llmxx-server/tests
 ROOTMEDICALS_AUTH_DEV_BYPASS="" python -m pytest -q -p no:cacheprovider llmebm/tests
 ROOTMEDICALS_AUTH_DEV_BYPASS="" python -m pytest -q -p no:cacheprovider ebm-rag/tests
+# 桌面浮窗（要 PySide6，不准 skip）：
+pip install -r requirements-widget.txt
+ROOTMEDICALS_AUTH_DEV_BYPASS="" ROOTMEDICALS_REQUIRE_QT=1 QT_QPA_PLATFORM=offscreen python -m pytest -q -rA -p no:cacheprovider \
+  llmxx-server/tests/test_r3_fix4_desktop_widget.py llmxx-server/tests/test_sai_r1_desktop_widget_acceptance.py
 pip install -r requirements-e2e.txt && xvfb-run -a python -m pytest -q tests/e2e      # 瀏覽器 e2e；CI 用 Chrome 與 ROOTMEDICALS_REQUIRE_E2E=1
 python ebm-rag/tools/run_track1_eval.py --out <file> --min-light-accuracy 1.0       # 合成基準
 python ebm-rag/rag_core/common/audit_chain.py verify <audit.jsonl>                  # 稽核雜湊鏈
 ```
-- CI：`.github/workflows/ci.yml`（單元測試 3.11／3.12、browser e2e、pip-audit）。查結果：`gh api repos/<owner>/<repo>/actions/runs?branch=claude/commercial-grade-20261211`。
-- 證據在哪：CI run（第 7 項）；審查與 fix 報告在 repo 外 `/mnt/project-files/root-phases/`；截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/`；條件與 UX 文件在 `docs/commercial-grade/`。
+- CI：`.github/workflows/ci.yml`（單元測試 3.11／3.12、桌面浮窗 PySide6 offscreen、browser e2e、pip-audit）。查結果：`gh run list --repo SpadesZ/rootmedicals-a --branch claude/commercial-grade-20261211`，再 `gh run view <id> --repo SpadesZ/rootmedicals-a --json conclusion,headSha,jobs`。
+- 證據在哪：CI run（第 7 項）；審查與 fix 報告在 repo 外 `/mnt/project-files/root-phases/`；截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/`；條件與 UX 文件在 `docs/commercial-grade/`（桌面浮窗是 `UX_TASKS.md` T9 與 W1～W7）。
 - 環境變數與部署：`env-profiles/README.md`、`docs/commercial-grade/HANDOFF.md` 第 4 節。
-- 規則提醒：不合併、不推 main、不開 PR；不改 LAVA-Cowork repo；不放病歷、金鑰；新模型欄位要加白名單與測試；共用檔案（service_auth、auth_fetch、body_limit、audit_chain）要一起改。
+- 規則提醒：不合併、不推 main、不開 PR、不 force push；不對任何 LAVA-Cowork repo 寫入（OD-13）；不放病歷、金鑰；新模型欄位要加白名單與測試；共用檔案（service_auth、auth_fetch、body_limit、audit_chain、contraindication_rules，清單在 SAI 第 3 節）要一起改；SAI 只能加 proposed 修訂，啟用只有擁有者能做。
 
 ### 舊 SHA 與本 repo SHA 對照（2026-12-12 搬移）
 
@@ -317,6 +409,6 @@ python ebm-rag/rag_core/common/audit_chain.py verify <audit.jsonl>              
 
 ## 14. 最後驗證時間
 
-- **2026-12-12**，Round 3 Fix 4 agent，在 `claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a）。驗證內容：本機四組測試與瀏覽器 e2e（WebKitGTK）、CI run 48965188037（gh api）、Fix 4 截圖。Track 1 沒有重跑。[verified]
-
-- **2026-12-12 09:20Z 左右**，SAI agent，在 `sai/rm-candidate`（基於 2d28e9c）。驗證內容：本機四組測試、Track 1 重跑、CI run 48953597696 與分支 head（gh api）、程式結構（讀檔）。[verified]
+- **2026-12-12 12:10Z 左右（UTC）**，SAI fix agent r1，在 `claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a），程式與文件 HEAD c233e0b。驗證內容：本機四組測試與浮窗測試（`ROOTMEDICALS_REQUIRE_QT=1`）、新測試的先紅後綠、Track 1 重跑、CI run 48972148212、48971637899、48965391646（`gh run view`）、9 張浮窗截圖、`OWNER_DECISIONS.md` 照抄、SAI 引用的 file::test 全部存在（自寫檢查腳本，76 個引用 0 個找不到）。瀏覽器 e2e 本機沒跑，用 CI。[verified]
+- 2026-12-12，Round 3 Fix 4 agent（歷史）：本機四組測試與瀏覽器 e2e（WebKitGTK）、CI run 48965188037、Fix 4 截圖。[reported]
+- 2026-12-12 09:20Z 左右，SAI agent（歷史，v0.1.0；當時在它自己的本地分支，基於舊家 2d28e9c）：本機四組測試、Track 1 重跑、舊家 CI run 48953597696。[reported]
