@@ -1,6 +1,11 @@
 # 檔案路徑: rootmedicals-a/llmxx-client/apps/thin-capture-client/src/llmxx_client_thin_capture/doctor_alert_widget.py
 # 產生時間: 2026-06-25 16:30 +08:00
-# 版本: v0.8（2026-12-12, Round 3 Fix-4，審查 r3a M2）：
+# 版本: v0.9（2026-12-12, SAI 稽核 r1 H-3：浮窗前端驗收和網頁一樣嚴格）：
+#       1. 所有顯示文字的 QLabel 一律 PlainText：HIS 畫面 OCR 來的 Dx／Tx 不會被 Qt 當 HTML 畫（F7）。
+#       2. 視窗大小（任何字級、收合或展開）都夾在目前螢幕可用範圍內（F4）。
+#       3. 新增「詳情與來源」按鈕：只用鍵盤也能打開詳情與文獻連結；字級、說明欄等元件都有讀得出來的名稱（F5）。
+#       測試：llmxx-server/tests/test_sai_r1_desktop_widget_acceptance.py（W1～W7）。
+# 前版: v0.8（2026-12-12, Round 3 Fix-4，審查 r3a M2）：
 #       1. 灰燈和網頁同一個意思：gray =「○ 無法判讀」；送出後等待中另用 pending「… 處理中」（不再借用 gray）。
 #       2. 只有橘燈（先覆核）才 always-on-top；其他燈號是一般視窗，不擋 HIS。
 #       3. 採用／不採用（含原因）直接回饋到 llmxx-server 的 POST /api/sessions/{id}/feedback（同一把工作站金鑰）。
@@ -126,6 +131,9 @@ TEXT = {
         "feedback_choose_reason": "不採用時請選一個原因。",
         "feedback_need_comment": "選「其他」時請寫一句說明。",
         "open_result_page": "點文獻名稱會打開網頁版結果頁，可看引用原文。",
+        "details_open": "詳情與來源",
+        "details_close": "收合詳情",
+        "detail_box_name": "詳情與文獻來源",
         "rag_timeout": "EBM 查詢逾時，請稍後重試或人工確認。",
         "sources_missing": "目前缺少可追溯文獻來源，需人工確認。",
         "comments_missing": "目前缺少 EBM 摘要說明，需人工確認。",
@@ -203,6 +211,9 @@ TEXT = {
         "feedback_choose_reason": "Choose a reason.",
         "feedback_need_comment": "Write a short comment for Other.",
         "open_result_page": "Click a source title to open the web result page with the cited text.",
+        "details_open": "Details & sources",
+        "details_close": "Hide details",
+        "detail_box_name": "Details and sources",
         "rag_timeout": "The EBM query timed out; retry later or review manually.",
         "sources_missing": "Traceable evidence sources are missing; manual review is needed.",
         "comments_missing": "The EBM summary is missing; manual review is needed.",
@@ -936,24 +947,24 @@ class DoctorAlertWidget:
         self.detail_box.setVisible(False)
         self.detail_box.setMinimumHeight(250)
         self.language_button = QPushButton(TEXT[self.language]["language_button"])
-        self.language_button.setFixedWidth(54)
+        self.language_button.setMinimumWidth(54)
         self.language_button.clicked.connect(self._toggle_language)
         # 字體縮放按鈕：A－ / A＋。點按鈕不會觸發拖移或展開（子元件自行吃掉事件）。
         self.zoom_out_button = QPushButton("A－")
-        self.zoom_out_button.setFixedWidth(40)
+        self.zoom_out_button.setMinimumWidth(40)
         self.zoom_out_button.setToolTip(TEXT[self.language]["zoom_out"])
         self.zoom_out_button.clicked.connect(lambda: self._zoom_step(-1))
         self.zoom_in_button = QPushButton("A＋")
-        self.zoom_in_button.setFixedWidth(40)
+        self.zoom_in_button.setMinimumWidth(40)
         self.zoom_in_button.setToolTip(TEXT[self.language]["zoom_in"])
         self.zoom_in_button.clicked.connect(lambda: self._zoom_step(1))
         # 最小化：縮到工作列，之後可還原（取代舊的「隱藏」）。
         self.minimize_button = QPushButton(TEXT[self.language]["minimize"])
-        self.minimize_button.setFixedWidth(64)
+        self.minimize_button.setMinimumWidth(64)
         self.minimize_button.clicked.connect(self._minimize)
         # 關閉：關掉這個提醒視窗；下一次 Ctrl+Alt+G 或 tray 還原會再叫回來。
         self.close_button = QPushButton(TEXT[self.language]["close"])
-        self.close_button.setFixedWidth(56)
+        self.close_button.setMinimumWidth(56)
         self.close_button.clicked.connect(self.widget.close)
         # Fix-4 M2：醫師回饋（採用／不採用＋原因），送到 llmxx-server 的回饋 API；只在臨床燈號時出現。
         text_now = TEXT[self.language]
@@ -965,12 +976,17 @@ class DoctorAlertWidget:
         self.reason_combo = QComboBox()
         self.reason_combo.setAccessibleName(text_now["feedback_override"])
         self.comment_edit = QLineEdit()
+        self.comment_edit.setAccessibleName(text_now["feedback_comment"])
         self.comment_edit.setMaxLength(FEEDBACK_COMMENT_MAX)
         self.comment_edit.setPlaceholderText(text_now["feedback_comment"])
         self.send_override_button = QPushButton(text_now["feedback_send_override"])
         self.send_override_button.clicked.connect(lambda: self._send_feedback("overridden"))
         self.feedback_status = QLabel("")
         self.feedback_status.setWordWrap(True)
+        # SAI r1 H-3（F7）：Dx／Tx 來自 HIS 畫面 OCR，不能讓 Qt 的 AutoText 把它當 HTML 畫；所有文字標籤一律純文字。
+        for label in (self.title_label, self.status_label, self.dx_label, self.icd_label, self.tx_label,
+                      self.comment_label, self.hint_label, self.feedback_label, self.feedback_status):
+            label.setTextFormat(Qt.TextFormat.PlainText)
         self._fill_reasons()
         self.feedback_row = QWidget()
         feedback_layout = QVBoxLayout(self.feedback_row)
@@ -992,6 +1008,10 @@ class DoctorAlertWidget:
         self.feedback_row.setVisible(False)
         # 右下角 size grip：讓無邊框視窗也能被使用者自由縮放。
         self.size_grip = QSizeGrip(self.widget)
+        # SAI r1 H-3（F5）：詳情與文獻來源原本只能用滑鼠點浮窗打開；這個按鈕讓鍵盤也能開關。
+        self.details_button = QPushButton(TEXT[self.language]["details_open"])
+        self.details_button.clicked.connect(self._toggle_expanded)
+        self._name_controls()
 
         button_row = QHBoxLayout()
         button_row.addWidget(self.language_button, 0)
@@ -1008,7 +1028,11 @@ class DoctorAlertWidget:
         layout.addWidget(self.icd_label)
         layout.addWidget(self.tx_label)
         layout.addWidget(self.comment_label)
-        layout.addWidget(self.hint_label)
+        # SAI r1 H-3：「詳情與來源」按鈕放在「點擊展開」提示同一列，收合時也不會被擠掉。
+        hint_row = QHBoxLayout()
+        hint_row.addWidget(self.hint_label, 1)
+        hint_row.addWidget(self.details_button, 0)
+        layout.addLayout(hint_row)
         layout.addWidget(self.detail_box)
         layout.addWidget(self.feedback_row)
         layout.addLayout(button_row)
@@ -1128,8 +1152,19 @@ class DoctorAlertWidget:
         self.override_button.setText(TEXT[self.language]["feedback_override"])
         self.send_override_button.setText(TEXT[self.language]["feedback_send_override"])
         self.comment_edit.setPlaceholderText(TEXT[self.language]["feedback_comment"])
+        self._name_controls()
         self._fill_reasons()
         self.show_event(self._last_event)
+
+    def _name_controls(self) -> None:
+        """Readable names for controls whose visible text is only a symbol (screen readers, keyboard users)."""
+        text = TEXT[self.language]
+        self.zoom_out_button.setAccessibleName(text["zoom_out"])
+        self.zoom_in_button.setAccessibleName(text["zoom_in"])
+        self.comment_edit.setAccessibleName(text["feedback_comment"])
+        self.reason_combo.setAccessibleName(text["feedback_override"])
+        self.detail_box.setAccessibleName(text["detail_box_name"])
+        self.details_button.setText(text["details_close"] if self.expanded else text["details_open"])
 
     def _mouse_press_event(self, event: Any) -> None:
         if event.button() != self.Qt.MouseButton.LeftButton:
@@ -1171,6 +1206,7 @@ class DoctorAlertWidget:
         self.expanded = not self.expanded
         self.detail_box.setVisible(self.expanded)
         self.hint_label.setText(TEXT[self.language]["click_collapse"] if self.expanded else TEXT[self.language]["click_expand"])
+        self.details_button.setText(TEXT[self.language]["details_close"] if self.expanded else TEXT[self.language]["details_open"])
         self._resize()
         if not self._user_positioned:
             self._place_near_target_window()
@@ -1183,10 +1219,35 @@ class DoctorAlertWidget:
 
     def _resize(self) -> None:
         # 不再用 setFixedSize，改成 min size + resize，這樣 QSizeGrip 才能讓使用者自由縮放。
+        # SAI r1 H-3（F4）：任何字級、收合或展開都不超過目前螢幕的可用範圍（留 16 px 邊），放不下時內容捲動。
         z = self.zoom
         width = round((360 if not self.expanded else 900) * z)
         height = round((245 if not self.expanded else 760) * z)
-        self.widget.setMinimumSize(round(280 * z), round(170 * z))
+        min_width, min_height = round(280 * z), round(170 * z)
+        # 內容（例如打開「不採用」那一列）需要更寬或更高時，先放大到放得下，再夾進螢幕。
+        main_layout = self.widget.layout()
+        if main_layout is not None:
+            main_layout.invalidate()
+            main_layout.activate()
+            needed = main_layout.totalMinimumSize()
+            width = max(width, needed.width())
+            if not self.expanded:
+                height = max(height, needed.height())
+        screen = self.widget.screen()
+        geometry = screen.availableGeometry() if screen else None
+        if geometry is not None and geometry.width() > 0 and geometry.height() > 0:
+            max_width, max_height = max(200, geometry.width() - 16), max(150, geometry.height() - 16)
+            width, height = min(width, max_width), min(height, max_height)
+            min_width, min_height = min(min_width, max_width), min(min_height, max_height)
+        if self.expanded and geometry is not None:
+            # 視窗被夾小時，詳情區的最小高度跟著讓出空間（內容改成在詳情區裡捲動），其他列不會被壓到重疊。
+            self.detail_box.setMinimumHeight(round(250 * z))
+            main_layout = self.widget.layout()
+            main_layout.invalidate()
+            main_layout.activate()
+            others = main_layout.totalMinimumSize().height() - self.detail_box.minimumHeight()
+            self.detail_box.setMinimumHeight(max(80, min(round(250 * z), height - others - 8)))
+        self.widget.setMinimumSize(min_width, min_height)
         self.widget.resize(width, height)
 
     def _apply_zoom(self, initial: bool = False) -> None:
@@ -1251,6 +1312,7 @@ class DoctorAlertWidget:
 
     def _open_override(self) -> None:
         self.override_box.setVisible(True)
+        self._resize()
         self.reason_combo.setFocus()
 
     def _send_feedback(self, outcome: str) -> None:

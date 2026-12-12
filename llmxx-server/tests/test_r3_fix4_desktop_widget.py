@@ -3,7 +3,8 @@
 #   (3) 採用／不採用回饋真的送到 llmxx-server 回饋 API，並沿用伺服器的欄位驗證；(4) 文獻名稱是可點連結（網頁版結果頁）。
 # 輸入契約: PySide6 以 offscreen 平台開真的 DoctorAlertWidget；伺服器用 FastAPI TestClient；合成病例。
 # 安全邊界: 不連網、不呼叫模型；金鑰是測試時產生的隨機值。
-# 維護提醒: 沒有 PySide6 的環境會跳過視窗測試，純函式與 API 測試照跑。
+# 維護提醒: 沒有 PySide6 的環境會跳過視窗測試，純函式與 API 測試照跑。CI 的 desktop widget job 設
+#   ROOTMEDICALS_REQUIRE_QT=1，那裡視窗測試必跑、不准跳過（SAI 稽核 r1 H-3）。
 # ----------------------------------------------------------------------------------------------------
 from __future__ import annotations
 
@@ -162,7 +163,7 @@ class FeedbackReachesServerTests(unittest.TestCase):
         self.assertIn("override_reason", result["errors"])
 
 
-@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+@unittest.skipUnless(HAVE_QT or os.environ.get("ROOTMEDICALS_REQUIRE_QT") == "1", "PySide6 not installed")
 class WidgetWindowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

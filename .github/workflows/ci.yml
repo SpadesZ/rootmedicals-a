@@ -96,6 +96,47 @@ jobs:
           path: ${{ runner.temp }}/e2e-artifacts/
           if-no-files-found: ignore
 
+  # SAI audit r1 H-3 (OD-10 "frontend counts as much as backend"): the desktop alert widget the doctor
+  # actually reads (llmxx-client thin-capture DoctorAlertWidget) gets real-window tests on Qt's offscreen
+  # platform. ROOTMEDICALS_REQUIRE_QT=1 turns "PySide6 missing" into a failure, and the job fails if any
+  # test in these files is skipped. Windows-only behaviour (HIS window placement, hotkey, screen capture,
+  # DPI, screen reader) cannot run here; see docs/commercial-grade/UX_TASKS.md T9.
+  desktop-widget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: desktop widget (PySide6 offscreen, py3.12)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-ci.txt
+            requirements-widget.txt
+      - name: Install Qt runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-ci.txt -r requirements-widget.txt
+      - name: Run desktop widget tests (no skips allowed)
+        shell: bash
+        env:
+          ROOTMEDICALS_AUTH_DEV_BYPASS: ""
+          ROOTMEDICALS_REQUIRE_QT: "1"
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -o pipefail
+          python -m pytest -q -p no:cacheprovider -rA \
+            llmxx-server/tests/test_r3_fix4_desktop_widget.py \
+            llmxx-server/tests/test_sai_r1_desktop_widget_acceptance.py | tee widget-tests.txt
+          if grep -Eq "SKIPPED|[0-9]+ skipped" widget-tests.txt; then
+            echo "::error::a desktop widget test was skipped"; exit 1
+          fi
+
   # Round 2 G10: known-vulnerability report for every Python requirements file.
   # Report only (continue-on-error): findings show in the job summary and as an artifact,
   # and an owner decides whether to bump. The runtime files are unpinned, so pip-audit

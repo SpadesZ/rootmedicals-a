@@ -1,0 +1,4 @@
+# 模組定位: CI「desktop widget (PySide6 offscreen)」job 的額外依賴（SAI 稽核 r1 H-3）。
+# 主要責任: 讓桌面浮窗（llmxx-client thin-capture DoctorAlertWidget）的真視窗測試在 CI 必跑、不跳過。
+# 維護提醒: 和 llmxx-client/apps/thin-capture-client/pyproject.toml 的 PySide6>=6.5.0 相容；版本釘住讓 CI 可重現。
+PySide6==6.12.1
