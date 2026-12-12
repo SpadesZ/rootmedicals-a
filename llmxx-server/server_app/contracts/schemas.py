@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 
 class StrictModel(BaseModel):
@@ -155,6 +155,14 @@ class ClinicalParse(StrictModel):
     uncertainty_flags: list[str] = Field(default_factory=list)
     llm_status: str = "fallback"
     trace: dict[str, str] = Field(default_factory=dict)
+    # Fix 5（審查 r3b C-1）：dx/tx/hx 是截短的顯示／檢索文字（A 260 字、S/O/P 各 360 字）。硬禁忌閘門改讀完整原文：
+    # clinical_mapper 在截短前就對全文跑一次，只把命中的詞存在這裡（不存原文）。
+    source_hard_contraindication: str = ""
+    # 被截短的欄位（"S"、"O"、"A"、"P"、"dx_text"、"diagnosis_label"、"normalized_diagnosis"）；非空就不能綠燈。
+    truncated_fields: list[str] = Field(default_factory=list)
+    # 完整原文（S/O/A/P）只放在 private attribute：不進 model_dump()、不進回應、不寫 state DB；
+    # rag_client 用它把全文放進送 ebm-rag 的 clinician_source，讓 ebm-rag 的閘門也看全文。
+    _gate_text: dict[str, str] = PrivateAttr(default_factory=dict)
 
 
 class ErrorEnvelope(StrictModel):

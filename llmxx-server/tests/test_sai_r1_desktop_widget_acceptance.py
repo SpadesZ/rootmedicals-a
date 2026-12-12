@@ -236,6 +236,22 @@ class DesktopWidgetAcceptanceTests(unittest.TestCase):
         self.assertNotIn("處理中", self.alert.status_label.text())
         self.assertFalse(self.alert.feedback_row.isVisibleTo(self.alert.widget))
 
+    # W9 / Fix 5（審查 r3b C-1）：病歷欄位被截短時，浮窗和網頁一樣說「已截斷」，不讓醫師以為看到的是全文。
+    def test_w9_truncated_chart_text_is_marked_in_the_widget(self):
+        response = _response("yellow", tx="Start apixaban 5 mg bid and review in two weeks")
+        response["clinical_parse"]["truncated_fields"] = ["S", "P"]
+        response["final_gate"]["truncated_fields"] = ["S", "P"]
+        response["final_gate"]["reason_codes"] = ["clinical_text_truncated"]
+        self.alert.show_event({"type": "response", "response": response})
+        self.assertIn("已截斷", self.alert.tx_label.text())
+        self.alert._toggle_expanded()
+        self.assertIn("已截斷", self.alert.detail_box.toPlainText())
+        self.assertNotIn("clinical_text_truncated", "\n".join(self._visible_texts()))
+
+    def test_w9_untruncated_chart_text_has_no_mark(self):
+        self.alert.show_event({"type": "response", "response": _response("green")})
+        self.assertNotIn("已截斷", "\n".join(self._visible_texts()))
+
 
 if __name__ == "__main__":
     unittest.main()

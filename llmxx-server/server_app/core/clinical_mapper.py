@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/core/clinical_mapper.py
 # 產生時間: 2026-06-18 11:22 +08:00
-# 版本: v0.2
+# 版本: v0.3（Fix 5，審查 r3b C-1：硬禁忌閘門先看完整 S/O/A/P，再截短顯示用文字；截短的欄位記在 truncated_fields）
 # 模組定位:
 #   llmxx-server 的 clinical parse mapper。它把正式 client payload 轉成 RAG、LAVA 與 final gate
 #   共用的 ClinicalParse，屬於 deterministic normalization，不是 LLM 推論。
@@ -24,12 +24,22 @@ from typing import Any
 
 from ..domain.icd10_master import label_for_icd10, normalize_icd10_code, normalized_diagnosis_for_icd10
 from ..contracts.schemas import ClinicalParse, FormalClientPayload
+from . import contraindication_rules
+
+# 顯示／檢索用文字的長度上限；超過就截短，並記在 ClinicalParse.truncated_fields（不能綠燈）。
+FIELD_LIMITS = {"S": 360, "O": 360, "A": 260, "P": 360, "dx_text": 260,
+                "diagnosis_label": 260, "normalized_diagnosis": 260}
 
 
 def _clean_text(value: str, max_length: int = 700) -> str:
     # 上游可能來自 OCR、JSON 或人工輸入；先壓成單行，避免 RAG query 被多餘換行干擾。
     text = re.sub(r"\s+", " ", str(value or "")).strip()
     return text[:max_length]
+
+
+def _full_text(value: str) -> str:
+    # 與 _clean_text 同樣壓成單行，但不截短：安全閘門要看醫師寫的每一個字。
+    return re.sub(r"\s+", " ", str(value or "")).strip()
 
 
 def _field_hash(value: str) -> str:
@@ -42,6 +52,23 @@ def _field_hash(value: str) -> str:
 def map_payload_to_clinical(payload: FormalClientPayload) -> ClinicalParse:
     soap = payload.soap
     vitals = payload.vital_signs
+    # Fix 5（審查 r3b C-1）：先對完整原文跑硬禁忌規則（每個欄位分開，欄位之間是子句邊界），再截短。
+    full = {
+        "S": _full_text(soap.S),
+        "O": _full_text(soap.O),
+        "A": _full_text(soap.A),
+        "P": _full_text(soap.P),
+        "dx_text": _full_text(payload.dx_text),
+        "diagnosis_label": _full_text(payload.diagnosis_label),
+        "normalized_diagnosis": _full_text(payload.normalized_diagnosis),
+        "clinical_text": _full_text(payload.clinical_text),
+    }
+    source_hit = ""
+    for value in full.values():
+        source_hit = contraindication_rules.find_unnegated(value, contraindication_rules.HARD_KEYWORDS)
+        if source_hit:
+            break
+    truncated = [field for field, limit in FIELD_LIMITS.items() if len(full.get(field, "")) > limit]
     dx_text = _clean_text(payload.dx_text or soap.A, 260)
     tx = _clean_text(soap.P, 360)
     hx_parts = []
@@ -80,7 +107,7 @@ def map_payload_to_clinical(payload: FormalClientPayload) -> ClinicalParse:
         uncertainty.append("tx_too_short")
     filled = 4 - min(len(missing), 4)
     parse_confidence = max(0.1, min(0.92, 0.25 + filled * 0.17 + (0.08 if labs else 0.0)))
-    return ClinicalParse(
+    clinical = ClinicalParse(
         dx=dx,
         tx=tx,
         hx=hx,
@@ -101,5 +128,9 @@ def map_payload_to_clinical(payload: FormalClientPayload) -> ClinicalParse:
             "A": f"hash:{_field_hash(soap.A)}" if soap.A else "",
             "P": f"hash:{_field_hash(soap.P)}" if soap.P else "",
         },
+        source_hard_contraindication=source_hit,
+        truncated_fields=truncated,
     )
+    clinical._gate_text = {key: value for key, value in full.items() if value}
+    return clinical
 

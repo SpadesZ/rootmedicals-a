@@ -1,7 +1,8 @@
 /*
  * 檔案路徑: rootmedicals-a/llmxx-server/static/js/app.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v1.0（2026-12-12 Round 3 Fix-4：灰燈分「資料不足」與「系統問題」——缺 ICD 等資料問題說要補什麼、重新送出，
+ * 版本: v1.1（2026-12-12 Fix 5：欄位被截短時標「已截斷：只顯示前段」並在值後加 …，不再標「已擷取」（審查 r3b C-1））
+ *   v1.0（2026-12-12 Round 3 Fix-4：灰燈分「資料不足」與「系統問題」——缺 ICD 等資料問題說要補什麼、重新送出，
  *         不叫醫師按重新整理（審查 r3a M1）；結果卡顯示病例時間、工作站與病人代號，讓醫師確認是自己的病例（H1））
  *   v0.9（2026-12-12 Round 3 Fix-3：來源卡標題／期刊／年份改讀 retrieval chunk 的 payload，不再顯示內部 paper_id）
  *   v0.8（2026-12-12 Round 3 Fix-3：灰燈（系統無法判讀）說明下一步、不問採用／不採用；系統狀態代碼有白話原因）
@@ -166,24 +167,33 @@ function renderClaims(light, result) {
   byId("noClaims").hidden = list.children.length !== 0;
 }
 
-function tag(id, present, missingText) {
+// Fix 5（審查 r3b C-1）：欄位超過長度上限時畫面只有前段；標「已截斷」，不標「已擷取」。
+const CUT_TEXT = "已截斷：只顯示前段";
+
+function tag(id, present, missingText, cut) {
   const node = byId(id);
-  node.textContent = present ? "已擷取" : missingText;
-  node.className = "tag " + (present ? "tag--ok" : "tag--missing");
+  node.textContent = !present ? missingText : (cut ? CUT_TEXT : "已擷取");
+  node.className = "tag " + (!present ? "tag--missing" : (cut ? "tag--cut" : "tag--ok"));
+}
+
+function shown(id, value, cut) {
+  text(id, cut && value ? value + "…" : value);
 }
 
 function renderInputs(clinical) {
   const missing = Array.isArray(clinical.missing_fields) ? clinical.missing_fields : [];
+  const cutFields = Array.isArray(clinical.truncated_fields) ? clinical.truncated_fields : [];
+  const cut = (...fields) => fields.some((field) => cutFields.includes(field));
   const icd = clinical.icd10_code || clinical.icd_code || "";
   const label = clinical.diagnosis_label || clinical.icd_label || "";
-  text("dxTextValue", clinical.dx_text || clinical.dx);
+  shown("dxTextValue", clinical.dx_text || clinical.dx, cut("A", "dx_text"));
   text("icdValue", icd ? (label ? icd + "（" + label + "）" : icd) : "-");
-  text("txValue", clinical.tx);
-  text("hxValue", clinical.hx);
-  tag("dxTag", !missing.includes("soap.A") && Boolean(clinical.dx_text || clinical.dx), "缺：請補診斷");
-  tag("icdTag", !missing.includes("icd10_code") && Boolean(icd), "缺：請補 ICD-10");
-  tag("txTag", !missing.includes("soap.P") && Boolean(clinical.tx), "缺：請補處置");
-  tag("hxTag", !missing.includes("soap.S_or_O") && Boolean(clinical.hx), "缺：沒有病史");
+  shown("txValue", clinical.tx, cut("P"));
+  shown("hxValue", clinical.hx, cut("S", "O"));
+  tag("dxTag", !missing.includes("soap.A") && Boolean(clinical.dx_text || clinical.dx), "缺：請補診斷", cut("A", "dx_text"));
+  tag("icdTag", !missing.includes("icd10_code") && Boolean(icd), "缺：請補 ICD-10", cut("diagnosis_label"));
+  tag("txTag", !missing.includes("soap.P") && Boolean(clinical.tx), "缺：請補處置", cut("P"));
+  tag("hxTag", !missing.includes("soap.S_or_O") && Boolean(clinical.hx), "缺：沒有病史", cut("S", "O"));
 }
 
 function renderEngineering(payload, result) {

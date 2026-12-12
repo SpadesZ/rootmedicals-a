@@ -232,6 +232,7 @@ li {
 .tag { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; font-size: 13px; font-weight: 600; }
 .tag--ok { background: #dcfce7; color: #14532d; }
 .tag--missing { background: #fee2e2; color: #7f1d1d; }
+.tag--cut { background: #ffedd5; color: #7c2d12; }
 .events-panel summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .engineering-links { display: flex; gap: 16px; }
 .engineering-links a { color: var(--brand); }

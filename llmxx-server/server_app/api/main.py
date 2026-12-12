@@ -47,7 +47,7 @@ from ..core.clinical_mapper import map_payload_to_clinical
 from ..core.demo_fixtures import build_demo_ebm_fixture
 from ..infra.errors import get_error
 from ..integrations.lava_client import invoke_lava_task
-from ..integrations.rag_client import build_rag_check_request, call_rag_check
+from ..integrations.rag_client import build_rag_check_request, call_rag_check, request_for_storage
 from ..core.response_builder import build_degraded_response, build_success_response
 from ..contracts.schemas import ClinicalParse, EncryptedEnvelope, FormalClientPayload, ScreenshotClientPayload
 from ..core.clinical_safety import clinician_source_fields
@@ -171,7 +171,10 @@ async def _maybe_enrich_clinical_parse(payload: FormalClientPayload, clinical: C
         if key in candidate:
             merged[key] = candidate[key]
     merged["llm_status"] = "ok"
-    return ClinicalParse.model_validate(merged)
+    enriched = ClinicalParse.model_validate(merged)
+    # Fix 5（審查 r3b C-1）：完整原文不在 model_dump() 裡（private attribute），補強後要帶過去。
+    enriched._gate_text = dict(getattr(clinical, "_gate_text", {}) or {})
+    return enriched
 
 
 def _audit_intake(
@@ -438,10 +441,12 @@ async def intake(request: Request, background_tasks: BackgroundTasks):
         return _audited(written, response, session_id=session_id)
 
     rag_request = build_rag_check_request(clinical)
-    db.update_session(session_id, status="rag_pending", rag_request_json=json.dumps(rag_request, ensure_ascii=False, sort_keys=True))
+    db.update_session(session_id, status="rag_pending",
+                      rag_request_json=json.dumps(request_for_storage(rag_request), ensure_ascii=False, sort_keys=True))
     db.add_event(session_id, "rag", "info", "pending", "RAG /check request prepared.", None, {"top_k": rag_request.get("top_k")})
     rag_result, rag_request = await call_rag_check(clinical)
-    db.update_session(session_id, status="rag_pending", rag_request_json=json.dumps(rag_request, ensure_ascii=False, sort_keys=True))
+    db.update_session(session_id, status="rag_pending",
+                      rag_request_json=json.dumps(request_for_storage(rag_request), ensure_ascii=False, sort_keys=True))
     if not rag_result.ok:
         response = build_degraded_response(
             session_id=session_id,

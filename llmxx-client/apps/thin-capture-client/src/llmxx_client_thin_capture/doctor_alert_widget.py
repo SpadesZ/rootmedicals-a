@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals-a/llmxx-client/apps/thin-capture-client/src/llmxx_client_thin_capture/doctor_alert_widget.py
 # 產生時間: 2026-06-25 16:30 +08:00
-# 版本: v0.9（2026-12-12, SAI 稽核 r1 H-3：浮窗前端驗收和網頁一樣嚴格）：
+# 版本: v0.10（2026-12-12, Fix 5，審查 r3b C-1）：server 截短的病歷欄位在浮窗標「已截斷」（Tx/Dx 後加 …，詳情第一行說明）。
+# 前版: v0.9（2026-12-12, SAI 稽核 r1 H-3：浮窗前端驗收和網頁一樣嚴格）：
 #       1. 所有顯示文字的 QLabel 一律 PlainText：HIS 畫面 OCR 來的 Dx／Tx 不會被 Qt 當 HTML 畫（F7）。
 #       2. 視窗大小（任何字級、收合或展開）都夾在目前螢幕可用範圍內（F4）。
 #       3. 新增「詳情與來源」按鈕：只用鍵盤也能打開詳情與文獻連結；字級、說明欄等元件都有讀得出來的名稱（F5）。
@@ -251,6 +252,7 @@ REASON_LABELS = {
         "icd_tx_mismatch": "ICD-10/診斷與處置方向不一致",
         "icd_dx_not_confirmed_by_assessment_text": "診斷文字未明確支持 ICD-10",
         "icd_unknown_family": "ICD-10 分類未確認",
+        "clinical_text_truncated": "病歷有欄位太長，只用了前段（已截斷）",
     },
     "en": {
         "claim_support_below_evidence_backed_threshold": "Evidence support is below the direct-use threshold",
@@ -271,6 +273,7 @@ REASON_LABELS = {
         "icd_tx_mismatch": "ICD-10/diagnosis conflicts with the plan",
         "icd_dx_not_confirmed_by_assessment_text": "Assessment does not clearly confirm ICD-10",
         "icd_unknown_family": "ICD-10 family is not confirmed",
+        "clinical_text_truncated": "A chart field was too long; only its start was used (truncated)",
     },
 }
 
@@ -746,6 +749,31 @@ def _clinical_guidance_lines(clinical: Dict[str, Any], final_gate: Dict[str, Any
     }
 
 
+# Fix 5（審查 r3b C-1）：server 截短了哪些病歷欄位（clinical_parse.truncated_fields）；浮窗和網頁一樣標「已截斷」。
+CUT_MARK = {"zh": "…（已截斷）", "en": "… (truncated)"}
+
+
+def truncated_fields(response: Dict[str, Any]) -> List[str]:
+    clinical = _as_dict(response.get("clinical_parse"))
+    final_gate = _as_dict(response.get("final_gate"))
+    values = _as_list(clinical.get("truncated_fields")) or _as_list(final_gate.get("truncated_fields"))
+    return [str(item) for item in values if str(item or "").strip()]
+
+
+def truncation_note(fields: List[str], lang: str) -> str:
+    if not fields:
+        return ""
+    names = {"S": "S", "O": "O", "A": "A", "P": "P", "dx_text": "A", "diagnosis_label": "ICD",
+             "normalized_diagnosis": "ICD"}
+    shown = "、".join(dict.fromkeys(names.get(field, field) for field in fields)) if lang == "zh" else \
+        ", ".join(dict.fromkeys(names.get(field, field) for field in fields))
+    if lang == "zh":
+        return (f"- 已截斷：病歷的 {shown} 欄位太長，畫面與文獻檢索只用了前段；禁忌檢查有讀全文，"
+                "但這次不給綠燈，請核對完整病歷。")
+    return (f"- Truncated: the {shown} field was too long; the screen and the evidence search used only its start. "
+            "The contraindication check read the full text, but green is not shown; check the full chart.")
+
+
 def _format_doctor_warning_list(values: Iterable[Any], lang: str) -> str:
     hidden_demo_codes = {"demo_fixture_enabled", "demo_only_not_live_rag"}
     visible = [item for item in values if str(item or "").strip() not in hidden_demo_codes]
@@ -1103,9 +1131,11 @@ class DoctorAlertWidget:
         self._set_feedback_target(feedback_session_id(response, light))
         self._set_status(code, label, color, suffix)
 
-        dx = _safe_str(clinical.get("dx"))
+        cut = truncated_fields(response)
+        mark = CUT_MARK[self.language]
+        dx = _safe_str(clinical.get("dx")) + (mark if {"A", "dx_text"} & set(cut) else "")
         icd = _safe_str(clinical.get("icd_code"))
-        tx = _safe_str(clinical.get("tx"))
+        tx = _safe_str(clinical.get("tx")) + (mark if "P" in cut else "")
         short_comment = _clinical_comment(
             lang=self.language,
             light=light,
@@ -1119,7 +1149,8 @@ class DoctorAlertWidget:
         self.comment_label.setText(short_comment)
 
         clinical_guidance = _clinical_guidance_lines(clinical, final_gate, light, self.language)
-        analysis_lines = [*clinical_guidance["clues"], *clinical_guidance["fit"]]
+        note = truncation_note(cut, self.language)
+        analysis_lines = [*([note] if note else []), *clinical_guidance["clues"], *clinical_guidance["fit"]]
         recommendation_lines = clinical_guidance["counsel"]
         # 醫師展開區只回答「結論、分析、下一步、依據」；工程追蹤仍保留在 diagnostics/server log。
         summary = f"{label}：{short_comment}" if self.language == "zh" else f"{label}: {short_comment}"

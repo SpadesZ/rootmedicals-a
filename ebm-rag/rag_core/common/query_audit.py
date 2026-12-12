@@ -56,6 +56,8 @@ SYSTEM_REASON_CODES = frozenset({
     # Round 3 Fix-3（審查 NEW-6、NEW-2）：Round 2 Fix-2 新增的拒答／降級原因也要有名字。
     "summary_claim_missing", "unverified_alternatives_withheld", "claim_not_supported_by_high_grade_evidence",
     "deterministic_demo_candidate_used",
+    # Fix 5（審查 r3b C-1）：病歷文字被截短 → 不給綠燈。
+    "clinician_text_truncated",
 })
 
 
@@ -148,7 +150,7 @@ def _refusal_reason(ebm_hits: dict, reason_codes: list[str]) -> str | None:
     if str(ebm_hits.get("light_color") or "").lower() == "green":
         return None
     priority = (
-        "icd_dx_mismatch", "contraindication_hard_gate", "claim_verifier_unavailable", "claim_verification_failed",
+        "icd_dx_mismatch", "contraindication_hard_gate", "clinician_text_truncated", "claim_verifier_unavailable", "claim_verification_failed",
         "claim_verifier_not_independent", "too_many_claims_to_verify", "summary_claim_missing",
         "claim_not_supported_by_high_grade_evidence", "evidence_sufficiency_missing",
         "model_reports_lacking_direct_evidence", "no_cited_evidence", "low_evidence_downgrade", "no_verifiable_claims",

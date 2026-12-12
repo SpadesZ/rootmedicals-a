@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals/llmxx-server/server_app/core/clinical_safety.py
 # 產生時間: 2026-12-11 +08:00
-# 版本: v0.2（Round 3 Fix-4，審查 r3a C1；v0.1 Round 3 Fix-3，審查 NEW-1）
+# 版本: v0.3（Fix 5，審查 r3b C-1、L-1：先看 clinical_mapper 在截短前對完整 S/O/A/P 的判斷，再看結構化旗標）
+#       v0.2（Round 3 Fix-4，審查 r3a C1；v0.1 Round 3 Fix-3，審查 NEW-1）
 # 模組定位:
 #   llmxx-server 的「醫師原文」安全閘門。LAVA clinical_soap_parse（LLM）可以改寫 dx/tx/hx/labs/age/sex，
 #   但禁忌、ICD 這類硬閘門必須看醫師在 HIS 寫的原文（deterministic parse），不能只看模型改寫的版本。
@@ -55,6 +56,13 @@ def _texts(clinical: ClinicalParse) -> list[str]:
 
 def patient_context_hard_contraindication(clinical: ClinicalParse) -> str:
     """回傳命中的硬禁忌詞（原文或改寫版任一處、未被否定）；沒有就回空字串。"""
+    # Fix 5（審查 r3b C-1）：clinical_mapper 在截短前已對完整 S/O/A/P 跑過規則；dx/tx/hx 只是截短的顯示文字。
+    if clinical.source_hard_contraindication:
+        return clinical.source_hard_contraindication
+    for text in getattr(clinical, "_gate_text", {}).values():
+        hit = _has_unnegated_keyword(text)
+        if hit:
+            return hit
     # Fix 5（審查 r3b L-1）：結構化旗標（labs.active_bleeding 等，LLM 補強可能寫入）也算。
     flag = contraindication_rules.find_hard_flag({"labs": clinical.labs,
                                                   "source_labs": clinician_source_fields(clinical).get("labs")})

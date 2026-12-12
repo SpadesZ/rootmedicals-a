@@ -245,6 +245,18 @@ def apply_traffic_light(chunks: list, ebm_result: dict, case_context: dict | Non
             })
         return ebm_result
 
+    # Fix 5（審查 r3b C-1）：病歷文字被截短（呼叫端或本服務）→ 檢索與顯示只用了前段，不給綠燈。
+    truncated = case_context.get("clinician_text_truncated") if isinstance(case_context, dict) else None
+    if truncated and ebm_result["light_color"] == "green":
+        ebm_result["light_color"] = "yellow"
+        if not _has_warning_code(ebm_result["warnings"], "clinician_text_truncated"):
+            ebm_result["warnings"].append({
+                "code": "clinician_text_truncated",
+                "type": "input_truncated",
+                "fields": [str(item)[:40] for item in truncated][:20] if isinstance(truncated, list) else [],
+                "message": "Clinical text was truncated before retrieval/display; green display is blocked"
+            })
+
     caution = contraindication_caution_reason(safe_chunks)
     if caution is not None:
         # 這個 caution 來自「檢索到的文獻提到禁忌症／出血風險」，本身不代表

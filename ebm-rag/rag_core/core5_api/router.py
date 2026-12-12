@@ -38,7 +38,7 @@ from rag_core.core1_ingestion.pipeline import run_ingestion
 from rag_core.core1_ingestion.source_policy import build_public_source_details, evaluate_source_use
 from rag_core.core2_embeddings.pipeline import run_embedding_pipeline
 from rag_core.core3_vector_store.indexer import index_paper as qdrant_index
-from rag_core.core4_ragging.gate_context import sanitize_clinician_source
+from rag_core.core4_ragging.gate_context import clinician_source_truncated_fields, sanitize_clinician_source
 from rag_core.core4_ragging.pipeline import run_query
 from rag_core.core4_ragging.topic_content import generate_topic_content
 from rag_core.common.chunk_quality import evaluate_chunk_quality
@@ -887,6 +887,11 @@ async def check_ebm_endpoint(body: CheckRequest):
             clinician_source.setdefault("normalized_diagnosis", str(body.normalized_diagnosis or source_dx).strip())
             clinician_source.setdefault("dx_text", str(body.dx_text or source_dx).strip())
         case_context["clinician_source"] = clinician_source
+    # Fix 5（審查 r3b C-1）：呼叫端截短的欄位，加上這裡自己截短的 clinician_source 欄位 → 閘門不給綠燈。
+    truncated = [str(item)[:40] for item in (body.clinician_text_truncated or []) if str(item).strip()][:20]
+    truncated += [f"clinician_source.{key}" for key in clinician_source_truncated_fields(body.clinician_source)]
+    if truncated:
+        case_context["clinician_text_truncated"] = list(dict.fromkeys(truncated))
 
     filters = _merge_check_filters(body.filters or {}, icd10_code, normalized_diagnosis)
 

@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals/ebm-rag/rag_core/core4_ragging/gate_context.py
 # 產生時間: 2026-12-11 +08:00
-# 版本: v0.1（Round 3 Fix-3，審查 NEW-1）
+# 版本: v0.2（Fix 5，審查 r3b C-1：clinician_source 超過長度上限要回報，閘門不給綠燈）；v0.1（Round 3 Fix-3，審查 NEW-1）
 # 模組定位: 安全閘門（禁忌 hard/caution、ICD gate、本機計算器）讀的病例內容。
 # 主要責任:
 #   llmxx-server 送來的 dx/tx/hx/labs/age/sex 可能是 LLM clinical_soap_parse 改寫過的版本；醫師原文另外放在
@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import Any
 
 CLINICIAN_SOURCE_KEY = "clinician_source"
+TRUNCATED_KEY = "clinician_text_truncated"
 MODEL_PARSED_KEY = "model_parsed"
 SOURCE_KEYS = ("dx", "dx_text", "tx", "hx", "labs", "age", "sex", "normalized_diagnosis", "diagnosis_label")
 _TEXT_LIMIT = 4000
@@ -43,6 +44,14 @@ def sanitize_clinician_source(value: Any) -> dict:
         elif isinstance(item, (str, int, float)):
             out[key] = str(item)[:_TEXT_LIMIT]
     return out
+
+
+def clinician_source_truncated_fields(value: Any) -> list[str]:
+    """sanitize_clinician_source 會把哪些文字欄位截短（超過 _TEXT_LIMIT）；截短的欄位閘門看不到全文。"""
+    if not isinstance(value, dict):
+        return []
+    return [key for key in SOURCE_KEYS if key not in ("labs", "age")
+            and isinstance(value.get(key), (str, int, float)) and len(str(value.get(key))) > _TEXT_LIMIT]
 
 
 def gate_case_context(case_context: Any) -> dict:

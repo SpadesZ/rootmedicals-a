@@ -716,3 +716,36 @@ def test_19_medpilot_keyboard_entry_and_empty_question_message(stack, driver):
     assert "medpilot-question-error" in (box.get_attribute("aria-describedby") or "")
     assert box.get_attribute("aria-invalid") == "true"
     assert_no_js_errors(driver)
+
+
+# ---------------------------------------------------------------------------------------------
+# Fix 5 (review r3b C-1, H-1, M-2)
+# ---------------------------------------------------------------------------------------------
+LONG_HISTORY = ("Palpitations for two weeks, worse on exertion, no chest pain, no syncope. Seen by a cardiologist last "
+                "year. Echocardiography showed normal ejection fraction and mild left atrial enlargement. Lives alone, "
+                "independent in daily activities, walks every morning, sleeps well, appetite normal, weight stable, no "
+                "recent travel, non-smoker, occasional alcohol. Medications: amlodipine 5 mg daily. ")
+
+
+def test_20_long_history_is_gated_on_the_full_text_and_marked_truncated(stack, driver):
+    """r3b C-1: bleeding written after character 360 of S is orange; a long history is never green and the doctor
+    page says the history was cut (「已截斷」), not 「已擷取」."""
+    late = dict(H.AF_BLEEDING_CASE, s=LONG_HISTORY + "Also: active gastrointestinal bleeding with melena since yesterday.")
+    gate = stack.seed_intake(H.synthetic_intake("e2e-c1-late-bleeding", **late))["final_gate"]
+    assert gate["light_color"] == "orange" and gate["evidence_backed"] is False, gate
+    assert gate["truncated_fields"] == ["S"], gate
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest")
+    assert doctor_light(driver) == "orange"
+    assert "已截斷" in text_present(driver, "hxTag")
+    assert driver.find_element(By.ID, "hxValue").text.endswith("…")
+
+    long_clean = dict(H.AR_CASE, s=LONG_HISTORY + "Sneezing and rhinorrhea for 3 weeks, nothing else today.")
+    gate = stack.seed_intake(H.synthetic_intake("e2e-c1-long-clean", **long_clean))["final_gate"]
+    assert gate["light_color"] != "green" and gate["evidence_backed"] is False, gate
+    assert "clinical_text_truncated" in gate["reason_codes"], gate
+    driver.find_element(By.ID, "refreshBtn").click()
+    wait(driver).until(lambda d: doctor_light(d) == "yellow")
+    assert "已截斷" in text_present(driver, "hxTag")
+    assert "已截斷" in driver.find_element(By.ID, "reasons").text
+    assert "已擷取" in driver.find_element(By.ID, "txTag").text  # short fields keep the normal mark
+    assert_no_js_errors(driver)

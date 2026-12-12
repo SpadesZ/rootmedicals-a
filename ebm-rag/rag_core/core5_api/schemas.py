@@ -49,6 +49,8 @@ class CheckRequest(BaseModel):
     labs: Optional[dict] = None
     # Round 3 Fix-3（審查 NEW-1）：llmxx-server 送來的醫師原文（LLM 改寫前）；安全閘門以它為準。
     clinician_source: Optional[dict] = None
+    # Fix 5（審查 r3b C-1）：呼叫端（llmxx-server）截短了哪些欄位的顯示／檢索文字；非空就不給綠燈。
+    clinician_text_truncated: Optional[list[str]] = None
     filters: Optional[dict] = None
     top_k: int = 10
 

@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/core/response_builder.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.6-醫師原文硬禁忌閘門；每條主張要被高等級 chunk「支持」（不只引用）（Round 3 Fix-3，審查 NEW-1/NEW-2）
+# 版本: v0.7-欄位被截短時不綠燈、final_gate.truncated_fields（Fix 5，審查 r3b C-1）
+# 前版: v0.6-醫師原文硬禁忌閘門；每條主張要被高等級 chunk「支持」（不只引用）（Round 3 Fix-3，審查 NEW-1/NEW-2）
 # 前版: v0.5-evidence_backed 獨立要求高等級引用與已驗證摘要句（Round 2 Fix-2）
 # 模組定位:
 #   這是 llmxx-server 的最後一道決策層。RAG/LAVA/fixture 已經回來後，
@@ -155,6 +156,8 @@ GREEN_SIX_S = frozenset({"System", "Summaries", "Syntheses"})
 GREEN_OCEBM = frozenset({"Level_1", "Level_2"})
 EVIDENCE_HIGH = "cited_high_grade"
 PATIENT_CONTRAINDICATION_REASON = "patient_context_hard_contraindication"
+# Fix 5（審查 r3b C-1）：有欄位被截短（顯示與檢索只用了前段）→ 不能綠燈，醫師端標「已截斷」。
+TRUNCATED_REASON = "clinical_text_truncated"
 
 
 def _is_demo_payload(ebm_hits: dict[str, Any]) -> bool:
@@ -388,6 +391,8 @@ def build_degraded_response(
     if icd_gate.get("status") != "pass" and icd_gate.get("reason"):
         reason_codes.append(str(icd_gate.get("reason")))
         hard_fail_reasons.append(str(icd_gate.get("reason")))
+    if clinical.truncated_fields:
+        reason_codes.append(TRUNCATED_REASON)
     final_status = "not_evaluable" if spec.status == "not_evaluable" else "degraded"
     return {
         "ok": True,
@@ -410,6 +415,7 @@ def build_degraded_response(
             "icd_gate": icd_gate,
             "display_mode": "review",
             "evidence_backed": False,
+            "truncated_fields": list(clinical.truncated_fields),
         },
         "events_url": f"/api/sessions/{session_id}/events",
     }
@@ -489,6 +495,12 @@ def build_success_response(
             # demo 結果在正式環境或 demo 驗證沒過：不能是綠燈（M5-1 / M5-4）。
             if light_color == "green":
                 light_color = "yellow"
+    # Fix 5（審查 r3b C-1）：任何欄位被截短 → 不能綠燈（閘門雖看全文，檢索與醫師看到的只有前段）。
+    truncated_ok = not clinical.truncated_fields
+    if not truncated_ok:
+        reason_codes.append(TRUNCATED_REASON)
+        if light_color == "green":
+            light_color = "yellow"
 
     # 最後只在沒有 hard fail 且 claim/verifier 都通過時開 evidence_backed。
     # 這段是整套安全模型的核心：缺來源或 ICD 錯配永遠不能靠高分摘要變成綠燈。
@@ -498,7 +510,8 @@ def build_success_response(
             light_color = "yellow"
     else:
         status = "completed"
-        if claim_ok and demo_ok and summary_ok and grade_ok and sufficiency_ok and light_color == "green":
+        if (claim_ok and demo_ok and summary_ok and grade_ok and sufficiency_ok and truncated_ok
+                and light_color == "green"):
             display_mode = "evidence_backed"
             evidence_backed = True
 
@@ -510,6 +523,7 @@ def build_success_response(
         "icd_gate": icd_gate,
         "display_mode": display_mode,
         "evidence_backed": evidence_backed,
+        "truncated_fields": list(clinical.truncated_fields),
     }
     ebm["light_color"] = light_color
     ebm["icd_gate"] = icd_gate

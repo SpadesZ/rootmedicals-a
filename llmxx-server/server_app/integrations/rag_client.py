@@ -1,6 +1,7 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/integrations/rag_client.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.3-送出醫師原文 clinician_source（Round 3 Fix-3，審查 NEW-1）
+# 版本: v0.4-clinician_source 送完整原文、標出被截短的欄位（Fix 5，審查 r3b C-1）
+# 前版: v0.3-送出醫師原文 clinician_source（Round 3 Fix-3，審查 NEW-1）
 # 前版: v0.2-RAG adapter 交接註解
 # 模組定位:
 #   llmxx-server 與 ebm-rag 之間的 HTTP adapter。這裡只負責建 request、呼叫 /rag/check、
@@ -25,6 +26,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import socket
 import urllib.error
@@ -79,6 +81,36 @@ def _validate_rag_payload(payload: dict[str, Any]) -> bool:
     return True
 
 
+def _clinician_source(clinical: ClinicalParse) -> dict[str, Any]:
+    """醫師原文（LLM 改寫前）。Fix 5（審查 r3b C-1）：hx/tx/dx_text 用完整原文，不用截短的顯示文字。"""
+    source = {key: value for key, value in clinician_source_fields(clinical).items() if value not in (None, "", {}, [])}
+    full = getattr(clinical, "_gate_text", {}) or {}
+    hx_parts = [f"{field}: {full[field]}" for field in ("S", "O") if full.get(field)]
+    if hx_parts:
+        source["hx"] = "; ".join(hx_parts)
+    if full.get("P"):
+        source["tx"] = full["P"]
+    assessment = "; ".join(full[field] for field in ("dx_text", "A") if full.get(field))
+    if assessment:
+        source["dx_text"] = assessment
+    return source
+
+
+def request_for_storage(request_body: dict[str, Any]) -> dict[str, Any]:
+    """存進 state DB（rag_request_json，會隨 /api/sessions 回給 client）的版本：clinician_source 的全文換成
+    欄位名稱與雜湊。Fix 5：送 ebm-rag 的是全文，但 server 狀態表不因此多保存病歷文字。"""
+    stored = dict(request_body or {})
+    source = stored.get("clinician_source")
+    if isinstance(source, dict) and source:
+        stored["clinician_source"] = {
+            "redacted": True,
+            "fields": {key: "sha256:" + hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True)
+                                                      .encode("utf-8")).hexdigest()[:16]
+                       for key, value in sorted(source.items())},
+        }
+    return stored
+
+
 def build_rag_check_request(clinical: ClinicalParse, top_k: int | None = None) -> dict[str, Any]:
     # RAG 查詢優先使用 ICD 與 normalized diagnosis，避免只靠 OCR 出來的 A 欄自由文字。
     # A/P/Hx 仍保留，讓 RAG 可以檢查治療主張與病史情境。
@@ -98,9 +130,11 @@ def build_rag_check_request(clinical: ClinicalParse, top_k: int | None = None) -
         "top_k": clamped_top_k,
         # Round 3 Fix-3（審查 NEW-1）：dx/tx/hx/labs/age/sex 可能是 LLM 改寫版；醫師原文另外送，
         # ebm-rag 的禁忌／ICD／計算器閘門以原文為準（並掃描兩者聯集）。
-        "clinician_source": {key: value for key, value in clinician_source_fields(clinical).items()
-                             if value not in (None, "", {}, [])},
+        "clinician_source": _clinician_source(clinical),
     }
+    if clinical.truncated_fields:
+        # Fix 5（審查 r3b C-1）：哪些欄位的顯示／檢索文字被截短；ebm-rag 據此不給綠燈。
+        request_body["clinician_text_truncated"] = list(clinical.truncated_fields)
     filters: dict[str, Any] = {}
     if settings.rag_demo_synthetic_fallback:
         # synthetic fallback 是 live RAG 的展示輔助，不是 final gate 的通行證。
