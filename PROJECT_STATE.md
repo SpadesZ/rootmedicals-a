@@ -14,7 +14,7 @@
 ## 2. 目前階段、里程碑、分支、實作 SHA
 
 - 階段：**Round 3**（前端與 UX 驗收，U1～U7、F1～F8）。Round 3 review a done; findings addressed in Fix 4; next: fresh review b。[verified：Fix 4 agent 2026-12-12，commit 見第 3 項]
-- 分支：`claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a）。實作 SHA：看該分支的 `git log -1`；最後記錄：**810d9fe**（Fix 4 最後一個程式與文件 commit，CI run 48964456393 success；之後只多一個把本行填上的記錄 commit，它的 CI 看分支最新 run）。Round 3 review a 審的是 **c5a9670**（CI run 48957740031 success）。舊家最後的 2d28e9c（CI run 48953597696）是歷史，SHA 對照看第 13 項。[verified：`gh api repos/SpadesZ/rootmedicals-a/actions/runs?branch=claude/commercial-grade-20261211`，Fix 4 agent 2026-12-12]
+- 分支：`claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a）。實作 SHA：看該分支的 `git log -1`；最後記錄：**8a62021**（Fix 4 最後一個程式與測試 commit，CI run 48965188037 success；之後只多一個把本行填上的記錄 commit，它的 CI 看分支最新 run）。Round 3 review a 審的是 **c5a9670**（CI run 48957740031 success）。舊家最後的 2d28e9c（CI run 48953597696）是歷史，SHA 對照看第 13 項。[verified：`gh api repos/SpadesZ/rootmedicals-a/actions/runs?branch=claude/commercial-grade-20261211`，Fix 4 agent 2026-12-12]
 - 程式碼的家：**SpadesZ/rootmedicals-a**（擁有者私人帳號下，**公開** repo），分支 `claude/commercial-grade-20261211`。擁有者 2026-12-12 09:09Z 選「搬到 rootmedicals-a」，09:11Z 說「先維持公開反正沒有敏感資料」，09:12Z 回「沒在跑，照樣推」（舊版 VM 沒有在網路上跑）。[verified：協調者轉述擁有者原話]
 - 搬移方式：在 rootmedicals-a 的 main (408b4fe) 上做一個同步 commit，讓樹等於舊 repo 的 main aa28f18（保留本 repo 的 docs/assets），再依序套用全部 59 個 commit（到 SAI commit）。套用後的樹和舊工作分支完全相同（docs/assets 除外）。舊 SHA 和本 repo SHA 不同，對照看第 13 項。[verified：`git ls-tree` 比對]
 - 舊家 LAVA-Cowork/rootmedicals：擁有者 2026-12-12 08:29Z 起不准再改；它的工作分支在新家測試與 CI 通過後刪除（擁有者已同意「刪掉」）。
@@ -86,7 +86,7 @@
 ## 7. 最新測試、CI、審查分數、證據連結
 
 - 本機（Fix 4 HEAD，Fix 4 agent 2026-12-12）：四組全過，0 failed；瀏覽器 e2e 全過。[verified，指令見第 3 項]
-- CI：Fix 4 最後一次推送 run **48964456393**（810d9fe）：整體 success；browser e2e（Chrome）、8 個單元測試 job（4 組 × py3.11／3.12）、5 個 pip-audit 成功；`pip-audit llmebm/requirements-scan.txt` failure（orjson，只報告，沒有修好的版本，審查 r3a L6）。新家 c5a9670 run 48957740031 success。[verified：gh api] 舊家：run 48953597696（2d28e9c）success；之前：48952650030（fc29416）與 48952204374（63c9192）failure，原因是 test_11 的預期 503，2d28e9c 已修 [reported：fix3 報告第 5 節]。
+- CI：Fix 4 最後一個程式 commit run **48965188037**（8a62021）：整體 success；browser e2e（Chrome）、8 個單元測試 job（4 組 × py3.11／3.12）、5 個 pip-audit 成功；`pip-audit llmebm/requirements-scan.txt` failure（orjson，只報告，沒有修好的版本，審查 r3a L6）。之前 run 48964456393（810d9fe）同樣 success；run 48964658297（528625f，只改文件）的 browser e2e test_05 偶發一次點了 AF 連結沒換頁，8a62021 讓測試等連結停住再點，並在失敗時回報點到什麼（斷言沒改）。新家 c5a9670 run 48957740031 success。[verified：gh api] 舊家：run 48953597696（2d28e9c）success；之前：48952650030（fc29416）與 48952204374（63c9192）failure，原因是 test_11 的預期 503，2d28e9c 已修 [reported：fix3 報告第 5 節]。
 - 測試數：看 CI run 的 job log 與 fix3 報告第 4 節，不抄在這裡。
 - 截圖：Fix 4 之後的在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix4/`（1280 與 390 網頁，外加 5 張桌面浮窗）；之前的在上一層資料夾。重產網頁截圖：`xvfb-run -a python tests/e2e/capture_screens.py <資料夾>`。[verified：Fix 4 agent 產生並看過]
 - 審查分數（歷史，Round 3 規則下作廢）：
@@ -317,6 +317,6 @@ python ebm-rag/rag_core/common/audit_chain.py verify <audit.jsonl>              
 
 ## 14. 最後驗證時間
 
-- **2026-12-12**，Round 3 Fix 4 agent，在 `claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a）。驗證內容：本機四組測試與瀏覽器 e2e（WebKitGTK）、CI run 48964456393（gh api）、Fix 4 截圖。Track 1 沒有重跑。[verified]
+- **2026-12-12**，Round 3 Fix 4 agent，在 `claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a）。驗證內容：本機四組測試與瀏覽器 e2e（WebKitGTK）、CI run 48965188037（gh api）、Fix 4 截圖。Track 1 沒有重跑。[verified]
 
 - **2026-12-12 09:20Z 左右**，SAI agent，在 `sai/rm-candidate`（基於 2d28e9c）。驗證內容：本機四組測試、Track 1 重跑、CI run 48953597696 與分支 head（gh api）、程式結構（讀檔）。[verified]
