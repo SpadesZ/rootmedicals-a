@@ -1,6 +1,6 @@
 # Rootmedicals 主要任務（UX_TASKS）
 
-更新：2026-12-12（Round 3 Fix 4）。對應驗收 U1（主要任務）與 U3（實際操作截圖）。
+更新：2026-12-12（Round 3 Fix 4；SAI 稽核 r1 修正：T9 桌面浮窗加 W1～W7 驗收項）。對應驗收 U1（主要任務）與 U3（實際操作截圖）。
 同類產品研究與採用的做法在 `UX_BENCHMARK.md`。
 
 ## 怎麼量的
@@ -21,7 +21,9 @@
      它只顯示「用同一把工作站金鑰送出的病例」；用別的金鑰登入看不到（Fix 4，審查 H1）。
      部署時醫師要用和桌面擷取程式同一把工作站金鑰登入。
   2. 桌面浮窗：`llmxx-client/apps/thin-capture-client`（PySide6，Windows）。這裡無法在 Windows 上實際操作，
-     截圖是用 Qt offscreen 繪出的真實浮窗（`10-desktop-*`），行為由 `llmxx-server/tests/test_r3_fix4_desktop_widget.py` 測。
+     截圖是用 Qt offscreen 繪出的真實浮窗（`10-desktop-*`、`w-*`），行為由 `llmxx-server/tests/test_r3_fix4_desktop_widget.py`
+     與 `llmxx-server/tests/test_sai_r1_desktop_widget_acceptance.py` 測；CI 的 `desktop widget (PySide6 offscreen, py3.12)`
+     是必要 job，視窗測試不准跳過。浮窗和網頁用同一套 U／F 標準（OD-10），見 T9 的 W1～W7。
 
 ## 任務總表
 
@@ -35,7 +37,7 @@
 | T6 | 醫師 | 讀一個主題頁（例如 AF） | 2（首頁點 Cardiology → 點 Atrial Fibrillation） | `05-home-tree`、`05-topic-af` | test_05 |
 | T7 | 管理員 | 上傳一份指引 PDF 並建立索引 | 上傳頁 4（選檔、挑檔、Extract、確認）；再到 Admin 填來源欄位並 Index | `06-upload-idle`、`07-admin-rag-operations` | test_06、test_07 |
 | T8 | 管理員 | 查「這個問題為什麼是這個燈號」 | 5（切到 RAG Operations、填問題、ICD、處置、Run） | `07-admin-query-result` | test_07、test_17 |
-| T9 | 醫師 | 在桌面浮窗看結果、點來源、回饋採用／不採用 | 採用 1；不採用 3（不採用、選原因、送出）；點文獻名稱 1 開網頁結果頁 | `10-desktop-orange-expanded`、`10-desktop-orange-override` | test_r3_fix4_desktop_widget |
+| T9 | 醫師 | 在桌面浮窗看結果、點來源、回饋採用／不採用 | 採用 1；不採用 3（不採用、選原因、送出）；打開詳情 1（點浮窗或「詳情與來源」按鈕）；點文獻名稱 1 開網頁結果頁 | `10-desktop-orange-expanded`、`10-desktop-orange-override`、`w-orange-details-keyboard` | test_r3_fix4_desktop_widget、test_sai_r1_desktop_widget_acceptance（Qt offscreen，非瀏覽器） |
 
 下面逐項寫步驟、各種狀態的截圖，以及還沒做到的地方。
 
@@ -136,7 +138,8 @@ Admin 頁（ebm-rag `/admin`）的分頁、表單與欄位錯誤仍是英文，�
 
 ## T9 桌面浮窗（llmxx-client/apps/thin-capture-client）
 
-1. 醫師在 HIS 按 Ctrl+Alt+G；浮窗顯示燈號（圖示＋文字＋顏色）、診斷、ICD、處置與一句結論；點一下展開詳情。
+1. 醫師在 HIS 按 Ctrl+Alt+G；浮窗顯示燈號（圖示＋文字＋顏色）、診斷、ICD、處置與一句結論；點一下浮窗、
+   或用 Tab 走到「詳情與來源」按 Enter／空白鍵，展開詳情（SAI 稽核 r1 H-3 新增按鈕，`w-orange-details-keyboard`）。
 2. 只有橘燈「先覆核」時浮窗才 always-on-top；綠／黃／灰是一般視窗，不擋 HIS（Fix 4，審查 M2）。
 3. 灰色和網頁同一個意思：「○ 無法判讀」；送出後還在等結果時另顯示「… 處理中」（`10-desktop-gray`、`10-desktop-pending`）。
 4. 展開區的文獻名稱是連結，點了打開網頁版結果頁（`/demo/latest`，同一把工作站金鑰）看引用原文（1 步）。
@@ -144,8 +147,30 @@ Admin 頁（ebm-rag `/admin`）的分頁、表單與欄位錯誤仍是英文，�
 5. 綠／黃／橘燈時下方有「採用」（1 步）與「不採用」→ 選原因 → 「送出不採用」（3 步）；原因和網頁相同，
    選「其他」要寫說明；送到伺服器的回饋 API（`10-desktop-orange-override`）。灰燈與處理中不問採用。
 
-差距：這些在 Windows 實機上沒有操作過，只用 Qt offscreen 繪圖與單元測試確認；CI 沒有安裝 PySide6，
-所以浮窗視窗測試在 CI 會跳過（純函式與回饋 API 測試在 CI 有跑）。回饋是同步送出（最多等 5 秒）。
+### T9 的驗收項（和網頁同樣嚴格；SAI 稽核 r1 H-3）
+
+網頁的 U／F 條件逐條對到浮窗。測試都在 `llmxx-server/tests/test_sai_r1_desktop_widget_acceptance.py`（下表寫函式名），
+用真的 `DoctorAlertWidget` 視窗（Qt offscreen），CI job「desktop widget (PySide6 offscreen, py3.12)」必跑、不准跳過。
+
+| 項 | 對應網頁條件 | 要求 | 測試 | 截圖（`sai-fix-r1/`） |
+|---|---|---|---|---|
+| W1 | F7 | HIS 畫面 OCR 來的 Dx／Tx 一律當純文字顯示，不會被畫成 HTML（圖片、連結、粗體都不生效） | `test_w1_patient_text_from_the_his_screen_is_plain_text_not_html` | — |
+| W2 | F4 | 任何字級（A－～A＋）、收合或展開、打開「不採用」列，視窗都在螢幕可用範圍內，各列不重疊、按鈕不被截斷；放不下時詳情區自己捲動 | `test_w2_window_fits_the_available_screen_at_every_zoom_collapsed_and_expanded`、`test_w2_jump_to_largest_text_while_details_are_open_still_fits_without_overlap`、`test_w2_override_row_fits_at_every_zoom` | `w-green-max-zoom-expanded`、`w-orange-override-no-reason` |
+| W3 | F5 | 每個按鈕、選單、輸入框都能用 Tab 走到，而且有讀得出來的名稱（A－／A＋有「縮小字／放大字」） | `test_w3_every_control_is_reachable_by_tab_and_has_a_readable_name` | — |
+| W4 | F5 | 詳情與文獻來源可以只用鍵盤打開與收合 | `test_w4_details_and_sources_open_from_the_keyboard` | `w-orange-details-keyboard` |
+| W5 | U4 | 醫師看得到的字沒有系統原因代碼、session id、分數 | `test_w5_doctor_view_shows_no_internal_codes_session_ids_or_scores` | `w-orange`、`w-yellow` |
+| W6 | F8 | 燈號是圖示＋文字＋顏色；四個燈號的圖示與字和網頁 `rm_ui.js` 相同（灰＝○ 無法判讀） | `test_w6_light_is_icon_word_and_colour_and_gray_matches_the_web_page` | `w-green`、`w-gray-cannot-assess` |
+| W7 | U5 | 處理中與流程錯誤各有自己的字，兩者都不問採用與否 | `test_w7_processing_and_error_states_say_what_they_are_and_ask_nothing` | `w-pending`、`w-error` |
+
+既有的浮窗測試（`test_r3_fix4_desktop_widget.py`）照舊：只有橘燈置頂、灰燈沒有回饋、文獻名稱是跳脫過的連結、
+採用與不採用真的送到伺服器、沒選原因不送出。截圖重產：`QT_QPA_PLATFORM=offscreen python tests/e2e/capture_widget_screens.py <資料夾>`。
+
+在這裡跑不到、要 Windows 實機（不是放寬條件，是環境限制，部署前要做，SAI 第 11 節第 4 點）：
+浮窗貼在 HIS 視窗旁的定位、Ctrl+Alt+G 熱鍵、真的螢幕擷取與 OCR、Windows DPI 縮放、工作列最小化與還原、
+螢幕閱讀器（NVDA、朗讀程式）實際朗讀、醫師實測計時（UX_BENCHMARK B-07）。
+
+差距：上面這些 Windows 項目沒有實機操作過；回饋是同步送出（最多等 5 秒）；收合時「不採用」列的說明欄只顯示
+「說明（選…」，完整提示要展開或放大視窗才看得到（選「其他」沒寫說明時會在下方顯示錯誤）。
 
 ## 其他畫面
 
@@ -153,7 +178,7 @@ Admin 頁（ebm-rag `/admin`）的分頁、表單與欄位錯誤仍是英文，�
   e2e 沒有種草稿，所以審核流程（對標約 6 步）沒有實測。
 - LAVA 設定（營運設定頁）：`09-llm-setup`。
 
-## 截圖清單（Fix 4：網頁 36 個狀態 × 2 種寬度 = 72 張，加桌面浮窗 5 張）
+## 截圖清單（Fix 4：網頁 36 個狀態 × 2 種寬度 = 72 張，加桌面浮窗 5 張；SAI 稽核 r1 再加浮窗 9 張）
 
 01-doctor-signin、01-doctor-signin-error、01-doctor-empty、01-doctor-orange、01-doctor-orange-full、01-doctor-citation、
 01-doctor-orange-bleeding-words、01-doctor-other-workstation、
@@ -166,3 +191,7 @@ Admin 頁（ebm-rag `/admin`）的分頁、表單與欄位錯誤仍是英文，�
 
 桌面浮窗（單張，浮窗本身的大小）：10-desktop-orange-expanded、10-desktop-orange-override、10-desktop-green、
 10-desktop-gray、10-desktop-pending。
+
+SAI 稽核 r1 的浮窗截圖（`/mnt/project-files/root-review/ux/rootmedicals/sai-fix-r1/`，Qt offscreen 800×800 螢幕）：
+w-green、w-yellow、w-orange、w-orange-details-keyboard、w-orange-override-no-reason、w-gray-cannot-assess、
+w-pending、w-error、w-green-max-zoom-expanded。
