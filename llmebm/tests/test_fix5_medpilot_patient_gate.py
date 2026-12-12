@@ -7,10 +7,10 @@
 # 輸入契約: 合成的 ebm-rag 回應；_post_rag_json 被替換，不連網、不呼叫模型。
 # ----------------------------------------------------------------------------------------------------
 
+import ast
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 LLMEBM_ROOT = Path(__file__).resolve().parents[1]
 if str(LLMEBM_ROOT) not in sys.path:
@@ -30,10 +30,20 @@ def high_grade(payload: dict) -> dict:
     return payload
 
 
+def load_post_medpilot_query(fake_post):
+    """main_ebm.py needs jinja2 to import (CI's requirements-ci.txt has none, like test_endpoint_auth.py says), so
+    take the real _post_medpilot_query source out of main_ebm.py and run it with a fake _post_rag_json."""
+    source = (LLMEBM_ROOT / "main_ebm.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    node = next(item for item in tree.body
+                if isinstance(item, ast.FunctionDef) and item.name == "_post_medpilot_query")
+    namespace = {"_post_rag_json": fake_post}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "main_ebm.py", "exec"), namespace)
+    return namespace["_post_medpilot_query"]
+
+
 class QuestionReachesThePatientGateTests(unittest.TestCase):
     def test_question_text_is_sent_as_case_context(self):
-        import main_ebm
-
         captured = {}
 
         def fake_post(path, payload, **kwargs):
@@ -41,9 +51,10 @@ class QuestionReachesThePatientGateTests(unittest.TestCase):
             captured["payload"] = payload
             return {}
 
+        post_medpilot_query = load_post_medpilot_query(fake_post)
         for question in QUESTIONS:
-            with self.subTest(question=question), patch.object(main_ebm, "_post_rag_json", new=fake_post):
-                main_ebm._post_medpilot_query(question)
+            with self.subTest(question=question):
+                post_medpilot_query(question)
                 self.assertEqual(captured["path"], "/api/v1/rag/query")
                 context = captured["payload"]["case_context"]
                 self.assertIn(question, [str(value) for value in context.values()],
