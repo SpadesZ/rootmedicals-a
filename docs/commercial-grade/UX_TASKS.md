@@ -50,7 +50,12 @@
 
    結論下面一行寫病例時間、送出的工作站與病人代號末 6 碼，請醫師確認是自己的病人。
    病史用別的寫法寫出血（例如「No fever and active bleeding」、「目前活動性腸胃道出血」、「s/p ICH」、「active UGIB」）
-   一樣是橘燈「先覆核」（Fix 4，審查 C1；`01-doctor-orange-bleeding-words`，test_12）。
+   一樣是橘燈「先覆核」（Fix 4，審查 C1；`01-doctor-orange-bleeding-words`，test_12）。**範圍**（Fix 5 更正，審查 r3b M-1）：
+   這只對詞表與字根收錄的寫法成立（片語表 `tests/fixtures/hard_gate_bleeding_phrases.tsv`，例如柏油便、tarry stool、
+   coffee-ground emesis、腦溢血、hemoptysis 都在表裡，Fix 5 才加上）；詞表外的寫法、錯字與數值型的檢驗值（Hb、血小板、INR）
+   不會被認出（PROJECT_STATE D19）。
+   病歷欄位太長、畫面只顯示前段時，那一欄標「已截斷：只顯示前段」並在值後加「…」；禁忌檢查讀全文，但這次不給綠燈，
+   原因寫「病歷有欄位太長…請核對完整病歷」（Fix 5，審查 r3b C-1；`fix5-c1-doctor-truncated-*`，test_20，截圖在 repo 外 fix5 資料夾）。
 
 成功畫面：橘燈 `01-doctor-orange`（整頁 `01-doctor-orange-full`）、綠燈 `01-doctor-green`。
 其他狀態：需要登入 `01-doctor-signin`、登入錯誤 `01-doctor-signin-error`、還沒有病例 `01-doctor-empty`、
@@ -68,7 +73,10 @@
 ## T3 採用或不採用（採用 1 步；不採用 3 步）
 
 - 採用：按「採用」（1 步）→ 顯示「已記錄：採用」。
-- 不採用：按「不採用…」→ 選一個原因 → 按送出（3 步，說明欄選填）。
+- 不採用：按「不採用…」→ 選一個原因 → 按送出（3 步，說明欄選填）→ 顯示「已記錄：不採用（病人狀況不同）」。
+- 記錄後採用／不採用按鈕收起，只留「改變決定」；按「重新整理」或重開頁面仍顯示已記錄的決定（從伺服器的回饋紀錄讀回，
+  最新一筆為準）。按「改變決定」再選一次（Fix 5，審查 r3b M-2；`fix5-m2-doctor-recorded-after-refresh`、
+  `fix5-m2-doctor-change-decision`，test_22）。
   沒選原因就送出時，錯誤寫在原因欄旁邊，什麼都不會送出。server 也做同樣的檢查（缺原因回 422 與欄位錯誤，test_03）。
 
 成功畫面：`02-feedback-accept-saved`、`02-feedback-override-saved`。錯誤狀態：`02-feedback-override-error`。
@@ -93,6 +101,9 @@
 4. 回答：燈號、一句結論、分段說明，每段有 `[n]` 與白話證據確定性（`04-medpilot-answer`）。
    點 `[n]` 看指引名稱與原文（1 步，`04-medpilot-citation`）。
 
+問題裡描述的病人有出血等禁忌時（例如「心房顫動病人上週腦溢血，現在可以開 apixaban 嗎？」），回答是橘燈「先覆核」，
+「請注意」第一條是禁忌警示，證據等級再高也不顯示綠燈「可參考」（Fix 5，審查 r3b H-1；`fix5-h1-medpilot-answer-top`，test_21）。
+差距：回答第一句仍是文獻建議的原文，沒有改寫成「這位病人不適用」（PROJECT_STATE D20）。
 其他狀態：證據不足時是灰色獨立狀態，不引用來源，列出「你可以這樣做」（`04-medpilot-insufficient`）；
 空白問題時輸入框下寫「請先輸入問題。」，並用 aria-describedby 連到輸入框（Fix 4 前只有紅框；`04-medpilot-empty-question`，test_19）；證據服務連不上時寫「暫時無法使用」並有「再試一次」，
 不顯示 Traceback 或 raw JSON（`04-medpilot-service-down`）。問題與病歷文字一律當純文字顯示（test_10）。

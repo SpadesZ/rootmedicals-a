@@ -226,7 +226,7 @@ Round 3 review a done; findings addressed in Fix 4; next: fresh review b。每�
 
 | 審查編號 | 等級 | 修了什麼 | 測試 | commit |
 |---|---|---|---|---|
-| C1 | Critical | 禁忌硬閘門：ebm-rag `traffic_light.py` 與 llmxx-server `clinical_safety.py` 改用同一份 `contraindication_rules.py`（兩份內容必須一模一樣）；否定詞只蓋到同一子句（遇到 and／but／with／逗號／分號／。／，就停）；加中文（出血、解黑便、吐血…）與縮寫（GIB、UGIB、ICH…）；「無法排除」「r/o」「疑似」不算否定；不確定時偏向橘燈 | `ebm-rag/tests/test_r3_fix4_contraindication_scope.py`、`llmxx-server/tests/test_r3_fix4_clinical_safety_scope.py`、`tests/test_r3_fix4_contraindication_cross_service.py`（用審查者原句）、e2e test_12 | d3a7462、7a196cd |
+| C1 | Critical | 禁忌硬閘門：ebm-rag `traffic_light.py` 與 llmxx-server `clinical_safety.py` 改用同一份 `contraindication_rules.py`（兩份內容必須一模一樣）；否定詞只蓋到同一子句（遇到 and／but／with／逗號／分號／。／，就停）；加中文（出血、解黑便、吐血…）與縮寫（GIB、UGIB、ICH…）；「無法排除」「r/o」「疑似」不算否定；看不懂的**否定**寫法偏向橘燈〔Fix 5 更正：原寫「不確定時偏向橘燈」說得太大。這只管否定詞，詞表外的出血寫法根本不會被認出；而且當時閘門讀的是截短的病歷、Medpilot 沒有病人端閘門，見 Fix 5 段〕 | `ebm-rag/tests/test_r3_fix4_contraindication_scope.py`、`llmxx-server/tests/test_r3_fix4_clinical_safety_scope.py`、`tests/test_r3_fix4_contraindication_cross_service.py`（用審查者原句）、e2e test_12 | d3a7462、7a196cd |
 | H1、L9 | High、Low | llmxx-server 每筆 session 記錄送出它的 client（`owner_client_id`）；`/demo/latest`、`/api/demo/latest`、讀 session、回饋都只看自己的 client，別人的回 404；回饋記錄 client_id | `llmxx-server/tests/test_r3_fix4_session_client_scope.py`、e2e test_15 | 3088086 |
 | M1 | Medium | 缺 ICD 的病例說要補什麼，不叫醫師「重新整理」；結果頁顯示病例時間、工作站與病人參照 | e2e test_14 | 301fbca |
 | M6 | Medium | e2e 的假驗證器可以回 unsupported／contradicted | e2e test_13 | 7a196cd |
@@ -243,6 +243,24 @@ Round 3 review a done; findings addressed in Fix 4; next: fresh review b。每�
 
 截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix4/`（1280 與 390，外加 5 張桌面浮窗）。CI 與分支 HEAD 看 PROJECT_STATE.md 第 2、7 項。
 還沒做：管理頁表單仍是英文；主題頁的「No content」標籤仍是英文；搜尋仍要登入；桌面浮窗沒有在 Windows 或 CI 實際開過視窗（CI 沒裝 PySide6）；`/demo/latest` 路由名稱沿用，只改了行為與文件。
+
+### Phase 4 Round 3 Fix 5：依 Round 3 review b 與 SAI 稽核 r2 修正（Rootmedicals，9e1ed21 之後）
+
+Round 3 review b（60/100，原始 70，Critical 封頂）與 SAI 稽核 r2（80/100，原始 85，High 封頂）的分數照錄自審查報告（reported）。每個行為修正都先寫出在修正前的程式上會失敗的測試，紅燈結果寫在 commit 訊息與 PROJECT_STATE 第 7 項。
+
+| 審查編號 | 等級 | 修了什麼 | 測試 | commit |
+|---|---|---|---|---|
+| r3b C-1 | Critical | 禁忌閘門讀完整的 S／O／A／P，不讀畫面用的截短版（360／260 字）；有欄位被截短就不給綠燈，醫師頁與浮窗標「已截斷」；存起來的 ebm-rag 請求只留原文雜湊 | `llmxx-server/tests/test_fix5_full_text_gate.py`、`ebm-rag/tests/test_fix5_truncated_clinician_source.py`、`tests/test_fix5_full_text_cross_service.py`、浮窗 test_w9、e2e test_20 | 5c0ffca |
+| r3b H-1 | High | Medpilot 問題文字送進 ebm-rag 的病人端硬閘門；命中時 `safety_review`、橘燈「先覆核」，不會顯示綠燈 | `llmebm/tests/test_fix5_medpilot_patient_gate.py`、e2e test_21 | 197f5b8、41d5084 |
+| r3b H-2、SAI r2 H-1 | High | 出血詞表加字根（柏油便、tarry stool、coffee-ground emesis、腦溢血、hemoptysis…）、去掉看不見的字元、換掉外觀相同的西里爾／希臘字母；89 列片語表只增不減，每列兩個服務都要橘燈（SAI A-08 提議成 INV-M1 條件） | `tests/test_fix5_hard_gate_phrase_table.py`、兩個服務的 `test_fix5_hard_gate_vocabulary.py` | 33e8f1b |
+| r3b L-1 | Low | 巢狀的 `labs.active_bleeding` 也算硬禁忌 | 同上 `NestedFlagTests`、`StructuredFlagTests` | 33e8f1b |
+| r3b M-2 | Medium | 醫師頁重新整理後仍顯示「已記錄：不採用（原因）」與「改變決定」 | e2e test_22 | 7caa6b2 |
+| r3b M-1 | Medium | 文件寫實際範圍：SAI 第 2、5、6 節（A-08）、本報告 Fix 4 列、UX_TASKS T1、T3、T5 | — | 文件 commit |
+| r3b L-2 | Low | `/api/health` 的 not_ready 來自伺服器端沒裝 OCR，不是 LAVA；行為不變，補測試 | `llmxx-server/tests/test_fix5_health_scope.py` | c291d6b |
+| SAI r2 M-1、M-2、L-1～L-7 | Medium、Low | SAI v0.1.2-proposed：A-07（對齊有效 SAI 的規則）、A-08、A-09（事實更正、OD-15 照錄）；每個版本釘固定 SHA；PROJECT_STATE 的 HEAD 規則、OD-15、P12、RJ 基準指令；主金鑰回饋測試 | `llmxx-server/tests/test_r3_fix4_session_client_scope.py::SessionClientScopeTests::test_other_client_cannot_post_feedback` | c291d6b、文件 commit |
+
+沒修（PROJECT_STATE 第 10 項 B-20～B-22）：r3b L-3 管理端 RAG Operations 頁英文與原始 JSON（D13）；r3b L-4 早已有測試（`test_m5_session_retention.py`）；數值型檢驗值的閘門、Medpilot 答案第一句的改寫、片語表的臨床審閱（要醫師，G11）。
+CI：41d5084 的 run 48982531342 success（pip-audit orjson 照舊只報告）；最後 HEAD 與它的 CI 看 PROJECT_STATE 第 2、7 項。截圖與 axe-core 4.14.1 結果在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix5/`（1280 與 390，0 個違規）。
 
 ## 4. 上線前一定要知道的事（部署影響）
 

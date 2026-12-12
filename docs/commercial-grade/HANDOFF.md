@@ -1,4 +1,4 @@
-> **權威說明（2026-12-12）**：本文件是 supporting（怎麼跑測試、環境變數）。Rootmedicals 新接手者請先讀 `docs/SAI.md`（v0.1.0-proposed，尚未啟用），再讀 `PROJECT_STATE.md`（現況唯一入口），最後才讀本文件與 `REPORT.md`。
+> **權威說明（2026-12-12）**：本文件是 supporting（怎麼跑測試、環境變數）。Rootmedicals 新接手者請先讀 `docs/SAI.md`（版本與啟用狀態看它的第 0 節；目前沒有啟用的版本），再讀 `PROJECT_STATE.md`（現況唯一入口），最後才讀本文件與 `REPORT.md`。
 > 程式碼的家：**SpadesZ/rootmedicals-a**（公開，擁有者 2026-12-12 決定）。擁有者 2026-12-12 起不准再改 LAVA-Cowork 的 repo。舊 SHA 與本 repo SHA 的對照看 PROJECT_STATE.md 第 13 項。
 
 # Handoff：四個系統商用等級優化
@@ -122,6 +122,7 @@ python tools/rootmedicals_client_keys.py --file <path> revoke <client_id>
 - Rootmedicals 的 `service_auth.py`、`auth_fetch.js`、`body_limit.py` 各有三份（ebm-rag、llmxx-server、llmebm），`audit_chain.py` 有兩份（ebm-rag、llmxx-server），**內容必須一模一樣**，改一份要全部一起改（有測試檢查）。
   Round 3 Fix 4 起，禁忌與出血規則 `contraindication_rules.py` 也有兩份（`ebm-rag/rag_core/core4_ragging/`、`llmxx-server/server_app/core/`），同樣必須一模一樣（`tests/test_r3_fix4_contraindication_cross_service.py` 比對 sha256）；改詞表或否定範圍時兩份一起改，並用審查者的原句加測試。
 - Rootmedicals llmxx-server 的病例屬於送出它的 client（Fix 4）：新讀取端點一定要用 `get_owned_session`／依 `owner_client_id` 過濾，別人的回 404。
+- Rootmedicals Fix 5（2026-12-12，修 Round 3 review b 與 SAI 稽核 r2）：禁忌閘門讀完整病歷，截短的欄位不給綠燈並標「已截斷」；Medpilot 問題也過病人端閘門；出血詞表規則版本 `contraindication-rules/1.1`，片語表 `tests/fixtures/hard_gate_bleeding_phrases.tsv` 只能加列、不能刪改（`.baseline.sha256` 釘住）；醫師頁重新整理後仍顯示已記錄的決定。llmebm 的測試不要 `import main_ebm`（CI 沒有 jinja2），用 AST 取函式。最後 HEAD 與 CI 看 `PROJECT_STATE.md` 第 2、7 項。
 - Rootmedicals 的 venv 沒有 jinja2，llmebm 的 `main_ebm.py` 只能用原始碼和 AST 檢查。這表示作者沒有實際跑過 llmebm 真正 app 的授權；
   獨立審查者把 ML import 換成替身後實跑過，授權成立。Round 2 的 llmebm 行為（topic 授權、Medpilot 閘門、endpoint_auth）用直接呼叫的單元測試驗證，接線仍是 AST 檢查。
 - ASR 的 norm_v1 要保持一個位元組都不變，舊分數才能比較。新規則只能加在 norm_v2。
