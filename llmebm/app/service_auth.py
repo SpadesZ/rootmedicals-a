@@ -23,6 +23,10 @@
 #   由 key_env 推導，例如 EBM_RAG_API_KEY → rm_session_ebm_rag）。瀏覽器的 cookie 不分 port，三個服務在同一台主機
 #   （compose 綁 127.0.0.1 不同 port）時，原本同名的 rm_session 會互相覆蓋：登入 ebm-rag 之後 llmebm 的 Medpilot
 #   又要求重新登入。token 本來就用各服務自己的金鑰簽章，改名不改變任何驗證規則。
+# Round 3 Fix-4（2026-12-12, v0.5，審查 r3a L5）: POST /auth/session 依來源 IP 限制錯誤次數：5 分鐘內錯 10 次
+#   之後回 429（too_many_attempts，附 Retry-After），直到最早那次錯誤滿 5 分鐘；登入成功會清掉該 IP 的紀錄。
+#   限制：計數在行程記憶體內（重啟歸零、多 worker 各算各的）；放在反向代理後面時所有人共用代理的 IP，
+#   正式部署應在代理層另設限流。
 # 維護提醒: 本檔在 ebm-rag、llmxx-server、llmebm 各有一份且必須逐位元組相同
 #   （llmxx-server/tests/test_security_hardening.py 與 llmebm/tests/test_endpoint_auth.py 會比對）。
 # ----------------------------------------------------------------------------------------------------
@@ -459,8 +463,51 @@ def clear_session_cookie_header(*, secure: bool, key_env: str = "") -> str:
     return "; ".join(parts)
 
 
+SIGNIN_FAILURE_LIMIT = 10
+SIGNIN_FAILURE_WINDOW_SECONDS = 300
+_SIGNIN_FAILURES_MAX_CLIENTS = 10000
+_SIGNIN_FAILURES: dict[str, list[float]] = {}
+_SIGNIN_LOCK = threading.Lock()
+
+
+def _signin_retry_after(client_ip: str, now: float) -> int:
+    """Seconds until this address may try again (0 = allowed). Prunes old failures as a side effect."""
+    if not client_ip:
+        return 0
+    with _SIGNIN_LOCK:
+        recent = [t for t in _SIGNIN_FAILURES.get(client_ip, []) if now - t < SIGNIN_FAILURE_WINDOW_SECONDS]
+        if recent:
+            _SIGNIN_FAILURES[client_ip] = recent
+        else:
+            _SIGNIN_FAILURES.pop(client_ip, None)
+        if len(recent) < SIGNIN_FAILURE_LIMIT:
+            return 0
+        return max(1, int(SIGNIN_FAILURE_WINDOW_SECONDS - (now - recent[0])) + 1)
+
+
+def _record_signin_result(client_ip: str, ok: bool, now: float) -> None:
+    if not client_ip:
+        return
+    with _SIGNIN_LOCK:
+        if ok:
+            _SIGNIN_FAILURES.pop(client_ip, None)
+            return
+        if client_ip not in _SIGNIN_FAILURES and len(_SIGNIN_FAILURES) >= _SIGNIN_FAILURES_MAX_CLIENTS:
+            # Bounded memory: drop the address whose newest failure is oldest.
+            oldest = min(_SIGNIN_FAILURES, key=lambda ip: _SIGNIN_FAILURES[ip][-1])
+            _SIGNIN_FAILURES.pop(oldest, None)
+        _SIGNIN_FAILURES.setdefault(client_ip, []).append(now)
+
+
+def reset_signin_failures() -> None:
+    """Test helper: forget all recorded sign-in failures."""
+    with _SIGNIN_LOCK:
+        _SIGNIN_FAILURES.clear()
+
+
 def session_endpoint_response(method: str, headers: Mapping[str, str], *, key_env: str, scheme: str = "",
-                              environ: Mapping[str, str] | None = None) -> tuple[int, dict, list[tuple[str, str]]]:
+                              environ: Mapping[str, str] | None = None,
+                              client_ip: str = "") -> tuple[int, dict, list[tuple[str, str]]]:
     """POST /auth/session with X-API-Key -> HttpOnly session cookie; DELETE revokes it server-side and clears it.
 
     Only the header is accepted here (never a cookie), so a session cannot extend itself.
@@ -474,6 +521,12 @@ def session_endpoint_response(method: str, headers: Mapping[str, str], *, key_en
                 [("set-cookie", clear_session_cookie_header(secure=secure, key_env=key_env))])
     if method != "POST":
         return 405, {"ok": False, "status": "method_not_allowed"}, [("allow", "POST, DELETE")]
+    now = time.time()
+    retry_after = _signin_retry_after(client_ip, now)
+    if retry_after:
+        return (429, {"ok": False, "status": "unauthorized", "error_code": "too_many_attempts",
+                      "message": "Too many wrong keys from this address; wait and try again.",
+                      "retry_after": retry_after}, [("retry-after", str(retry_after))])
     decision = evaluate_api_key(
         extract_api_key(method, SESSION_PATH, headers),
         configured=configured_api_key(key_env, environ),
@@ -482,7 +535,10 @@ def session_endpoint_response(method: str, headers: Mapping[str, str], *, key_en
         environ=environ,
     )
     if not decision.allowed:
+        if decision.status_code == 401:
+            _record_signin_result(client_ip, False, now)
         return decision.status_code, denial_body(decision, key_env), []
+    _record_signin_result(client_ip, True, now)
     token = issue_session_token(decision.client_id or "", key_env=key_env, environ=environ)
     if not token:
         return 503, denial_body(AuthDecision(False, 503, "auth_not_configured"), key_env), []
@@ -572,8 +628,10 @@ class ApiKeyAuthMiddleware:
         path = str(scope.get("path") or "/")
         headers = _header_map(scope.get("headers") or [])
         if scope_type == "http" and path == SESSION_PATH:
+            client = scope.get("client") or ("", 0)
             status, payload, extra = session_endpoint_response(
                 method, headers, key_env=self.key_env, scheme=str(scope.get("scheme") or ""), environ=self._environ,
+                client_ip=str(client[0] or ""),
             )
             await self._send_json(send, status, payload, extra)
             return
