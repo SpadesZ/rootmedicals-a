@@ -6,6 +6,7 @@
 #           不含 light_color：燈號需要病歷/ICD/處置 context，自由問答沒有，回了只會誤導。
 # 安全邊界: 不呼叫模型、不寫資料庫、不接受模型自報但 retrieval 無法核對的 citation，也不外洩 provider 錯誤細節。
 # 維護提醒: 這是單輪唯讀 MVP；對話記憶、病人 context 與疾病頁寫入不得偷偷加在此層。
+# 版本: v1.4（2026-12-12, Round 3 Fix-3）：「請注意」不再顯示 icd_missing（自由問答本來就沒有 ICD，屬於雜訊）。
 # 版本: v1.3（2026-12-11, Round 3 Fix-3 / 審查 NEW-2、NEW-4）：每段的等級與 evidence_strength 改由「支持」
 #   該段的 chunk（ebm-rag 設定的 supporting_chunk_ids）決定；摘要句也要被高等級 chunk 支持才算 high_grade。
 #   警示只顯示 pipeline 的已知代碼，文字由本檔固定對照表提供（模型寫的 warning 文字不顯示）；安全相關的
@@ -179,7 +180,8 @@ WARNING_TEXT = {
     "claim_verifier_not_independent": "主張驗證器與生成模型相同，不算獨立驗證。",
     "unverified_alternatives_withheld": "模型提出的替代方案未經驗證，未顯示。",
     "retrieval_not_ready_or_empty": "證據索引尚未就緒或沒有找到相關段落。",
-    "icd_missing": "沒有 ICD-10 診斷碼（自由問答時正常）。",
+    # icd_missing 刻意不列：自由問答本來就沒有 ICD-10 碼，ebm-rag 每次都附這個代碼，
+    # 顯示「這裡正常」只會讓醫師習慣忽略「請注意」區（UX 基準：警示疲勞）。
 }
 MAX_WARNINGS = 5
 
