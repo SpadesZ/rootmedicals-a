@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals/llmxx-server/server_app/core/clinical_safety.py
 # 產生時間: 2026-12-11 +08:00
-# 版本: v0.1（Round 3 Fix-3，審查 NEW-1）
+# 版本: v0.2（Round 3 Fix-4，審查 r3a C1；v0.1 Round 3 Fix-3，審查 NEW-1）
 # 模組定位:
 #   llmxx-server 的「醫師原文」安全閘門。LAVA clinical_soap_parse（LLM）可以改寫 dx/tx/hx/labs/age/sex，
 #   但禁忌、ICD 這類硬閘門必須看醫師在 HIS 寫的原文（deterministic parse），不能只看模型改寫的版本。
@@ -10,43 +10,25 @@
 #      （例如 active gastrointestinal bleeding）；命中時 response_builder 一律橘燈、evidence_backed=False。
 # 輸入契約: ClinicalParse；source_fields 空時代表欄位本身就是原文。
 # 輸出契約: 純函式；不呼叫模型、不寫資料庫。
-# 安全邊界: 只能讓結果更保守；詞表與 ebm-rag traffic_light._PATIENT_CONTEXT_HARD_KEYWORDS 同一套
-#   （各服務獨立部署，不跨服務 import；兩邊要一起改，tests 有一致性檢查）。
-# 維護提醒: 這是關鍵字＋短否定視窗的保守規則，不是臨床斷言解析；擴充範圍時改成結構化解析。
+# 安全邊界: 只能讓結果更保守；詞表與否定範圍規則在 contraindication_rules.py，與 ebm-rag
+#   rag_core/core4_ragging/contraindication_rules.py 逐位元組相同（各服務獨立部署，不跨服務 import；
+#   tests/test_r3_contraindication_rules_shared.py 比對 sha256）。
+#   v0.2：否定只涵蓋同一子句裡緊接的修飾語（遇到標點、and/but/with、，。；但並且 就結束），加中文與縮寫詞，
+#   看不懂的寫法一律當成未否定（往橘燈）。
+# 維護提醒: 這是關鍵字＋白名單否定範圍的保守規則，不是臨床斷言解析；擴充範圍時改成結構化解析。
 # ----------------------------------------------------------------------------------------------------
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from ..contracts.schemas import ClinicalParse
+from . import contraindication_rules
 
 SOURCE_FIELD_KEYS = ("dx", "dx_text", "tx", "hx", "labs", "age", "sex", "normalized_diagnosis")
 
-# 與 ebm-rag rag_core/core4_ragging/traffic_light.py 的 _PATIENT_CONTEXT_HARD_KEYWORDS 相同。
-PATIENT_CONTEXT_HARD_KEYWORDS = frozenset({
-    "active bleeding",
-    "active gastrointestinal bleeding",
-    "active gi bleeding",
-    "major bleeding",
-    "severe bleeding",
-    "intracranial hemorrhage",
-    "intracranial haemorrhage",
-    "hemorrhagic stroke",
-    "haemorrhagic stroke",
-    "absolute contraindication",
-    "contraindication to anticoagulation",
-    "contraindicated for anticoagulation",
-    "fatal interaction",
-    "anaphylaxis",
-})
-
-_NEGATION_PREFIX = re.compile(
-    r"(?:\bno\b|\bnot\b|\bwithout\b|\bden(?:y|ies|ied)\b|\babsent\b|"
-    r"\bnegative\s+for\b|\bfree\s+of\b|沒有|無|否認)(?:\s+[a-z0-9_-]+){0,4}\s*$",
-    re.IGNORECASE,
-)
+# 與 ebm-rag traffic_light 用同一份詞表（contraindication_rules.HARD_KEYWORDS）。
+PATIENT_CONTEXT_HARD_KEYWORDS = contraindication_rules.HARD_KEYWORDS
 
 
 def clinician_source_fields(clinical: ClinicalParse) -> dict[str, Any]:
@@ -60,21 +42,8 @@ def clinician_source_fields(clinical: ClinicalParse) -> dict[str, Any]:
     return out
 
 
-def _normalize(text: str) -> str:
-    return " ".join(str(text or "").replace("-\n", "").split()).lower()
-
-
 def _has_unnegated_keyword(text: str) -> str:
-    for keyword in sorted(PATIENT_CONTEXT_HARD_KEYWORDS):
-        start = 0
-        while True:
-            at = text.find(keyword, start)
-            if at < 0:
-                break
-            if not _NEGATION_PREFIX.search(text[max(0, at - 80):at]):
-                return keyword
-            start = at + len(keyword)
-    return ""
+    return contraindication_rules.find_unnegated(text, PATIENT_CONTEXT_HARD_KEYWORDS)
 
 
 def _texts(clinical: ClinicalParse) -> list[str]:
@@ -87,7 +56,7 @@ def _texts(clinical: ClinicalParse) -> list[str]:
 def patient_context_hard_contraindication(clinical: ClinicalParse) -> str:
     """回傳命中的硬禁忌詞（原文或改寫版任一處、未被否定）；沒有就回空字串。"""
     for text in _texts(clinical):
-        hit = _has_unnegated_keyword(_normalize(text))
+        hit = _has_unnegated_keyword(text)
         if hit:
             return hit
     return ""

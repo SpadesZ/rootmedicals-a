@@ -7,7 +7,7 @@
 
 # File Path: ebm-rag/rag_core/core4_ragging/traffic_light.py
 # Timestamp: 2026-06-16
-# Version: v0.8
+# Version: v1.0
 # Description: Core4 紅綠燈規則引擎（rule-based hard guard）。
 #              explicit hard contraindications force orange; guideline cautions are preserved as warnings.
 #              v0.6 adds conservative ICD-10 gate: missing/malformed ICD
@@ -20,14 +20,18 @@
 #              任何一條意見沒引用到自己的高等級 chunk（cited_partially_high_grade）也降黃。
 #              v0.9 (2026-12-11, Round 3 Fix-3 / 審查 NEW-1): 禁忌與 ICD 閘門讀 gate_case_context()：
 #              醫師原文（clinician_source）覆蓋 LLM 改寫的 dx/tx/hx，禁忌掃描看原文＋改寫版聯集。
+#              v1.0 (2026-12-12, Round 3 Fix-4 / 審查 r3a C1): 病人端詞表與否定範圍改用共用的
+#              contraindication_rules（與 llmxx-server 逐位元組相同）：否定只涵蓋同一子句裡緊接的修飾語，
+#              遇到標點或連接詞（and、but、，、。、但、並…）就結束；加入中文與縮寫（UGIB、ICH、出血…）；
+#              看不懂的寫法一律當成未否定（往橘燈）。
 # ----------------------------------------------------------------------------------------------------
 
-import re
 from typing import Any
 
 from rag_core.core4_ragging.evidence_gate import EVIDENCE_HIGH, EVIDENCE_NONE, evidence_basis
 from rag_core.core4_ragging.icd_gate import evaluate_icd_gate
 from rag_core.core4_ragging.gate_context import gate_case_context
+from rag_core.core4_ragging import contraindication_rules
 
 _CONTRAINDICATION_CAUTION_KEYWORDS = {
     "contraindicat",
@@ -57,39 +61,9 @@ _PATIENT_CONTEXT_HARD_KEYS = {
     "has_contraindication"
 }
 
-_PATIENT_CONTEXT_HARD_KEYWORDS = {
-    "active bleeding",
-    "active gastrointestinal bleeding",
-    "active gi bleeding",
-    "major bleeding",
-    "severe bleeding",
-    "intracranial hemorrhage",
-    "intracranial haemorrhage",
-    "hemorrhagic stroke",
-    "haemorrhagic stroke",
-    "absolute contraindication",
-    "contraindication to anticoagulation",
-    "contraindicated for anticoagulation",
-    "fatal interaction",
-    "anaphylaxis"
-}
-
-# caution 等級的「病人端」風險詞。比 _PATIENT_CONTEXT_HARD_KEYWORDS 寬，
-# 但仍然只描述病人狀態，不描述文獻內容。
-# 與 hard 版一樣交給 _has_unnegated_keyword 處理否定，因此綠燈情境寫的
-# 「no active bleeding」會被正確排除，橘燈情境的「active gastrointestinal
-# bleeding suspected」則會命中。
-_PATIENT_CONTEXT_CAUTION_KEYWORDS = {
-    "bleeding",
-    "hemorrhage",
-    "haemorrhage",
-    "contraindication",
-    "contraindicated",
-    "coagulopathy",
-    "thrombocytopenia",
-    "peptic ulcer",
-    "anticoagulant intolerance"
-}
+# 病人端詞表（英文、常見縮寫、中文）與否定範圍規則都在 contraindication_rules（兩個服務共用同一份）。
+_PATIENT_CONTEXT_HARD_KEYWORDS = contraindication_rules.HARD_KEYWORDS
+_PATIENT_CONTEXT_CAUTION_KEYWORDS = contraindication_rules.CAUTION_KEYWORDS
 
 _VALID_LIGHTS = {"green", "yellow", "orange"}
 
@@ -159,25 +133,9 @@ def _context_values(value: Any) -> list[str]:
     return [str(value)]
 
 
-_NEGATION_PREFIX = re.compile(
-    r"(?:\bno\b|\bnot\b|\bwithout\b|\bden(?:y|ies|ied)\b|\babsent\b|"
-    r"\bnegative\s+for\b|\bfree\s+of\b|沒有|無|否認)(?:\s+[a-z0-9_-]+){0,4}\s*$",
-    re.IGNORECASE,
-)
-
-
-def _has_unnegated_keyword(text: str, keywords: set[str]) -> bool:
-    for keyword in keywords:
-        start = 0
-        while True:
-            match_at = text.find(keyword, start)
-            if match_at < 0:
-                break
-            prefix = text[max(0, match_at - 80):match_at]
-            if not _NEGATION_PREFIX.search(prefix):
-                return True
-            start = match_at + len(keyword)
-    return False
+def _has_unnegated_keyword(text: str, keywords) -> bool:
+    # Fix-4 C1：否定範圍在子句邊界結束；規則在 contraindication_rules（與 llmxx-server 同一份）。
+    return contraindication_rules.has_unnegated(text, keywords)
 
 
 def _case_context_has_hard_contraindication(case_context: dict | None) -> bool:
@@ -187,9 +145,7 @@ def _case_context_has_hard_contraindication(case_context: dict | None) -> bool:
     for key, value in case_context.items():
         if str(key).strip().lower() in _PATIENT_CONTEXT_HARD_KEYS and _as_bool(value):
             return True
-    context_text = _normalize_text(" ".join(_context_values(case_context)))
-    # ponytail: keep this to a short assertion-negation window; replace it with
-    # structured clinical assertion parsing if scope or temporality is expanded.
+    context_text = _normalize_text(" ; ".join(_context_values(case_context)))  # 欄位之間是子句邊界
     return _has_unnegated_keyword(context_text, _PATIENT_CONTEXT_HARD_KEYWORDS)
 
 
@@ -205,7 +161,7 @@ def _case_context_has_caution_contraindication(case_context: dict | None) -> boo
     for key, value in case_context.items():
         if str(key).strip().lower() in _PATIENT_CONTEXT_HARD_KEYS and _as_bool(value):
             return True
-    context_text = _normalize_text(" ".join(_context_values(case_context)))
+    context_text = _normalize_text(" ; ".join(_context_values(case_context)))  # 欄位之間是子句邊界
     return _has_unnegated_keyword(context_text, _PATIENT_CONTEXT_CAUTION_KEYWORDS)
 
 
