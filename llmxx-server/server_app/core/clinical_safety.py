@@ -12,7 +12,7 @@
 # 輸出契約: 純函式；不呼叫模型、不寫資料庫。
 # 安全邊界: 只能讓結果更保守；詞表與否定範圍規則在 contraindication_rules.py，與 ebm-rag
 #   rag_core/core4_ragging/contraindication_rules.py 逐位元組相同（各服務獨立部署，不跨服務 import；
-#   tests/test_r3_contraindication_rules_shared.py 比對 sha256）。
+#   tests/test_r3_fix4_contraindication_cross_service.py 比對 sha256）。
 #   v0.2：否定只涵蓋同一子句裡緊接的修飾語（遇到標點、and/but/with、，。；但並且 就結束），加中文與縮寫詞，
 #   看不懂的寫法一律當成未否定（往橘燈）。
 # 維護提醒: 這是關鍵字＋白名單否定範圍的保守規則，不是臨床斷言解析；擴充範圍時改成結構化解析。
@@ -55,6 +55,11 @@ def _texts(clinical: ClinicalParse) -> list[str]:
 
 def patient_context_hard_contraindication(clinical: ClinicalParse) -> str:
     """回傳命中的硬禁忌詞（原文或改寫版任一處、未被否定）；沒有就回空字串。"""
+    # Fix 5（審查 r3b L-1）：結構化旗標（labs.active_bleeding 等，LLM 補強可能寫入）也算。
+    flag = contraindication_rules.find_hard_flag({"labs": clinical.labs,
+                                                  "source_labs": clinician_source_fields(clinical).get("labs")})
+    if flag:
+        return flag
     for text in _texts(clinical):
         hit = _has_unnegated_keyword(text)
         if hit:

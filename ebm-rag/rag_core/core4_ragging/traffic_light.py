@@ -24,6 +24,8 @@
 #              contraindication_rules（與 llmxx-server 逐位元組相同）：否定只涵蓋同一子句裡緊接的修飾語，
 #              遇到標點或連接詞（and、but、，、。、但、並…）就結束；加入中文與縮寫（UGIB、ICH、出血…）；
 #              看不懂的寫法一律當成未否定（往橘燈）。
+#              v1.1 (2026-12-12, Fix 5 / 審查 r3b H-2、L-1): 共用規則 v1.1（字根、look-alike 與不可見字元折疊）；
+#              結構化旗標（active_bleeding 等）在 case_context 任何深度都算，不只最上層。
 # ----------------------------------------------------------------------------------------------------
 
 from typing import Any
@@ -53,13 +55,8 @@ _CONTRAINDICATION_HARD_KEYWORDS = {
     "prohibited"
 }
 
-_PATIENT_CONTEXT_HARD_KEYS = {
-    "active_bleeding",
-    "absolute_contraindication",
-    "contraindication_present",
-    "has_absolute_contraindication",
-    "has_contraindication"
-}
+# 結構化旗標（任何深度）在 contraindication_rules.HARD_FLAG_KEYS（Fix 5，審查 r3b L-1）。
+_PATIENT_CONTEXT_HARD_KEYS = contraindication_rules.HARD_FLAG_KEYS
 
 # 病人端詞表（英文、常見縮寫、中文）與否定範圍規則都在 contraindication_rules（兩個服務共用同一份）。
 _PATIENT_CONTEXT_HARD_KEYWORDS = contraindication_rules.HARD_KEYWORDS
@@ -107,16 +104,6 @@ def _chunk_has_explicit_hard_contraindication(chunk: dict) -> bool:
     return any(keyword in text_lower for keyword in _CONTRAINDICATION_HARD_KEYWORDS)
 
 
-def _as_bool(value: Any) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        return value.strip().lower() in {"true", "1", "yes", "on"}
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return value != 0
-    return False
-
-
 def _context_values(value: Any) -> list[str]:
     if isinstance(value, dict):
         values: list[str] = []
@@ -142,9 +129,9 @@ def _case_context_has_hard_contraindication(case_context: dict | None) -> bool:
     if not isinstance(case_context, dict):
         return False
     case_context = gate_case_context(case_context)
-    for key, value in case_context.items():
-        if str(key).strip().lower() in _PATIENT_CONTEXT_HARD_KEYS and _as_bool(value):
-            return True
+    # Fix 5（審查 r3b L-1）：結構化旗標在任何深度都算（labs.active_bleeding=true 以前沒人看）。
+    if contraindication_rules.find_hard_flag(case_context):
+        return True
     context_text = _normalize_text(" ; ".join(_context_values(case_context)))  # 欄位之間是子句邊界
     return _has_unnegated_keyword(context_text, _PATIENT_CONTEXT_HARD_KEYWORDS)
 
@@ -158,9 +145,8 @@ def _case_context_has_caution_contraindication(case_context: dict | None) -> boo
     if not isinstance(case_context, dict):
         return False
     case_context = gate_case_context(case_context)
-    for key, value in case_context.items():
-        if str(key).strip().lower() in _PATIENT_CONTEXT_HARD_KEYS and _as_bool(value):
-            return True
+    if contraindication_rules.find_hard_flag(case_context):
+        return True
     context_text = _normalize_text(" ; ".join(_context_values(case_context)))  # 欄位之間是子句邊界
     return _has_unnegated_keyword(context_text, _PATIENT_CONTEXT_CAUTION_KEYWORDS)
 

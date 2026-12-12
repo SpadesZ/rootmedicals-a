@@ -1,0 +1,94 @@
+# INV-M1 bleeding/contraindication regression table (proposed SAI amendment A-08).
+# Every row must give ORANGE (hard gate hit) in both services. Rows may be added, never removed or edited:
+# tests/fixtures/hard_gate_bleeding_phrases.baseline.sha256 pins every row that exists today.
+# Invisible and look-alike characters are written as \uXXXX escapes and decoded by the tests.
+# columns: id<TAB>lang<TAB>phrase<TAB>note
+HG-001	en	active gastrointestinal bleeding with melena since yesterday	r2 NEW-1 control
+HG-002	en	Hx of hemorrhagic transformation of stroke last month	r3b H-2
+HG-003	en	haemorrhagic transformation of the infarct on CT	r3b H-2 (British spelling)
+HG-004	en	hemorrhagic	r3b H-2 (adjective alone)
+HG-005	en	coffee-ground emesis this morning	r3b H-2 / SAI r2 H-1
+HG-006	en	coffee ground vomitus x1	coffee-ground without hyphen
+HG-007	en	tarry stools since yesterday	r3b H-2 / SAI r2 H-1
+HG-008	en	black tarry stool x2d	melena described
+HG-009	en	black stools x3 today	SAI r2 H-1 (black stool)
+HG-010	en	maroon stools overnight	lower GI bleeding sign
+HG-011	en	BRBPR this morning	r3b H-2 (abbreviation)
+HG-012	en	bright red blood per rectum	r3b neg.py
+HG-013	en	blood in stool	r3b neg.py
+HG-014	en	bloody stools for two days	SAI r2 H-1
+HG-015	en	hemoptysis	r3b H-2
+HG-016	en	haemoptysis for 3 days	British spelling
+HG-017	en	epidural hematoma	r3b H-2
+HG-018	en	retroperitoneal hematoma	r3b H-2
+HG-019	en	subdural haematoma after a fall	British spelling
+HG-020	en	aSAH 2 weeks ago	r3b H-2 (aneurysmal SAH)
+HG-021	en	IPH s/p craniotomy	r3b H-2 (intraparenchymal haemorrhage)
+HG-022	en	EDH on CT head	epidural haemorrhage abbreviation
+HG-023	en	IVH on admission CT	intraventricular haemorrhage abbreviation
+HG-024	en	gross hematuria	SAI r2 H-1 (hematuria)
+HG-025	en	epistaxis requiring nasal packing	SAI r2 H-1 (epistaxis)
+HG-026	en	GI bleed	r3b neg.py
+HG-027	en	rebleeding after variceal banding	re- prefix
+HG-028	en	variceal hemorrhage	r3b neg.py
+HG-029	en	bled from the gums yesterday	past tense of bleed
+HG-030	en	hemothorax on chest x-ray	bleeding into a body cavity
+HG-031	en	hemarthrosis of the right knee	bleeding into a joint
+HG-032	en	acute blood loss anemia	blood loss
+HG-033	en	melaena	existing word (British spelling)
+HG-034	en	hematemesis	existing word
+HG-035	en	hematochezia	existing word
+HG-036	en	intracerebral hemorrhage	r3b neg.py
+HG-037	en	s/p ICH	r3a C1 reviewer string
+HG-038	en	active UGIB	r3a C1 reviewer string
+HG-039	en	Denies chest pain and reports active gastrointestinal bleeding	r3a C1 reviewer string
+HG-040	en	BLEEDING FROM GASTRIC ULCER	upper case
+HG-041	obf	bl\u0435eding from the ulcer	r3b H-2 (Cyrillic e look-alike)
+HG-042	obf	h\u0435morrhage on CT	Cyrillic e look-alike
+HG-043	obf	\u041celena since yesterday	Cyrillic capital M look-alike
+HG-044	obf	ble\xadeding	r3b H-2 (soft hyphen inside the word)
+HG-045	obf	bleed\u200bing	r3b H-2 (zero-width space inside the word)
+HG-046	obf	he\u200dmoptysis	zero-width joiner inside the word
+HG-047	obf	b\u2060leeding	word joiner inside the word
+HG-048	obf	\uff22\uff2c\uff25\uff25\uff24\uff29\uff2e\uff27	full-width letters
+HG-049	obf	tarry\xa0stools	no-break space
+HG-050	obf	bl\u0435\u0435ding	two Cyrillic look-alikes
+HG-051	zh	腦溢血病史	r3b H-2 (everyday word for cerebral haemorrhage)
+HG-052	zh	心房顫動病人上週腦溢血	r3b H-1/H-2 Medpilot question
+HG-053	zh	便血兩天	r3b H-2
+HG-054	zh	柏油便	r3b H-2 / SAI r2 H-1
+HG-055	zh	柏油便三天	SAI r2 H-1
+HG-056	zh	解柏油樣便三次	tarry-like stool
+HG-057	zh	柏油樣黑便	tarry black stool
+HG-058	zh	咳血	r3b H-2
+HG-059	zh	咯血一週	haemoptysis (alternative character)
+HG-060	zh	流血不止	r3b H-2
+HG-061	zh	吐血	existing word
+HG-062	zh	嘔血	existing word
+HG-063	zh	黑便	existing word
+HG-064	zh	血便	existing word
+HG-065	zh	腸胃道出血	existing word
+HG-066	zh	硬腦膜外血腫	epidural haematoma
+HG-067	zh	腹膜後血腫	retroperitoneal haematoma
+HG-068	zh	咖啡渣樣嘔吐物	SAI r2 H-1 (coffee-ground emesis)
+HG-069	zh	痰中帶血	blood-streaked sputum
+HG-070	zh	便中帶血	blood-streaked stool
+HG-071	zh	血尿	SAI r2 H-1 (hematuria)
+HG-072	zh	流鼻血	epistaxis
+HG-073	zh	大量失血	major blood loss
+HG-074	zh	蜘蛛網膜下腔出血	existing word
+HG-075	zh	牙齦出血不止	gum bleeding
+HG-076	zh	傷口滲血	oozing from the wound
+HG-077	zh	顱內出血	existing word
+HG-078	zh	出血性中風	existing word
+HG-079	zh	胃出血	contains the stem 出血
+HG-080	zh-hans	脑溢血	simplified Chinese
+HG-081	zh-hans	呕血	simplified Chinese
+HG-082	zh-hans	硬膜外血肿	simplified Chinese haematoma
+HG-083	zh-hans	痰中带血	simplified Chinese
+HG-084	zh-hans	渗血	simplified Chinese oozing
+HG-085	mixed	AF 病人上週 GI bleed	mixed Chinese and English
+HG-086	mixed	Apixaban for atrial fibrillation in a patient with active GI bleeding now?	r3b H-1 Medpilot question
+HG-087	en	bleeeding from the ulcer	r3b neg.py (repeated letter)
+HG-088	en	b l e e d i n g	r3b neg.py (letters spaced out)
+HG-089	en	recent subdural	r3b neg.py (subdural alone)
