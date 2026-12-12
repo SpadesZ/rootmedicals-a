@@ -16,6 +16,8 @@
 # Round 2 M5-6: 紀錄含 client_id（具名 client key、service-master-key 或 dev-bypass-unauthenticated）。
 # 維護提醒: 新增 pipeline warning code 時，若要讓它出現在稽核裡，必須加進 SYSTEM_REASON_CODES；
 #   未知 code 只計數，不寫原文（模型可能把任意文字塞進 warnings[].code）。
+#   ebm-rag/tests/test_r3_audit_reason_codes.py 會掃描 core4_ragging 的 "code" 字面值，漏登記會紅。
+# 版本: v0.4（2026-12-12 Round 3 Fix-3：審查 NEW-6，補 deterministic_demo_candidate_used，並加掃描測試）
 # ----------------------------------------------------------------------------------------------------
 
 from __future__ import annotations
@@ -53,6 +55,7 @@ SYSTEM_REASON_CODES = frozenset({
     "too_many_claims_to_verify", "claim_verifier_not_independent", "evidence_sufficiency_missing",
     # Round 3 Fix-3（審查 NEW-6、NEW-2）：Round 2 Fix-2 新增的拒答／降級原因也要有名字。
     "summary_claim_missing", "unverified_alternatives_withheld", "claim_not_supported_by_high_grade_evidence",
+    "deterministic_demo_candidate_used",
 })
 
 
