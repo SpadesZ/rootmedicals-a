@@ -189,6 +189,7 @@ UX 的做法清單（`docs/commercial-grade/UX_BENCHMARK.md` 第 3 節，做法 
 - OD-09、OD-10 從使用者角度驗收，前端與後端一樣重要。
 - OD-12 SAI 單一權威、PROJECT_STATE、Owner Gate。
 - 2026-12-12 08:29Z（協調者轉述）：不要改任何 LAVA-Cowork repo，只在擁有者私人 SpadesZ repo 工作；搬移後刪掉 LAVA-Cowork/rootmedicals 的工作分支（「刪掉」）。
+- 2026-12-12 09:09Z～09:12Z（協調者轉述）：新家是 SpadesZ/rootmedicals-a；擁有者說「先維持公開反正沒有敏感資料」、舊版「沒在跑，照樣推」。
 
 ## 13. 禁止行為
 
@@ -315,7 +316,7 @@ UX 的做法清單（`docs/commercial-grade/UX_BENCHMARK.md` 第 3 節，做法 
 
 | ID | 衝突 | 涉及 | 誰決定 |
 |---|---|---|---|
-| OC-01 | 程式碼的家：文件寫 LAVA-Cowork/rootmedicals，但擁有者 2026-12-12 08:29Z 要求只在私人 SpadesZ repo 工作；唯一候選 SpadesZ/rootmedicals-a 據報是公開的 | HANDOFF、REPORT、AUDIT_PROMPT、README | 擁有者 |
+| OC-01 | ~~程式碼的家~~：**已解決**（2026-12-12 09:12Z），擁有者選 SpadesZ/rootmedicals-a 並同意維持公開 | HANDOFF、REPORT、AUDIT_PROMPT、README | 擁有者（已決定） |
 | OC-02 | `UX_TASKS.md` 說桌面浮窗（thin-capture client）在另一個 repo，但它就在本 repo `llmxx-client/apps/thin-capture-client`；Round 3 的 UI 範圍包含「client 交付流程」 | UX_TASKS、ACCEPTANCE_CRITERIA Round 3 | 擁有者／下一位審查者 |
 | OC-03 | 燈號值 `gray` 的意思不一致：網頁（`rm_ui.js`）是「無法判讀」，桌面浮窗（`doctor_alert_widget.py`）是「處理中」，浮窗的 `red` 才是「無法判讀」；REPORT 第 5 節第 11 項也寫客戶端灰燈是「處理中」 | INV-M9、F8 | 擁有者 |
 | OC-04 | README 寫「不記錄敏感患者隱私資料 (PHI)」，但 llmxx-server session 會保存 dx／tx／hx 72 小時（REPORT 第 5 節第 21 項） | README、第 5 節 | 下一個修文件的 agent（G9） |

@@ -17,7 +17,7 @@
 | Roothinks | SpadesZ/roothinks-1.0.1 | `codex/integration-hotfix-r7-20261102` @ a0f0c32 | 以分支最新 commit 為準 |
 | Dev Triangle MCP | SpadesZ/dev-triangle-mcp | `main` @ 10368d6 | 以分支最新 commit 為準 |
 | ASR (LAVASR) | LAVA-Cowork/LAVASR | `main` @ ee94334 | 以分支最新 commit 為準 |
-| Rootmedicals | LAVA-Cowork/rootmedicals | `main` @ aa28f18 | 以分支最新 commit 為準 |
+| Rootmedicals | SpadesZ/rootmedicals-a（原 LAVA-Cowork/rootmedicals；SHA 對照看 PROJECT_STATE.md 第 13 項） | `main` @ aa28f18 | 以分支最新 commit 為準 |
 
 每個 repo 的 `docs/commercial-grade/` 裡有四份文件：
 - `ACCEPTANCE_CRITERIA.md`：事先訂的驗收條件，包括共同條件 G1–G5、Phase 0（R0/D0/A0/M0）、Phase 1（R1）、Phase 2（D2）、Phase 3（A3）、Phase 4（M4）。

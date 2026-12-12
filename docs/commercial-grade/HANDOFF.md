@@ -1,5 +1,5 @@
 > **權威說明（2026-12-12）**：本文件是 supporting（怎麼跑測試、環境變數）。Rootmedicals 新接手者請先讀 `docs/SAI.md`（v0.1.0-proposed，尚未啟用），再讀 `PROJECT_STATE.md`（現況唯一入口），最後才讀本文件與 `REPORT.md`。
-> 程式碼的新家（擁有者私人 SpadesZ repo）等擁有者決定；擁有者 2026-12-12 起不准再改 LAVA-Cowork 的 repo（見 PROJECT_STATE.md 第 8 項）。
+> 程式碼的家：**SpadesZ/rootmedicals-a**（公開，擁有者 2026-12-12 決定）。擁有者 2026-12-12 起不准再改 LAVA-Cowork 的 repo。舊 SHA 與本 repo SHA 的對照看 PROJECT_STATE.md 第 13 項。
 
 # Handoff：四個系統商用等級優化
 
@@ -17,7 +17,7 @@
 | Roothinks | SpadesZ/roothinks-1.0.1 | `codex/integration-hotfix-r7-20261102` (a0f0c32) | 見 git log |
 | Dev Triangle MCP | SpadesZ/dev-triangle-mcp | `main` (10368d6) | 見 git log |
 | ASR | LAVA-Cowork/LAVASR | `main` (ee94334) | 見 git log |
-| Rootmedicals | LAVA-Cowork/rootmedicals | `main` (aa28f18)；Round 2 從凍結點 `68bdbcd` 開始 | 見 git log |
+| Rootmedicals | SpadesZ/rootmedicals-a（原 LAVA-Cowork/rootmedicals） | 原 `main` (aa28f18)＝本 repo 同步 commit；Round 2 從凍結點 `68bdbcd`（舊 SHA）開始 | 見 git log |
 
 參考：SpadesZ/rootmedicals-a 的 `fix/client-endpoint-and-stale-paths` 已移植到 Rootmedicals（M4-1），原分支沒有動。
 

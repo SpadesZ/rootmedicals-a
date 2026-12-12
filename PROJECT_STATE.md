@@ -15,8 +15,10 @@
 
 - 階段：**Round 3**（前端與 UX 驗收，U1～U7、F1～F8）。Fix-3 報告完成；**Round 3 的獨立評分還沒開始**。[reported：`fix3-rootmedicals-report.md`（repo 外）；verified：本 repo 沒有任何 Round 3 審查紀錄]
 - 分支：`claude/commercial-grade-20261211`。實作 SHA：看該分支的 `git log -1`；最後記錄：**2d28e9c，2026-12-12 08:41Z**（GitHub 分支 head 與 CI run 48953597696 的 head_sha 都是 2d28e9cf44ce…）。[verified：`gh api repos/LAVA-Cowork/rootmedicals/branches/claude%2Fcommercial-grade-20261211` 與 `gh api repos/LAVA-Cowork/rootmedicals/actions/runs/48953597696`，2026-12-12 09:10Z]
-- 目前程式碼所在：LAVA-Cowork/rootmedicals（私人 repo）[verified：gh api `private: true`]。**新家（擁有者私人 SpadesZ repo）等擁有者決定**；唯一候選 SpadesZ/rootmedicals-a 據報是公開的 [reported：協調者；我這個 session 沒有權限讀它，unknown]。
-- SAI 文件的工作分支：本地 `sai/rm-candidate`（worktree `/tmp/sai-rm`），未推送，由協調者搬到新家。[verified]
+- 程式碼的家：**SpadesZ/rootmedicals-a**（擁有者私人帳號下，**公開** repo），分支 `claude/commercial-grade-20261211`。擁有者 2026-12-12 09:09Z 選「搬到 rootmedicals-a」，09:11Z 說「先維持公開反正沒有敏感資料」，09:12Z 回「沒在跑，照樣推」（舊版 VM 沒有在網路上跑）。[verified：協調者轉述擁有者原話]
+- 搬移方式：在 rootmedicals-a 的 main (408b4fe) 上做一個同步 commit，讓樹等於舊 repo 的 main aa28f18（保留本 repo 的 docs/assets），再依序套用全部 59 個 commit（到 SAI commit）。套用後的樹和舊工作分支完全相同（docs/assets 除外）。舊 SHA 和本 repo SHA 不同，對照看第 13 項。[verified：`git ls-tree` 比對]
+- 舊家 LAVA-Cowork/rootmedicals：擁有者 2026-12-12 08:29Z 起不准再改；它的工作分支在新家測試與 CI 通過後刪除（擁有者已同意「刪掉」）。
+- SAI 文件已隨搬移一起推到新家的工作分支。[verified]
 - 比較基準：原始 `main` @ aa28f18；凍結點 68bdbcd（Round 2）、bb1af00（Fix-2）、fe5cf78（Fix-3）。[verified：`git log`]
 
 ## 3. 已完成的工作與已驗證的交付
@@ -48,8 +50,8 @@
 
 ## 5. 待辦與優先順序（下一個被授權的工作）
 
-1. **擁有者決定 Rootmedicals 的新家（私人 SpadesZ repo）**。這是阻礙：擁有者不准再改 LAVA-Cowork，沒有新家就不能推送、跑 CI、審查新 commit。[reported：協調者轉述 2026-12-12 08:29Z]
-2. 協調者把 `claude/commercial-grade-20261211`（到 2d28e9c）與 SAI commit 搬到新家，並在新家開 GitHub Actions、確認 CI（含 browser e2e）是綠的。[proposed]
+1. ~~擁有者決定 Rootmedicals 的新家~~：**已決定**，SpadesZ/rootmedicals-a（公開）。[verified：擁有者 2026-12-12 09:09Z～09:12Z]
+2. 協調者把 `claude/commercial-grade-20261211`（到 2d28e9c）與 SAI commit 搬到新家，並確認新家 CI（含 browser e2e）是綠的。[進行中：結果看分支最新 CI run]
 3. 搬完後刪掉 LAVA-Cowork/rootmedicals 的工作分支（擁有者已同意「刪掉」）。[reported]
 4. **Round 3 第一位全新獨立審查者**（Round 3 評分、跑真畫面截圖）審 Rootmedicals。這是目前唯一被授權的下一個實作／審查工作；不得在審查前改規格。[verified：OD-08、Round 3 規則]
 5. 擁有者在 Owner Gate 決定是否啟用 SAI v0.1.0-proposed，並決定 SAI 第 17 節的衝突。[proposed]
@@ -289,6 +291,22 @@ python ebm-rag/rag_core/common/audit_chain.py verify <audit.jsonl>              
 - 證據在哪：CI run（第 7 項）；審查與 fix 報告在 repo 外 `/mnt/project-files/root-phases/`；截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/`；條件與 UX 文件在 `docs/commercial-grade/`。
 - 環境變數與部署：`env-profiles/README.md`、`docs/commercial-grade/HANDOFF.md` 第 4 節。
 - 規則提醒：不合併、不推 main、不開 PR；不改 LAVA-Cowork repo；不放病歷、金鑰；新模型欄位要加白名單與測試；共用檔案（service_auth、auth_fetch、body_limit、audit_chain）要一起改。
+
+### 舊 SHA 與本 repo SHA 對照（2026-12-12 搬移）
+
+舊文件、審查紀錄和 CI 連結裡的 SHA 是 LAVA-Cowork/rootmedicals 的。搬到本 repo 後內容相同、SHA 不同：
+
+| 舊 repo | 本 repo | 意思 |
+|---|---|---|
+| aa28f18 | ca4cefa | 原 main（同步 commit，樹相同，外加 docs/assets） |
+| 68bdbcd | ef554b4 | Round 2 凍結點 |
+| bb1af00 | 7744e10 | Fix-2 凍結點 |
+| fe5cf78 | ba2120f | Fix-3 起點 |
+| 2d28e9c | cb22dba | Fix-3 最後一個程式 commit |
+| 84e2999 | fc888ba | SAI v0.1.0-proposed |
+| 01e5685 | 66d961f | 權威說明 |
+
+[verified：`git ls-tree` 比對，兩邊樹相同（docs/assets 除外）]
 
 ## 14. 最後驗證時間
 

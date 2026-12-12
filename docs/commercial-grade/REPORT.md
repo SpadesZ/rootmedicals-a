@@ -22,7 +22,7 @@
 | Roothinks | SpadesZ/roothinks-1.0.1 | codex/integration-hotfix-r7-20261102 @ a0f0c32 | 9 + 文件 | 沒有 CI → 1969 passed, 51 skipped | 見 PHASE_RESULTS / 第 6 節 |
 | Dev Triangle MCP | SpadesZ/dev-triangle-mcp | main @ 10368d6 | 16 + 文件 | 162 → 280 passed，2 個 smoke 都通過 | 見第 6 節（Actions 剛開） |
 | ASR (LAVASR) | LAVA-Cowork/LAVASR | main @ ee94334 | 11 + 文件 | main 上有 1 個舊測試本來就失敗 → 160 passed，0 失敗 | 見第 6 節 |
-| Rootmedicals | LAVA-Cowork/rootmedicals | main @ aa28f18 | 16 + 文件；Round 2 再 11 個（凍結點 68bdbcd 之後）；Round 2 Fix-2 再 7 個 + 文件（bb1af00 之後） | 沒有 CI → 305 passed（Round 1）→ 417 passed（Round 2）→ 449 passed（Round 2 Fix-2，4 組） | Round 2 的 bb1af00：CI run 48792130920 成功（4 組測試 × Python 3.10／3.12 全過；pip-audit 只報告，見第 7 節）。Fix-2 的 commit 寫報告時只在本機跑過（Python 3.12），CI 結果看 GitHub Actions |
+| Rootmedicals | SpadesZ/rootmedicals-a（原 LAVA-Cowork/rootmedicals；SHA 對照看 PROJECT_STATE.md 第 13 項） | main @ aa28f18 | 16 + 文件；Round 2 再 11 個（凍結點 68bdbcd 之後）；Round 2 Fix-2 再 7 個 + 文件（bb1af00 之後） | 沒有 CI → 305 passed（Round 1）→ 417 passed（Round 2）→ 449 passed（Round 2 Fix-2，4 組） | Round 2 的 bb1af00：CI run 48792130920 成功（4 組測試 × Python 3.10／3.12 全過；pip-audit 只報告，見第 7 節）。Fix-2 的 commit 寫報告時只在本機跑過（Python 3.12），CI 結果看 GitHub Actions |
 
 順序照你定的：Phase 0 先修四個系統的安全漏洞 → Phase 1 Roothinks → Phase 2 DTM → Phase 3 ASR → Phase 4 Rootmedicals（最後）。
 

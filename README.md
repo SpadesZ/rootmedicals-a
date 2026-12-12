@@ -127,8 +127,8 @@ rootmedicals-a/
 
 ### 1. 複製倉庫 (Clone Repository)
 ```bash
-git clone https://github.com/LAVA-Cowork/rootmedicals.git
-cd rootmedicals
+git clone https://github.com/SpadesZ/rootmedicals-a.git
+cd rootmedicals-a
 ```
 
 ### 2. 使用控制台啟動 (Start via Control Panel)
