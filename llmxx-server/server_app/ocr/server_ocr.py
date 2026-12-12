@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/ocr/server_ocr.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.3-server OCR 權責註解
+# 版本: v0.4（Fix 6，審查 r3c M-2：SOAP 欄位不再在這裡截短，交給 clinical_mapper 先讓硬禁忌閘門讀全文、再截顯示用文字）；v0.3-server OCR 權責註解
 # 模組定位:
 #   這支檔案是 thin capture payload 進入 server 後的第一個轉換點。
 #   client 只送截圖與 layout hints，本檔負責 OCR、文字正規化、ICD 擷取與 formal payload 組裝。
@@ -136,7 +136,7 @@ def screenshot_payload_to_formal(payload: ScreenshotClientPayload) -> FormalClie
     metadata = payload.clinical_metadata
     metadata_soap = metadata.soap.model_dump()
     metadata_is_complete = bool(normalize_icd_code(metadata.icd10_code or metadata.icd_code)) and all(
-        _clean_text(metadata_soap.get(field, ""), max_length=1200) for field in SOAP_FIELDS
+        _clean_text(metadata_soap.get(field, ""), max_length=None) for field in SOAP_FIELDS
     )
     if metadata_is_complete:
         # ponytail: 完整 HIS sidecar 已是較可靠的結構化來源；未來若 sidecar 只提供部分欄位，
@@ -153,7 +153,7 @@ def screenshot_payload_to_formal(payload: ScreenshotClientPayload) -> FormalClie
     vital_signs = {field: parsed["fields"].get(field, "") for field in VITAL_FIELDS}
     normalizations = {key: list(value) for key, value in parsed["normalizations"].items()}
     for field in SOAP_FIELDS:
-        value = _clean_text(metadata_soap.get(field, ""), max_length=1200)
+        value = _clean_text(metadata_soap.get(field, ""), max_length=None)
         if value:
             # 維護筆記:
             # ClinicalGuard mock HIS 已掌握文字欄位本身；使用 sidecar 是為了避免 OCR 將正確 P 欄
@@ -282,11 +282,13 @@ def _decode_png(image_b64: str) -> Any:
         return np.array(rgb)
 
 
-def _clean_text(value: Any, max_length: int = 700) -> str:
+def _clean_text(value: Any, max_length: int | None = 700) -> str:
+    # Fix 6（審查 r3c M-2）：SOAP 欄位一律傳 max_length=None（不截）。截短只在 clinical_mapper 做（顯示／檢索用），
+    # 硬禁忌閘門在那裡先讀全文，截掉的欄位記在 truncated_fields、畫面標「已截斷」、不給綠燈。
     text = re.sub(r"\s+", " ", str(value or "")).strip()
     for src, dst in LITERAL_REPLACEMENTS.items():
         text = re.sub(re.escape(src), dst, text, flags=re.IGNORECASE)
-    return text[:max_length]
+    return text if max_length is None else text[:max_length]
 
 
 def _normalize_vital(value: str, max_length: int = 40) -> str:
@@ -308,7 +310,7 @@ class _ServerOCR:
         for region in regions:
             raw_text = self._recognize_region(image_array, region)
             if region.field_name in SOAP_FIELDS:
-                clean = _clean_text(raw_text)
+                clean = _clean_text(raw_text, max_length=None)
                 if clean != raw_text:
                     normalizations[region.field_name].append({"from": raw_text, "to": clean, "rule": "server_literal_replacements"})
                 fields[region.field_name] = clean
@@ -350,7 +352,7 @@ class _ServerOCR:
         result = self._reader_instance().readtext(crop, detail=0, paragraph=False)
         if not isinstance(result, list):
             return ""
-        return _clean_text(" ".join(str(item) for item in result), max_length=900)
+        return _clean_text(" ".join(str(item) for item in result), max_length=None)
 
     def _prepare_crop(self, crop: Any, field_name: str) -> Any:
         # SOAP 多行文字和 Vital/ICD 單行欄位大小不同，放大倍率分開處理。
