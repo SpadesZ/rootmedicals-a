@@ -10,6 +10,8 @@
 #   最新 record_hash 抄到另一個系統（見 SECURITY.md）。本檔不記錄任何紀錄內容到 log。
 # 維護提醒: 本檔在 ebm-rag/rag_core/common 與 llmxx-server/server_app/infra 各一份，必須逐位元組相同
 #   （llmxx-server/tests/test_m5_audit_integrity.py 會比對）。Windows 沒有 fcntl，只用行程內鎖。
+#   Round 3 Fix-4（2026-12-12，審查 r3a L4）：verify_chain 拒絕有重複 JSON key 的紀錄（reason=duplicate_key）；
+#   雜湊算的是原始行，但讀的人可能拿到第一個值，兩者會不一致。
 # ----------------------------------------------------------------------------------------------------
 
 from __future__ import annotations
@@ -124,6 +126,19 @@ def append_chained(record: Mapping[str, Any], path: str) -> bool:
         return False
 
 
+class _DuplicateKey(ValueError):
+    pass
+
+
+def _reject_duplicate_keys(pairs):
+    record = {}
+    for key, value in pairs:
+        if key in record:
+            raise _DuplicateKey(key)
+        record[key] = value
+    return record
+
+
 def verify_chain(path: str) -> dict:
     """Recompute the chain. ok=False names the first line (1-based) that does not link or hash correctly."""
     prev_hash = GENESIS_HASH
@@ -134,7 +149,9 @@ def verify_chain(path: str) -> dict:
                 if not raw.strip():
                     continue
                 try:
-                    record = json.loads(raw.decode("utf-8"))
+                    record = json.loads(raw.decode("utf-8"), object_pairs_hook=_reject_duplicate_keys)
+                except _DuplicateKey:
+                    return {"ok": False, "records": count, "first_bad_line": number, "reason": "duplicate_key"}
                 except (ValueError, UnicodeDecodeError):
                     return {"ok": False, "records": count, "first_bad_line": number, "reason": "not_json"}
                 if not isinstance(record, dict) or record.get("prev_hash") != prev_hash:
