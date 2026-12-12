@@ -1,8 +1,10 @@
-# 檔案路徑: rootmedicals-a/ebm-rag/lava/adapter/openai_compatible.py
-# 產生時間: 2026-06-17 16:10 +08:00
-# 版本: v0.1-交付整理
-# 說明: RAG 內部 LAVA LLM 控制層，負責 provider、任務綁定與任務執行。
-# 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
+# 模組定位: OpenAI-compatible providers 的 LAVA chat/vision/embedding adapter。
+# 主要責任: 建立標準相容 payload、解析 response 並執行 shared retry/error sanitization。
+# 呼叫來源: LAVA verification、Topic planner/composer 與既有 RAG tasks。
+# 輸入契約: provider base URL、model id、secret bearer token、messages 與 bounded images。
+# 輸出契約: provider-neutral chat/embed result，生成結果保留 finish_reason，或 sanitized error。
+# 安全邊界: Authorization value 不得回傳/記錄；影像必須先通過 BaseLavaAdapter bounds。
+# 維護提醒: provider 方言若偏離相容 API，應在該 provider 分支處理，不放寬全域 schema gate。
 # ----------------------------------------------------------------------------------------------------
 
 # File Path: ebm-rag/lava/adapter/openai_compatible.py
@@ -12,12 +14,15 @@
 #              supports_chat=True；supports_embedding=True。embedding 回傳依 index 排序，交由 Core2 驗證契約。
 # ----------------------------------------------------------------------------------------------------
 
+import base64
+
 import httpx
 from lava.adapter.base import BaseLavaAdapter
 
 class OpenAICompatibleAdapter(BaseLavaAdapter):
     supports_chat = True
     supports_embedding = True
+    supports_vision = True
 
     def __init__(self, provider: str, base_url: str):
         self.provider = provider
@@ -53,10 +58,38 @@ class OpenAICompatibleAdapter(BaseLavaAdapter):
                     return response
                 r = await self.request_with_retries(do_request, attempts=3)
                 data = r.json()
-                content = data["choices"][0]["message"]["content"]
-                return {"content": content, "model": model_id, "provider": self.provider}
+                choice = data["choices"][0]
+                content = choice["message"]["content"]
+                return {
+                    "content": content,
+                    "model": model_id,
+                    "provider": self.provider,
+                    "finish_reason": choice.get("finish_reason"),
+                }
         except Exception as e:
             raise RuntimeError(self.safe_error(e, api_key)) from None
+
+    async def vision(self, api_key: str, model_id: str, prompt: str, images: list,
+                     temperature: float = 0.0, max_tokens: int = 2048) -> dict:
+        try:
+            normalized = self.validate_vision_images(images)
+            content = [{"type": "text", "text": str(prompt or "")}]
+            for image in normalized:
+                encoded = base64.b64encode(image["data"]).decode("ascii")
+                content.append({
+                    "type": "image_url",
+                    "image_url": {"url": f"data:{image['mime_type']};base64,{encoded}"},
+                })
+            messages = [{"role": "user", "content": content}]
+            return await self.chat(
+                api_key,
+                model_id,
+                messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+        except Exception as error:
+            raise RuntimeError(self.safe_error(error, api_key)) from None
 
     async def embed(self, api_key: str, model_id: str, texts: list) -> list:
         try:

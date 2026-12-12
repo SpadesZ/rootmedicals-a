@@ -134,7 +134,11 @@ function Invoke-ProjectPowerShell {
 function Get-JsonOrNull {
     param([string]$Url)
     try {
-        return Invoke-RestMethod -Uri $Url -Method Get -TimeoutSec 3
+        $response = Invoke-RestMethod -Uri $Url -Method Get -TimeoutSec 3
+        if ($null -ne $response -and $response -is [string]) {
+            return $response | ConvertFrom-Json
+        }
+        return $response
     } catch {
         return $null
     }

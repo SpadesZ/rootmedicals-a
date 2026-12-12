@@ -1,8 +1,10 @@
-# 檔案路徑: rootmedicals-a/ebm-rag/lava/task_registry.py
-# 產生時間: 2026-06-17 16:10 +08:00
-# 版本: v0.1-交付整理
-# 說明: RAG 內部 LAVA LLM 控制層，負責 provider、任務綁定與任務執行。
-# 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
+# 模組定位: ebm-rag LAVA task/capability 的單一 allowlist registry。
+# 主要責任: 宣告 task id、executor module、required flag 與正確 capability。
+# 呼叫來源: LLMModel defaults、LAVA setup UI、readiness 與 invoke router。
+# 輸入契約: 靜態、唯一 task definitions；module 必須存在且 capability 可被 adapter 驗證。
+# 輸出契約: RAG_TASKS/TASK_IDS，Topic plan/compose 維持 optional readiness。
+# 安全邊界: 未登錄 task 不可由 invoke 任意 import；wrong-capability connection 不得 binding。
+# 維護提醒: 新 task 先判斷是否真為全域 blocker，Topic optional task 不得拖垮既有 RAG。
 # ----------------------------------------------------------------------------------------------------
 
 # File Path: ebm-rag/lava/task_registry.py
@@ -58,6 +60,22 @@ RAG_TASKS = [
         "module": "lava.matching_tasks.rag_query_strategy",
         "required": False,
         "description": "醫師問題 -> RAG 查詢策略 / 查詢拆解 / 問資料庫前的語意溝通；失敗時回退 deterministic"
+    },
+    {
+        "task_id": "topic_content_plan",
+        "label": "Topic Content Planner",
+        "capability": "vision",
+        "module": "lava.matching_tasks.topic_content_plan",
+        "required": False,
+        "description": "llmebm Topic manifest + screenshot -> 嚴格 section evidence plan"
+    },
+    {
+        "task_id": "topic_content_compose",
+        "label": "Topic Content Composer",
+        "capability": "chat",
+        "module": "lava.matching_tasks.topic_content_compose",
+        "required": False,
+        "description": "只依 retrieved evidence 組成白名單 Topic content blocks"
     },
     {
         "task_id": "synthetic_ebm_candidate",

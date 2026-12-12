@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # 檔案路徑: rootmedicals-a/llmxx-client/apps/clinicalguard-standalone/src/clinical_guard_app/gui_app.py
 # 產生時間: 2026-06-25 16:38 +08:00
-# 版本: v0.9-HIS demo 情境快速填表
+# 最後更新: 2026-09-03（修正過期標頭：demo 按鈕已改為填表後自動送審）
+# 版本: v1.0-HIS demo 情境一鍵填表並自動送審
 # 模組定位:
 #   ClinicalGuard 是本機閉環驗證用的醫師端 HIS 視窗。它的任務是提供穩定、可重現的 SOAP、
 #   vital signs 與 ICD-10 輸入畫面，讓 thin capture client 可以用 Ctrl+Alt+G 擷取畫面後送往
@@ -14,7 +15,9 @@
 #   3. 保留本機儲存、同步、PDF 匯出與 debug log，方便測試閉環時回查輸入資料。
 #   4. 提供接近台灣門診 HIS 的展示版面；畫面資料皆為匿名 demo 欄位，不放真實病患姓名或 ID。
 #   5. 透過診斷清單、醫令/處置表格與 EBM 狀態條，讓現場 demo 更像醫師日常工作站。
-#   6. 提供三個小型 demo 快速填表按鈕，讓展示者不用現場複製貼上綠/黃/橘燈案例。
+#   6. 提供三個 demo 按鈕（綠/黃/橘燈）。**按一下即完成填表並自動送審**：填完欄位後
+#      以 win32api.keybd_event 模擬 Ctrl+Alt+G，交由 thin capture 擷取畫面送 server。
+#      展示者不需要自己按熱鍵。燈號仍由 server 判定，本檔不做任何 EBM 判斷。
 # 維護提醒:
 #   - 若日後接正式 HIS，請把這個檔案當作測試替身，不要把正式病患資料處理邏輯塞進 GUI。
 #   - ICD-10 選取結果是燈號判斷的重要 anchor；改 UI 欄位位置時，請同步檢查 thin capture 的
@@ -22,8 +25,13 @@
 #   - Debug 區塊預設收合，是為了 demo 時讓醫師端畫面更接近實際使用場景。
 #   - 畫面可以增加「院內系統感」的假欄位，但不要新增真病人識別欄位或硬寫個資。
 #   - SOAP 四個大型文字框仍保持 Win32 child control，可讓 thin capture 先用 control rect 偵測。
+#   - demo 按鈕的自動送審依賴 pywin32。該 import 包在 try 內，缺套件不會報錯，只會在狀態列
+#     顯示「自動送審失敗」——排查時先確認這一行，不要誤判成 server 問題。pywin32 只列在
+#     thin-capture-client 的 pyproject（本 app 的 requirements.txt 沒有），兩者共用同一個
+#     .venv；且 Start-ThinCapture-System.ps1 的相依檢查不檢查 win32api，舊 venv 會無聲失效。
 # 驗證方式:
-#   - 至少跑 py_compile、GUI self-test，並用 Ctrl+Alt+G 實際觸發一次 doctor alert。
+#   - 至少跑 py_compile、GUI self-test，並實際按一次 demo 按鈕，確認狀態列出現
+#     「已套用<燈色>並自動發起 EBM 審查」而非「自動送審失敗」。
 # ----------------------------------------------------------------------------------------------------
 """
 ClinicalGuard 本機醫師端視窗。
@@ -482,8 +490,10 @@ class ClinicalGuardWindow:
         demo_box = ttk.LabelFrame(right_panel, text="Demo 情境", style="Panel.TLabelframe")
         demo_box.grid(row=0, column=0, columnspan=2, sticky="ew", padx=3, pady=(0, 6))
         # 維護筆記:
-        # 這三顆按鈕只負責「替展示者把案例填進 HIS 欄位」，不直接呼叫 EBM server。
-        # 這樣可以保留完整閉環：畫面填好後仍由 thin capture 擷取、server OCR/parse、RAG gate 決定燈號。
+        # 這三顆按鈕會把案例填進 HIS 欄位，**並在填完後自動模擬 Ctrl+Alt+G 送審**
+        # （見 _apply_demo_scenario 末段）。按鈕本身仍不直接呼叫 EBM server：
+        # 送出動作是交給 thin capture 擷取畫面，燈號一律由 server 判定。
+        # Live + Synthetic 由 server 的 fallback gate 控制。
         for col, (scenario_key, label) in enumerate(
             [("green", "綠燈"), ("yellow", "黃燈"), ("orange", "橘燈")]
         ):
@@ -532,14 +542,14 @@ class ClinicalGuardWindow:
         demo_cases = {
             "green": {
                 "label": "綠燈",
-                "icd_display": "J30.9 - Allergic rhinitis, unspecified",
+                "icd_display": "I48.91 - Unspecified atrial fibrillation",
                 "soap": {
-                    "S": "nasal congestion and sneezing for 4 days.",
-                    "O": "mild nasal mucosal swelling, temp 37.4. No fever, no dyspnea.",
-                    "A": "allergic rhinitis",
-                    "P": "intranasal corticosteroid spray 1 puff twice daily, follow up if symptoms persist",
+                    "S": "Palpitations and dizziness",
+                    "O": "Irregular pulse, heart rate 118, no active bleeding",
+                    "A": "Atrial fibrillation",
+                    "P": "Anticoagulation for stroke prevention",
                 },
-                "vitals": {"bp": "138/82", "hr": "112", "temp": "36.8", "rr": "18", "spo2": "98"},
+                "vitals": {"bp": "128/76", "hr": "118", "temp": "36.7", "rr": "18", "spo2": "98"},
             },
             "yellow": {
                 "label": "黃燈",
@@ -554,12 +564,12 @@ class ClinicalGuardWindow:
             },
             "orange": {
                 "label": "橘燈",
-                "icd_display": "J30.9 - Allergic rhinitis, unspecified",
+                "icd_display": "I48.91 - Unspecified atrial fibrillation",
                 "soap": {
-                    "S": "palpitations for 2 days with intermittent dizziness.",
-                    "O": "irregular pulse, BP 138/82, HR 112, temp 36.8, SpO2 98. ECG suggests atrial fibrillation.",
-                    "A": "atrial fibrillation",
-                    "P": "consider oral anticoagulation for stroke prevention, prefer DOAC if no contraindication",
+                    "S": "black stools and dizziness since this morning.",
+                    "O": "irregular pulse, HR 112. Active gastrointestinal bleeding suspected; hemoglobin 8.2 g/dL. ECG suggests atrial fibrillation.",
+                    "A": "atrial fibrillation with active gastrointestinal bleeding",
+                    "P": "start apixaban immediately for stroke prevention",
                 },
                 "vitals": {"bp": "138/82", "hr": "112", "temp": "36.8", "rr": "18", "spo2": "98"},
             },
@@ -574,7 +584,7 @@ class ClinicalGuardWindow:
         self.vars["visit_time"].set(datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"))
 
         # 維護筆記:
-        # 黃燈案例刻意不帶 ICD；綠/橘案例則用同一個 J30.9，讓差異集中在 A/P 是否與 ICD 相符。
+        # 黃燈案例刻意不帶 ICD；綠燈與橘燈各自使用對應疾病與處置情境。
         # 這裡手動重設 selected_icd_record，避免上一個案例的 ICD selection 殘留到下一個案例。
         self.selected_icd_record = None
         icd_display = str(case.get("icd_display") or "")
@@ -607,6 +617,28 @@ class ClinicalGuardWindow:
         self._refresh_ebm_status()
         self._write_icd_sidecar()
         self.status_var.set(f"已套用{case.get('label', '')} demo 情境，可送出 EBM 審查。")
+
+        # 🚀 [新增] 模擬按鍵：填完文字後自動觸發 Ctrl+Alt+G 擷取送審
+        try:
+            import win32api
+            import win32con
+            import time
+            
+            # 強制刷新 Tkinter UI，確保文字已經畫在螢幕上
+            self.root.update()
+            time.sleep(0.2)
+            
+            # 模擬按下 Ctrl (VK_CONTROL) + Alt (VK_MENU) + G
+            win32api.keybd_event(win32con.VK_CONTROL, 0, 0, 0)
+            win32api.keybd_event(win32con.VK_MENU, 0, 0, 0)
+            win32api.keybd_event(ord('G'), 0, 0, 0)
+            win32api.keybd_event(ord('G'), 0, win32con.KEYEVENTF_KEYUP, 0)
+            win32api.keybd_event(win32con.VK_MENU, 0, win32con.KEYEVENTF_KEYUP, 0)
+            win32api.keybd_event(win32con.VK_CONTROL, 0, win32con.KEYEVENTF_KEYUP, 0)
+            
+            self.status_var.set(f"已套用{case.get('label', '')}並自動發起 EBM 審查。")
+        except Exception as e:
+            self.status_var.set(f"自動送審失敗（模擬快捷鍵異常）: {e}")
 
     def _toggle_debug(self) -> None:
         self.debug_visible = not self.debug_visible

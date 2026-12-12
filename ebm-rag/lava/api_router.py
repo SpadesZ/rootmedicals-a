@@ -1,8 +1,10 @@
-# 檔案路徑: rootmedicals-a/ebm-rag/lava/api_router.py
-# 產生時間: 2026-06-17 16:10 +08:00
-# 版本: v0.1-交付整理
-# 說明: RAG 內部 LAVA LLM 控制層，負責 provider、任務綁定與任務執行。
-# 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
+# 模組定位: LAVA connection/binding/readiness/task invocation 的 FastAPI router。
+# 主要責任: 管理 verified connections，僅分派 registry allowlisted executors，回報分層 readiness。
+# 呼叫來源: main_rag.py、LAVA setup UI、Topic orchestrator 與 internal clients。
+# 輸入契約: lava/schemas.py 驗證後的 request；task id 必須存在 registry。
+# 輸出契約: 不含 API key 的 JSON；global 與 optional Topic readiness 分開呈現。
+# 安全邊界: capability 未 verify/不匹配不可 binding；executor 不接受任意 module path。
+# 維護提醒: 新 optional task 不得改變既有 global ready 語意，並需補 route/readiness contract test。
 # ----------------------------------------------------------------------------------------------------
 
 # File Path: ebm-rag/lava/api_router.py
@@ -35,6 +37,8 @@ _TASK_EXECUTORS = {
     "ebm_generate": ("lava.matching_tasks.ebm_generate", "execute_ebm_generate"),
     "query_decompose": ("lava.matching_tasks.query_decompose", "execute_query_decompose"),
     "rag_query_strategy": ("lava.matching_tasks.rag_query_strategy", "execute_rag_query_strategy"),
+    "topic_content_plan": ("lava.matching_tasks.topic_content_plan", "execute_topic_content_plan"),
+    "topic_content_compose": ("lava.matching_tasks.topic_content_compose", "execute_topic_content_compose"),
     "synthetic_ebm_candidate": ("lava.matching_tasks.synthetic_ebm_candidate", "execute_synthetic_ebm_candidate"),
     "claim_verify": ("lava.matching_tasks.claim_verify", "execute_claim_verify"),
     "clinical_soap_parse": ("lava.matching_tasks.clinical_soap_parse", "execute_clinical_soap_parse"),
@@ -83,6 +87,8 @@ def _connection_readiness(row: dict | None, required_capability: str | None = No
             return False, "provider_does_not_support_embedding"
         if required_capability == "chat" and not adapter.supports_chat:
             return False, "provider_does_not_support_chat"
+        if required_capability == "vision" and not adapter.supports_vision:
+            return False, "provider_does_not_support_vision"
         if conn.get("verified_capability") != required_capability:
             return False, f"connection_not_verified_for_{required_capability}"
     return True, None
@@ -222,6 +228,8 @@ async def verify_connection(body: VerifyRequest):
     try:
         if body.capability == "embedding":
             result = await adapter.verify_embedding(row["api_key"], row["model_id"])
+        elif body.capability == "vision":
+            result = await adapter.verify_vision(row["api_key"], row["model_id"])
         else:
             result = await adapter.verify_chat(row["api_key"], row["model_id"])
             if result.get("ok"):
@@ -289,6 +297,8 @@ async def update_binding(task_id: str, body: BindingUpdate):
         raise HTTPException(status_code=409, detail=f"Connection is not ready for {task_id}: {reason}")
     if task_def["capability"] == "embedding" and adapter and not adapter.supports_embedding:
         raise HTTPException(status_code=400, detail=f"Provider {conn_dict['provider']} does not support embedding")
+    if task_def["capability"] == "vision" and adapter and not adapter.supports_vision:
+        raise HTTPException(status_code=400, detail=f"Provider {conn_dict['provider']} does not support vision")
     LLMModel.update_binding(task_id, body.connection_id)
     return {"ok": True, "task_id": task_id, "connection_id": body.connection_id}
 
