@@ -269,15 +269,15 @@ Round 3 review c（78/100，有 open High，上限 80）與 SAI 稽核 r3（80/1
 | 審查編號 | 等級 | 修了什麼 | 測試 | commit |
 |---|---|---|---|---|
 | r3c H-1 | High | 共用禁忌規則 `contraindication-rules/1.2`：中文字之間的空白、核心字 1 個編輯距離的錯字（hemmorhage、bleding、melana）、OCR 字母混淆（bIeeding、bleeiing、rn／m）都抓得到，寬容比對只會多抓；新字根 anaphyla*、無法止血、潛血陽性等；否定範圍遇到 until／since／except／直到／除了就結束；片語表 128 列 | `ebm-rag/tests/test_fix6_hard_gate_tolerant.py`（審查者探針、錯字／OCR／中文空白的性質測試、真實英文字不誤中）、`tests/test_fix5_hard_gate_phrase_table.py`、e2e test_23 | 7010b88 |
-| r3c H-1、SAI r3 H-1 | High | 綠燈畫面（醫師頁、Medpilot、桌面浮窗）寫出範圍：「綠燈不代表沒有禁忌。系統的禁忌檢查只認得常見寫法，而且只檢查出血與過敏性休克……請醫師自己核對病史。」；SAI A-10 寫明這是「出血／過敏性休克禁忌硬閘門」，懷孕、機械瓣、腎／肝功能不全、一般藥物過敏、交互作用都**沒有**檢查（沒有新增這些規則） | `tests/test_fix6_green_scope_and_ui.py::GreenScopeNoteTests`、`ebm-rag/tests/test_fix6_known_green_scope.py`（範圍紀錄：斷言這些現在是綠燈）、e2e test_24 | a3d2859、7010b88、SAI commit |
+| r3c H-1、SAI r3 H-1 | High | 綠燈畫面（醫師頁、Medpilot、桌面浮窗）寫出範圍：「綠燈不代表沒有禁忌。系統的禁忌檢查只認得常見寫法，而且只檢查出血與過敏性休克……請醫師自己核對病史。」；SAI A-10 寫明這是「出血／過敏性休克禁忌硬閘門」，懷孕、機械瓣、腎／肝功能不全、一般藥物過敏、交互作用都**沒有**檢查（沒有新增這些規則） | `tests/test_fix6_green_scope_and_ui.py::GreenScopeNoteTests`、`ebm-rag/tests/test_fix6_known_green_scope.py`（範圍紀錄：斷言這些現在是綠燈）、e2e test_24 | a3d2859、7010b88、67009ce |
 | r3c M-2 | Medium | OCR 路徑不在閘門前截短（原本每個欄位截到 700 字且沒記錄）；截短只由 `clinical_mapper.py` 做，記 `truncated_fields`、不給綠燈 | `llmxx-server/tests/test_fix6_ocr_full_text.py` | 0e5a76c |
 | r3c M-1 | Medium | 管理端四個可捲動的 JSON 結果框鍵盤可聚焦、有名字、有焦點外框（axe `scrollable-region-focusable`） | `tests/test_fix6_green_scope_and_ui.py::AdminJsonBoxFocusTests`、e2e test_25（查詢後在 1280 與 390 跑 axe） | a3d2859 |
-| SAI r3 M-1 | Medium | 文件寫實際行為：Medpilot 的問題只要提到出血（包括一般文獻問題）就是橘燈；行為沒改，列入擁有者待決 P4 與待辦 B-24（SAI A-11） | — | SAI commit |
+| SAI r3 M-1 | Medium | 文件寫實際行為：Medpilot 的問題只要提到出血（包括一般文獻問題）就是橘燈；行為沒改，列入擁有者待決 P4 與待辦 B-24（SAI A-11） | — | 67009ce |
 | SAI r3 L-5 | Low | 刪掉沒有任何服務產生的 UI 原因代碼 `medpilot_question_hard_contraindication`，加測試要求每個 UI 原因代碼都有產生者 | `tests/test_fix6_green_scope_and_ui.py::ReasonCodesHaveProducersTests` | a3d2859 |
-| SAI r3 L-1～L-4、L-6；r3c L-2 | Low | SAI v0.1.3-proposed（A-10～A-12）：v0.1.0 的最後文字 b837679、保存期限可設定的範圍與提議上限；PROJECT_STATE：第 14 項時間、OD-15 與 P12 改中文、B-09、RJ-12～RJ-15、Track 1 重跑、`test_fix5_health_scope.py` 是鎖定測試不是先紅後綠 | — | SAI commit |
+| SAI r3 L-1～L-4、L-6；r3c L-2 | Low | SAI v0.1.3-proposed（A-10～A-12）：v0.1.0 的最後文字 b837679、保存期限可設定的範圍與提議上限；PROJECT_STATE：第 14 項時間、OD-15 與 P12 改中文、B-09、RJ-12～RJ-15、Track 1 重跑、`test_fix5_health_scope.py` 是鎖定測試不是先紅後綠 | — | 67009ce |
 
 沒修（PROJECT_STATE 第 10 項 B-23～B-25）：出血以外的禁忌規則（要醫師定規則、擁有者核准，P14）；Medpilot 只在描述病人時才算（P4）；r3c L-1 admin Query Tester 參數、L-3 390 上傳清單、L-4 Medpilot 橘燈第一句、L-5 英文頁面。
-本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e 31 個（WebKitGTK）全過；Track 1 E 組數字不變。CI 與最後 HEAD 看 PROJECT_STATE 第 2、7 項。截圖與 axe-core 4.14.1 結果在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix6/`（1280 與 390，0 個違規）。
+本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e 31 個（WebKitGTK）全過；Track 1 E 組數字不變。CI：最後一個改程式或 SAI 的 commit 67009ce，run 48991784804 success（pip-audit orjson 照舊只報告）。最後 HEAD 看 PROJECT_STATE 第 2、7 項。截圖與 axe-core 4.14.1 結果在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix6/`（1280 與 390，0 個違規）。
 
 ## 4. 上線前一定要知道的事（部署影響）
 
