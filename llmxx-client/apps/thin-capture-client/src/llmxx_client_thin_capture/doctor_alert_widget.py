@@ -1,11 +1,16 @@
 # 檔案路徑: rootmedicals-a/llmxx-client/apps/thin-capture-client/src/llmxx_client_thin_capture/doctor_alert_widget.py
 # 產生時間: 2026-06-25 16:30 +08:00
-# 版本: v0.7（2026-12-11, Round 3 Fix-3）：燈號與網頁共用同一套（綠 ✓ 可參考／黃 ! 需確認／橘 ⛔ 先覆核／灰 ○ 無法判讀）；
+# 版本: v0.8（2026-12-12, Round 3 Fix-4，審查 r3a M2）：
+#       1. 灰燈和網頁同一個意思：gray =「○ 無法判讀」；送出後等待中另用 pending「… 處理中」（不再借用 gray）。
+#       2. 只有橘燈（先覆核）才 always-on-top；其他燈號是一般視窗，不擋 HIS。
+#       3. 採用／不採用（含原因）直接回饋到 llmxx-server 的 POST /api/sessions/{id}/feedback（同一把工作站金鑰）。
+#       4. 文獻來源是可點的連結，打開網頁版結果頁（/demo/latest，同一把工作站金鑰登入）看引用原文。
+# 前版: v0.7（2026-12-11, Round 3 Fix-3）：燈號與網頁共用同一套（綠 ✓ 可參考／黃 ! 需確認／橘 ⛔ 先覆核／灰 ○ 無法判讀）；
 #       系統錯誤（red）與任何不認得的燈號都顯示灰色「無法判讀」，不再用紅色或退回黃燈；
 #       移除依診斷關鍵字寫死的臨床建議（過敏性鼻炎用藥、AF 抗凝處置），展開區只引用醫師原文與系統檢查結果。
 # 前版: v0.6-Round 2 Fix-2 新 reason code 文字（evidence_not_cited_high_grade）
 # 模組定位:
-#   醫師端 always-on-top 提醒浮窗。它不是工程 dashboard，而是 HIS 旁邊的臨床提示層。
+#   醫師端提醒浮窗（只有橘燈才 always-on-top）。它不是工程 dashboard，而是 HIS 旁邊的臨床提示層。
 # 主要責任:
 #   1. 將 server response 的 final_gate/reason_codes 轉成醫師看得懂的中英文摘要。
 #   2. 顯示綠/黃/橘/灰燈（系統錯誤也是灰色「無法判讀」）、Dx、ICD、Tx、短評與可展開詳情。
@@ -29,8 +34,9 @@
 
 from __future__ import annotations
 
+import html
 import os
-from typing import Any, Dict, Iterable, List
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 
 LIGHT_LABELS = {
@@ -39,15 +45,17 @@ LIGHT_LABELS = {
         "green": ("GREEN", "✓ 可參考", "#166534", "有高等級證據支持"),
         "yellow": ("YELLOW", "! 需確認", "#854d0e", "證據不足或未完整驗證"),
         "orange": ("ORANGE", "⛔ 先覆核", "#c2410c", "有禁忌或高風險，請先確認"),
-        "gray": ("PENDING", "○ 處理中", "#4b5563", "等待 EBM 結果"),
+        "gray": ("CANNOT ASSESS", "○ 無法判讀", "#4b5563", "資料不足或系統未完成，不是臨床判讀"),
         "red": ("CANNOT ASSESS", "○ 無法判讀", "#4b5563", "系統未完成，不是臨床判讀"),
+        "pending": ("PENDING", "… 處理中", "#4b5563", "等待 EBM 結果"),
     },
     "en": {
         "green": ("GREEN", "✓ Can be referenced", "#166534", "Supported by high-grade evidence"),
         "yellow": ("YELLOW", "! Check first", "#854d0e", "Evidence incomplete or not fully verified"),
         "orange": ("ORANGE", "⛔ Review first", "#c2410c", "Contraindication or high risk"),
-        "gray": ("PENDING", "○ Working", "#4b5563", "Waiting for EBM result"),
+        "gray": ("CANNOT ASSESS", "○ Cannot assess", "#4b5563", "Not enough data or system did not finish; not a clinical judgement"),
         "red": ("CANNOT ASSESS", "○ Cannot assess", "#4b5563", "System did not finish; not a clinical judgement"),
+        "pending": ("PENDING", "… Working", "#4b5563", "Waiting for EBM result"),
     },
 }
 
@@ -106,6 +114,18 @@ TEXT = {
         "orange_comment": "系統偵測到可能風險，請先覆核診斷、處置與禁忌症。",
         "red_comment": "EBM 流程未完成，請檢查系統或改由人工判讀。",
         "pending_comment": "正在擷取病歷並等待 EBM 回覆。",
+        "gray_comment": "這次無法判讀（資料不足或系統未完成），不是臨床判讀，請以人工判斷為準。",
+        "feedback_question": "這個提醒你採用嗎？",
+        "feedback_accept": "採用",
+        "feedback_override": "不採用",
+        "feedback_send_override": "送出不採用",
+        "feedback_comment": "說明（選「其他」時必填）",
+        "feedback_saved_accepted": "已記錄：採用。",
+        "feedback_saved_overridden": "已記錄：不採用。",
+        "feedback_failed": "回饋沒有送出，請稍後再試或到網頁版結果頁回饋。",
+        "feedback_choose_reason": "不採用時請選一個原因。",
+        "feedback_need_comment": "選「其他」時請寫一句說明。",
+        "open_result_page": "點文獻名稱會打開網頁版結果頁，可看引用原文。",
         "rag_timeout": "EBM 查詢逾時，請稍後重試或人工確認。",
         "sources_missing": "目前缺少可追溯文獻來源，需人工確認。",
         "comments_missing": "目前缺少 EBM 摘要說明，需人工確認。",
@@ -171,6 +191,18 @@ TEXT = {
         "orange_comment": "A possible safety risk was detected; review the diagnosis, plan, and contraindications first.",
         "red_comment": "The EBM workflow did not complete; check the system or use manual review.",
         "pending_comment": "Capturing the chart and waiting for the EBM response.",
+        "gray_comment": "Cannot assess this time (not enough data or the system did not finish); this is not a clinical judgement.",
+        "feedback_question": "Do you accept this alert?",
+        "feedback_accept": "Accept",
+        "feedback_override": "Do not accept",
+        "feedback_send_override": "Send",
+        "feedback_comment": "Comment (required for Other)",
+        "feedback_saved_accepted": "Recorded: accepted.",
+        "feedback_saved_overridden": "Recorded: not accepted.",
+        "feedback_failed": "Feedback was not sent; try again later or use the web result page.",
+        "feedback_choose_reason": "Choose a reason.",
+        "feedback_need_comment": "Write a short comment for Other.",
+        "open_result_page": "Click a source title to open the web result page with the cited text.",
         "rag_timeout": "The EBM query timed out; retry later or review manually.",
         "sources_missing": "Traceable evidence sources are missing; manual review is needed.",
         "comments_missing": "The EBM summary is missing; manual review is needed.",
@@ -369,6 +401,8 @@ def _clinical_action_text(light: str, lang: str) -> str:
     if light == "red":
         return text["red_comment"]
     if light == "gray":
+        return text["gray_comment"]
+    if light == "pending":
         return text["pending_comment"]
     return text["yellow_action"]
 
@@ -406,7 +440,7 @@ def _theme_stylesheet(theme: Dict[str, str], scale: float = 1.0) -> str:
             font-size: {btn}px;
         }}
         QSizeGrip {{ background: transparent; border: none; width: 16px; height: 16px; }}
-        QPlainTextEdit {{
+        QPlainTextEdit, QTextBrowser {{
             border: 1px solid {theme["detail_border"]};
             border-radius: 6px;
             background: {theme["detail_bg"]};
@@ -526,6 +560,8 @@ def _clinical_comment(
     if light == "red":
         return text["red_comment"]
     if light == "gray":
+        return text["gray_comment"]
+    if light == "pending":
         return text["pending_comment"]
     return text["yellow_comment"]
 
@@ -709,11 +745,130 @@ def _format_doctor_warning_list(values: Iterable[Any], lang: str) -> str:
     return "- The system has no further warnings; still individualize to the patient."
 
 
+
+# ---------------------------------------------------------------------------------------------------
+# Round 3 Fix-4（審查 r3a M2）：燈號狀態、always-on-top、回饋與可點文獻都用純函式決定，方便不開視窗也能測。
+# ---------------------------------------------------------------------------------------------------
+CLINICAL_LIGHTS = ("green", "yellow", "orange")
+
+# 和網頁版醫師頁（llmxx-server/static/demo_latest.html）同一組原因與文字。
+OVERRIDE_REASONS = {
+    "zh": (
+        ("patient_differs", "病人狀況不同"),
+        ("already_handled", "已經處理過"),
+        ("evidence_not_applicable", "證據不適用這位病人"),
+        ("system_error", "系統判讀錯誤（例如資料抓錯）"),
+        ("other", "其他"),
+    ),
+    "en": (
+        ("patient_differs", "Patient is different"),
+        ("already_handled", "Already handled"),
+        ("evidence_not_applicable", "Evidence does not apply to this patient"),
+        ("system_error", "System read the chart wrong"),
+        ("other", "Other"),
+    ),
+}
+FEEDBACK_COMMENT_MAX = 500
+
+
+def display_state(response: Dict[str, Any]) -> str:
+    """One of green/yellow/orange/gray/red/pending. gray means "cannot assess", exactly as on the web page;
+    a result that is still being processed (timeout fallback, display_mode=pending) is "pending", not gray."""
+    final_gate = _as_dict(response.get("final_gate"))
+    ebm = _as_dict(response.get("ebm"))
+    light = _first_text(final_gate.get("light_color"), ebm.get("light_color"), default="red").lower()
+    if light not in {"green", "yellow", "orange", "gray", "red"}:
+        return "red"
+    pending = (str(final_gate.get("display_mode") or "").lower() == "pending"
+               or str(response.get("status") or "").lower() == "timeout_pending")
+    if light == "gray" and pending:
+        return "pending"
+    return light
+
+
+def stays_on_top(state: str) -> bool:
+    """Only an orange alert (review first) may sit on top of the HIS; everything else is a normal window."""
+    return state == "orange"
+
+
+def feedback_session_id(response: Dict[str, Any], state: str) -> str:
+    """Server session id that feedback can be sent to, or "" when feedback must not be offered.
+    Same rule as the web page: only for a clinical light, and only for a session the server created."""
+    if state not in CLINICAL_LIGHTS:
+        return ""
+    if str(response.get("status") or "").lower() in {"timeout_pending", "failed", "skipped"}:
+        return ""
+    return str(response.get("session_id") or "").strip()
+
+
+def build_feedback(outcome: str, reason: str = "", comment: str = "", lang: str = "zh") -> Tuple[Dict[str, str], Dict[str, str]]:
+    """Return (body, errors) for POST /api/sessions/{id}/feedback, checked with the server's own rules."""
+    text = TEXT[lang]
+    outcome = str(outcome or "").strip()
+    reason = str(reason or "").strip()
+    comment = str(comment or "").strip()
+    errors: Dict[str, str] = {}
+    if outcome not in {"accepted", "overridden"}:
+        errors["outcome"] = text["feedback_choose_reason"]
+    valid = {key for key, _label in OVERRIDE_REASONS["zh"]}
+    if outcome == "overridden" and reason not in valid:
+        errors["override_reason"] = text["feedback_choose_reason"]
+    if outcome == "overridden" and reason == "other" and not comment:
+        errors["comment"] = text["feedback_need_comment"]
+    comment = comment[:FEEDBACK_COMMENT_MAX]
+    body = {"outcome": outcome, "comment": comment}
+    if outcome == "overridden":
+        body["override_reason"] = reason
+    return body, errors
+
+
+def result_page_url(network_config: Dict[str, Any]) -> str:
+    """Web result page for this workstation (same API key) where each citation opens with its cited text."""
+    from urllib.parse import urlparse
+
+    endpoint = str(_as_dict(network_config).get("endpoint_url") or "").strip()
+    parsed = urlparse(endpoint)
+    if parsed.scheme not in {"https", "http"} or not parsed.netloc:
+        return ""
+    if parsed.scheme == "http" and (parsed.hostname or "") not in {"127.0.0.1", "localhost", "::1"}:
+        return ""
+    return f"{parsed.scheme}://{parsed.netloc}/demo/latest"
+
+
+def evidence_html(ebm: Dict[str, Any], lang: str, result_url: str) -> str:
+    """Sources as escaped HTML; each title is a link to the web result page when one is configured."""
+    entries = _extract_evidence_lines(ebm, lang)
+    if not entries:
+        return html.escape(TEXT[lang]["no_evidence"])
+    blocks = []
+    for entry in entries:
+        lines = entry.split("\n")
+        title = html.escape(lines[0])
+        if result_url:
+            title = f'<a href="{html.escape(result_url, quote=True)}">{title}</a>'
+        rest = "".join(f"<br>{html.escape(line)}" for line in lines[1:])
+        blocks.append(f"<p>{title}{rest}</p>")
+    note = f"<p><i>{html.escape(TEXT[lang]['open_result_page'])}</i></p>" if result_url else ""
+    return "".join(blocks) + note
+
+
+def detail_html(sections: List[Tuple[str, str]], evidence_section: Tuple[str, str]) -> str:
+    """Detail pane: plain-text sections (escaped, line breaks kept) plus the evidence section (already HTML)."""
+    parts = []
+    for heading, body in sections:
+        parts.append(f"<p><b>【{html.escape(heading)}】</b><br>{html.escape(body).replace(chr(10), '<br>')}</p>")
+    heading, body_html = evidence_section
+    parts.append(f"<p><b>【{html.escape(heading)}】</b></p>{body_html}")
+    return "".join(parts)
+
+
 class DoctorAlertWidget:
     def __init__(self, config: Dict[str, Any]):
         try:
             from PySide6.QtCore import Qt
-            from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizeGrip, QVBoxLayout, QWidget
+            from PySide6.QtWidgets import (
+                QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizeGrip, QTextBrowser, QVBoxLayout, QWidget,
+            )
         except Exception as exc:
             raise RuntimeError("PySide6 is required for DoctorAlertWidget") from exc
 
@@ -741,13 +896,16 @@ class DoctorAlertWidget:
         self.widget = QWidget()
         self.widget.setWindowTitle("RootMedicals EBM Alert")
         # 用 Qt.Window（而非 Qt.Tool）讓最小化後在工作列有按鈕可以還原，
-        # 不再像舊版「隱藏」後叫不回來。仍保持無邊框 + always-on-top。
+        # 不再像舊版「隱藏」後叫不回來。Fix-4 M2：預設不是 always-on-top；只有橘燈才置頂（_apply_on_top）。
         self.widget.setWindowFlags(
             Qt.WindowType.Window
             | Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.WindowMinimizeButtonHint
         )
+        self._on_top = False
+        self._pending_on_top = False
+        self._feedback_session_id = ""
+        self._server_client = None
         self.widget.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.widget.setStyleSheet(_theme_stylesheet(self.theme, self.zoom))
 
@@ -771,8 +929,10 @@ class DoctorAlertWidget:
         self.comment_label.setMaximumHeight(68)
         self.hint_label = QLabel(TEXT[self.language]["click_expand"])
         self.hint_label.setStyleSheet(f"color: {self.theme['muted']}; font-size: 10px;")
-        self.detail_box = QPlainTextEdit()
+        # Fix-4 M2：QTextBrowser 讓文獻名稱成為可點的連結（打開網頁版結果頁）；內容一律 html.escape。
+        self.detail_box = QTextBrowser()
         self.detail_box.setReadOnly(True)
+        self.detail_box.setOpenExternalLinks(True)
         self.detail_box.setVisible(False)
         self.detail_box.setMinimumHeight(250)
         self.language_button = QPushButton(TEXT[self.language]["language_button"])
@@ -795,6 +955,41 @@ class DoctorAlertWidget:
         self.close_button = QPushButton(TEXT[self.language]["close"])
         self.close_button.setFixedWidth(56)
         self.close_button.clicked.connect(self.widget.close)
+        # Fix-4 M2：醫師回饋（採用／不採用＋原因），送到 llmxx-server 的回饋 API；只在臨床燈號時出現。
+        text_now = TEXT[self.language]
+        self.feedback_label = QLabel(text_now["feedback_question"])
+        self.accept_button = QPushButton(text_now["feedback_accept"])
+        self.accept_button.clicked.connect(lambda: self._send_feedback("accepted"))
+        self.override_button = QPushButton(text_now["feedback_override"])
+        self.override_button.clicked.connect(self._open_override)
+        self.reason_combo = QComboBox()
+        self.reason_combo.setAccessibleName(text_now["feedback_override"])
+        self.comment_edit = QLineEdit()
+        self.comment_edit.setMaxLength(FEEDBACK_COMMENT_MAX)
+        self.comment_edit.setPlaceholderText(text_now["feedback_comment"])
+        self.send_override_button = QPushButton(text_now["feedback_send_override"])
+        self.send_override_button.clicked.connect(lambda: self._send_feedback("overridden"))
+        self.feedback_status = QLabel("")
+        self.feedback_status.setWordWrap(True)
+        self._fill_reasons()
+        self.feedback_row = QWidget()
+        feedback_layout = QVBoxLayout(self.feedback_row)
+        feedback_layout.setContentsMargins(0, 0, 0, 0)
+        feedback_buttons = QHBoxLayout()
+        feedback_buttons.addWidget(self.feedback_label, 1)
+        feedback_buttons.addWidget(self.accept_button, 0)
+        feedback_buttons.addWidget(self.override_button, 0)
+        feedback_layout.addLayout(feedback_buttons)
+        self.override_box = QWidget()
+        override_layout = QHBoxLayout(self.override_box)
+        override_layout.setContentsMargins(0, 0, 0, 0)
+        override_layout.addWidget(self.reason_combo, 1)
+        override_layout.addWidget(self.comment_edit, 1)
+        override_layout.addWidget(self.send_override_button, 0)
+        feedback_layout.addWidget(self.override_box)
+        feedback_layout.addWidget(self.feedback_status)
+        self.override_box.setVisible(False)
+        self.feedback_row.setVisible(False)
         # 右下角 size grip：讓無邊框視窗也能被使用者自由縮放。
         self.size_grip = QSizeGrip(self.widget)
 
@@ -815,6 +1010,7 @@ class DoctorAlertWidget:
         layout.addWidget(self.comment_label)
         layout.addWidget(self.hint_label)
         layout.addWidget(self.detail_box)
+        layout.addWidget(self.feedback_row)
         layout.addLayout(button_row)
 
         self.widget.mousePressEvent = self._mouse_press_event
@@ -843,7 +1039,9 @@ class DoctorAlertWidget:
 
     def _show_progress(self, message: str, event_type: str) -> None:
         text = TEXT[self.language]
-        code, label, color, suffix = LIGHT_LABELS[self.language]["gray"]
+        code, label, color, suffix = LIGHT_LABELS[self.language]["pending"]
+        self._set_feedback_target("")
+        self._pending_on_top = False
         if event_type == "busy":
             message = text["busy"]
             suffix = text["busy"]
@@ -858,6 +1056,8 @@ class DoctorAlertWidget:
     def _show_error(self, message: str) -> None:
         text = TEXT[self.language]
         code, label, color, suffix = LIGHT_LABELS[self.language]["red"]
+        self._set_feedback_target("")
+        self._pending_on_top = False
         self._set_status(code, label, color, suffix)
         self.comment_label.setText(message)
         self.detail_box.setPlainText(f"{text['error_prefix']}\n{message}")
@@ -869,13 +1069,14 @@ class DoctorAlertWidget:
         final_gate = _as_dict(response.get("final_gate"))
 
         # 不認得或缺少的燈號一律「無法判讀」（灰），不退回黃燈、也不借用臨床顏色。
-        light = _first_text(final_gate.get("light_color"), ebm.get("light_color"), default="red").lower()
-        if light not in {"green", "yellow", "orange", "gray", "red"}:
-            light = "red"
+        # Fix-4 M2：gray 和網頁同義（無法判讀）；還在等結果的 timeout fallback 另顯示 pending（處理中）。
+        light = display_state(response)
         text = TEXT[self.language]
         code, label, color, suffix = LIGHT_LABELS[self.language][light]
         if event_type == "poll":
             suffix = f"{suffix} / update" if self.language == "en" else f"{suffix} / 更新"
+        self._pending_on_top = stays_on_top(light)
+        self._set_feedback_target(feedback_session_id(response, light))
         self._set_status(code, label, color, suffix)
 
         dx = _safe_str(clinical.get("dx"))
@@ -893,25 +1094,20 @@ class DoctorAlertWidget:
         self.tx_label.setText(f"{text['tx']}: {tx}")
         self.comment_label.setText(short_comment)
 
-        evidence_lines = _extract_evidence_lines(ebm, self.language)
         clinical_guidance = _clinical_guidance_lines(clinical, final_gate, light, self.language)
         analysis_lines = [*clinical_guidance["clues"], *clinical_guidance["fit"]]
         recommendation_lines = clinical_guidance["counsel"]
         # 醫師展開區只回答「結論、分析、下一步、依據」；工程追蹤仍保留在 diagnostics/server log。
-        detail = [
-            f"【{text['clinical_summary']}】",
-            f"{label}：{short_comment}" if self.language == "zh" else f"{label}: {short_comment}",
-            "",
-            f"【{text['clinical_clues']}】",
-            "\n".join(analysis_lines),
-            "",
-            f"【{text['plan_fit']}】",
-            "\n".join(recommendation_lines),
-            "",
-            f"【{text['source_trace']}】",
-            "\n\n".join(evidence_lines) if evidence_lines else text["no_evidence"],
-        ]
-        self.detail_box.setPlainText("\n".join(detail))
+        summary = f"{label}：{short_comment}" if self.language == "zh" else f"{label}: {short_comment}"
+        result_url = result_page_url(_as_dict(self.config.get("network")))
+        self.detail_box.setHtml(detail_html(
+            [
+                (text["clinical_summary"], summary),
+                (text["clinical_clues"], "\n".join(analysis_lines)),
+                (text["plan_fit"], "\n".join(recommendation_lines)),
+            ],
+            (text["source_trace"], evidence_html(ebm, self.language, result_url)),
+        ))
         self._show_widget()
 
     def _set_status(self, code: str, label: str, color: str, suffix: str) -> None:
@@ -927,6 +1123,12 @@ class DoctorAlertWidget:
         self.close_button.setText(TEXT[self.language]["close"])
         self.zoom_out_button.setToolTip(TEXT[self.language]["zoom_out"])
         self.zoom_in_button.setToolTip(TEXT[self.language]["zoom_in"])
+        self.feedback_label.setText(TEXT[self.language]["feedback_question"])
+        self.accept_button.setText(TEXT[self.language]["feedback_accept"])
+        self.override_button.setText(TEXT[self.language]["feedback_override"])
+        self.send_override_button.setText(TEXT[self.language]["feedback_send_override"])
+        self.comment_edit.setPlaceholderText(TEXT[self.language]["feedback_comment"])
+        self._fill_reasons()
         self.show_event(self._last_event)
 
     def _mouse_press_event(self, event: Any) -> None:
@@ -1021,7 +1223,62 @@ class DoctorAlertWidget:
         self.widget.raise_()
         self.widget.activateWindow()
 
+    def _apply_on_top(self, on_top: bool) -> None:
+        # 改 window flag 會讓 Qt 重新建立原生視窗（會先隱藏），所以只在真的要切換時才改。
+        if on_top == self._on_top:
+            return
+        self._on_top = on_top
+        self.widget.setWindowFlag(self.Qt.WindowType.WindowStaysOnTopHint, on_top)
+
+    def _set_feedback_target(self, session_id: str) -> None:
+        if session_id != self._feedback_session_id:
+            self.feedback_status.setText("")
+            self.override_box.setVisible(False)
+            self.comment_edit.clear()
+        self._feedback_session_id = session_id
+        self.feedback_row.setVisible(bool(session_id))
+
+    def _fill_reasons(self) -> None:
+        current = self.reason_combo.currentData() if self.reason_combo.count() else None
+        self.reason_combo.clear()
+        self.reason_combo.addItem("—", "")
+        for key, label in OVERRIDE_REASONS[self.language]:
+            self.reason_combo.addItem(label, key)
+        if current:
+            index = self.reason_combo.findData(current)
+            if index >= 0:
+                self.reason_combo.setCurrentIndex(index)
+
+    def _open_override(self) -> None:
+        self.override_box.setVisible(True)
+        self.reason_combo.setFocus()
+
+    def _send_feedback(self, outcome: str) -> None:
+        text = TEXT[self.language]
+        session_id = self._feedback_session_id
+        if not session_id:
+            return
+        body, errors = build_feedback(outcome, self.reason_combo.currentData() or "", self.comment_edit.text(), self.language)
+        if errors:
+            self.feedback_status.setText(" ".join(errors.values()))
+            return
+        try:
+            if self._server_client is None:
+                from .server_client import ServerClient
+
+                self._server_client = ServerClient(_as_dict(self.config.get("network")))
+            result = self._server_client.post_feedback(session_id, body)
+        except Exception:  # noqa: BLE001 - 網路錯誤只顯示「沒送出」，不把例外內容放進醫師畫面
+            result = {"ok": False}
+        if result.get("ok"):
+            self.feedback_status.setText(text["feedback_saved_accepted"] if outcome == "accepted" else text["feedback_saved_overridden"])
+            self.override_box.setVisible(False)
+        else:
+            errors = _as_dict(result.get("errors"))
+            self.feedback_status.setText(" ".join(str(v) for v in errors.values()) or text["feedback_failed"])
+
     def _show_widget(self) -> None:
+        self._apply_on_top(bool(getattr(self, "_pending_on_top", False)))
         if not self._user_positioned:
             self._place_near_target_window()
         if self.widget.isMinimized():

@@ -1,6 +1,8 @@
 # 檔案路徑: rootmedicals-a/llmxx-client/apps/thin-capture-client/src/llmxx_client_thin_capture/server_client.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.2-HTTP client 交接註解
+# 版本: v0.3（2026-12-12, Round 3 Fix-4，審查 r3a M2）：post_feedback() 把醫師在浮窗按的採用／不採用送到
+#       POST /api/sessions/{id}/feedback（同一把工作站金鑰；422 欄位錯誤原樣回給浮窗顯示）。
+# 前版: v0.2-HTTP client 交接註解
 # 模組定位:
 #   thin client 到 llmxx-server 的唯一 HTTP adapter。pipeline 只管截圖與 payload，
 #   送出、加密、timeout fallback、session polling 都集中在這裡。
@@ -90,6 +92,37 @@ class ServerClient:
             if not self._is_http_404(exc):
                 raise
             return self._get_json(urljoin(endpoint, f"/api/client-sessions/{session_key}"))
+
+    def post_feedback(self, session_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Send clinician feedback for one server session. Returns {"ok": True, ...} or {"ok": False, "errors": {...}}."""
+        from urllib.parse import quote
+
+        session_key = str(session_id or "").strip()
+        endpoint = self._server_base_url()
+        if not session_key or not endpoint:
+            return {"ok": False, "status": "skipped"}
+        url = urljoin(endpoint, f"/api/sessions/{quote(session_key, safe='')}/feedback")
+        self._validate_endpoint(url)
+        try:
+            import httpx
+        except Exception as exc:
+            raise RuntimeError("httpx is required for server communication") from exc
+        # 回饋是醫師按鈕觸發的同步呼叫，timeout 壓短，避免浮窗卡住。
+        timeout_seconds = min(5.0, float(self.network_config.get("timeout_seconds", 12.0) or 12.0))
+        with httpx.Client(timeout=timeout_seconds, verify=self._verify_tls()) as client:
+            response = client.post(url, json=body, headers=self._auth_headers())
+        try:
+            parsed = response.json() if response.content else {}
+        except ValueError:
+            parsed = {}
+        if not isinstance(parsed, dict):
+            parsed = {}
+        if response.status_code == 422:
+            return {"ok": False, "errors": parsed.get("errors") if isinstance(parsed.get("errors"), dict) else {}}
+        if response.status_code >= 400:
+            return {"ok": False, "http_status": response.status_code}
+        parsed.setdefault("ok", True)
+        return parsed
 
     def get_latest_demo(self) -> Dict[str, Any]:
         endpoint = self._server_base_url()
