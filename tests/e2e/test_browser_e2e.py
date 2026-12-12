@@ -29,6 +29,7 @@ import pathlib
 import sys
 import tempfile
 import time
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -348,7 +349,9 @@ def test_05_home_specialty_tree_and_topic_page(stack, driver):
     assert af_link.get_attribute("href").endswith("/topic/atrial-fibrillation")
     click_when_still(driver, af_link)
     try:
-        wait(driver).until(lambda d: d.current_url.endswith("/topic/atrial-fibrillation"))
+        # The topic page itself adds "#slot=..." once it has loaded (CI run 48983048562 saw exactly that URL and
+        # failed), so compare the path, not the whole URL.
+        wait(driver).until(lambda d: urlsplit(d.current_url).path.endswith("/topic/atrial-fibrillation"))
     except Exception:  # noqa: BLE001 - say what the click hit instead of a bare timeout
         pytest.fail(f"clicking the AF link did not open the topic page; url={driver.current_url!r}, "
                     f"element under the link: {what_is_under(driver, af_link)!r}")
