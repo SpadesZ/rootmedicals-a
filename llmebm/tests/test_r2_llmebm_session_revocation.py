@@ -23,6 +23,7 @@ LLMEBM_ROOT = pathlib.Path(__file__).resolve().parents[1]
 if str(LLMEBM_ROOT) not in sys.path:
     sys.path.insert(0, str(LLMEBM_ROOT))
 
+from app.service_auth import session_cookie_name  # noqa: E402
 from app.endpoint_auth import (  # noqa: E402
     LLMEBM_API_KEY_ENV,
     install_api_key_error_handler,
@@ -54,9 +55,9 @@ class LlmebmSessionRevocationTests(unittest.TestCase):
     def test_signed_out_session_cannot_be_replayed(self):
         issued = self.client.post("/auth/session", headers={"X-API-Key": self.key})
         self.assertEqual(issued.status_code, 200, issued.text)
-        token = issued.cookies.get("rm_session")
+        token = issued.cookies.get(session_cookie_name(LLMEBM_API_KEY_ENV))
         self.assertTrue(token)
-        headers = {"Cookie": f"rm_session={token}", "X-RM-Session": "1"}
+        headers = {"Cookie": f"{session_cookie_name(LLMEBM_API_KEY_ENV)}={token}", "X-RM-Session": "1"}
         self.client.cookies.clear()
         self.assertEqual(self.client.get("/api/v1/search", headers=headers).status_code, 200)
         self.assertEqual(self.client.delete("/auth/session", headers=headers).status_code, 200)

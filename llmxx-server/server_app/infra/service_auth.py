@@ -19,6 +19,10 @@
 #   （以 token 的隨機 nonce 記入行程內撤銷表，保留到 token 原本的到期時間）。限制：撤銷表在記憶體中，
 #   服務重啟後消失（token 最長 12 小時仍會自然到期）；多 worker 部署時只有收到 DELETE 的那個行程知道。
 #   要立即全面失效仍需撤銷 client 或輪替主金鑰。
+# Round 3 Fix-3（2026-12-12, v0.4，瀏覽器 e2e 發現）: session cookie 名稱依服務分開（rm_session_<服務>，
+#   由 key_env 推導，例如 EBM_RAG_API_KEY → rm_session_ebm_rag）。瀏覽器的 cookie 不分 port，三個服務在同一台主機
+#   （compose 綁 127.0.0.1 不同 port）時，原本同名的 rm_session 會互相覆蓋：登入 ebm-rag 之後 llmebm 的 Medpilot
+#   又要求重新登入。token 本來就用各服務自己的金鑰簽章，改名不改變任何驗證規則。
 # 維護提醒: 本檔在 ebm-rag、llmxx-server、llmebm 各有一份且必須逐位元組相同
 #   （llmxx-server/tests/test_security_hardening.py 與 llmebm/tests/test_endpoint_auth.py 會比對）。
 # ----------------------------------------------------------------------------------------------------
@@ -44,7 +48,7 @@ LOGGER = logging.getLogger("rootmedicals.auth")
 API_KEY_HEADER = "x-api-key"
 # 舊版 auth_fetch.js 把金鑰寫進這個 JS 可讀 cookie（審查 F5）；v0.2 起伺服器不再接受它。
 API_KEY_COOKIE = "rm_api_key"
-SESSION_COOKIE = "rm_session"
+SESSION_COOKIE = "rm_session"  # prefix; the real cookie name is per service: session_cookie_name(key_env)
 SESSION_HEADER = "x-rm-session"
 SESSION_PATH = "/auth/session"
 SESSION_TTL_ENV = "ROOTMEDICALS_SESSION_TTL_SECONDS"
@@ -383,13 +387,21 @@ def extract_api_key(
     return header_value or None
 
 
+def session_cookie_name(key_env: str) -> str:
+    """rm_session_<service>: browsers share cookies across ports, so each service needs its own name."""
+    slug = "".join(ch if ch.isalnum() else "_" for ch in str(key_env or "").lower()).strip("_")
+    if slug.endswith("_api_key"):
+        slug = slug[: -len("_api_key")]
+    return f"{SESSION_COOKIE}_{slug or 'default'}"
+
+
 def extract_session_token(method: str, path: str, headers: Mapping[str, str],
-                          cookie_paths: Iterable[str] = ()) -> str | None:
+                          cookie_paths: Iterable[str] = (), *, key_env: str = "") -> str | None:
     """The HttpOnly session cookie counts when the request carries X-RM-Session (a header a cross-site form
     cannot send), or for GET/HEAD under cookie_paths (e.g. <img> loads)."""
     if path_is_suspicious(path):
         return None
-    token = _cookie_value(headers.get("cookie", ""), SESSION_COOKIE)
+    token = _cookie_value(headers.get("cookie", ""), session_cookie_name(key_env))
     if not token:
         return None
     if str(headers.get(SESSION_HEADER, "") or "").strip():
@@ -419,7 +431,7 @@ def authenticate(
     )
     if decision.allowed or decision.status_code != 401 or provided:
         return decision
-    client_id = verify_session_token(extract_session_token(method, path, headers, cookie_paths),
+    client_id = verify_session_token(extract_session_token(method, path, headers, cookie_paths, key_env=key_env),
                                      key_env=key_env, environ=environ)
     if client_id:
         return AuthDecision(True, 200, "session_ok", client_id)
@@ -431,16 +443,17 @@ def _request_is_https(headers: Mapping[str, str], scheme: str = "") -> bool:
     return scheme.lower() in {"https", "wss"} or forwarded == "https"
 
 
-def session_cookie_header(token: str, *, secure: bool, environ: Mapping[str, str] | None = None) -> str:
-    parts = [f"{SESSION_COOKIE}={token}", "Path=/", f"Max-Age={session_ttl_seconds(environ)}", "HttpOnly",
+def session_cookie_header(token: str, *, secure: bool, environ: Mapping[str, str] | None = None,
+                          key_env: str = "") -> str:
+    parts = [f"{session_cookie_name(key_env)}={token}", "Path=/", f"Max-Age={session_ttl_seconds(environ)}", "HttpOnly",
              "SameSite=Strict"]
     if secure:
         parts.append("Secure")
     return "; ".join(parts)
 
 
-def clear_session_cookie_header(*, secure: bool) -> str:
-    parts = [f"{SESSION_COOKIE}=", "Path=/", "Max-Age=0", "HttpOnly", "SameSite=Strict"]
+def clear_session_cookie_header(*, secure: bool, key_env: str = "") -> str:
+    parts = [f"{session_cookie_name(key_env)}=", "Path=/", "Max-Age=0", "HttpOnly", "SameSite=Strict"]
     if secure:
         parts.append("Secure")
     return "; ".join(parts)
@@ -455,10 +468,10 @@ def session_endpoint_response(method: str, headers: Mapping[str, str], *, key_en
     secure = _request_is_https(headers, scheme)
     method = method.upper()
     if method == "DELETE":
-        revoked = revoke_session_token(_cookie_value(headers.get("cookie", ""), SESSION_COOKIE),
+        revoked = revoke_session_token(_cookie_value(headers.get("cookie", ""), session_cookie_name(key_env)),
                                        key_env=key_env, environ=environ)
         return (200, {"ok": True, "status": "signed_out", "session_revoked": revoked},
-                [("set-cookie", clear_session_cookie_header(secure=secure))])
+                [("set-cookie", clear_session_cookie_header(secure=secure, key_env=key_env))])
     if method != "POST":
         return 405, {"ok": False, "status": "method_not_allowed"}, [("allow", "POST, DELETE")]
     decision = evaluate_api_key(
@@ -475,7 +488,7 @@ def session_endpoint_response(method: str, headers: Mapping[str, str], *, key_en
         return 503, denial_body(AuthDecision(False, 503, "auth_not_configured"), key_env), []
     body = {"ok": True, "status": "session_issued", "client_id": decision.client_id,
             "expires_in": session_ttl_seconds(environ)}
-    return 200, body, [("set-cookie", session_cookie_header(token, secure=secure, environ=environ))]
+    return 200, body, [("set-cookie", session_cookie_header(token, secure=secure, environ=environ, key_env=key_env))]
 
 
 def authorize_request(

@@ -198,7 +198,7 @@ class MiddlewareTests(unittest.TestCase):
         legacy = {"Cookie": f"{sa.API_KEY_COOKIE}={self.key}"}
         self.assertEqual(_run(mw, "GET", "/outputs/RM_ABCDEF12/crop/a.png", headers=legacy)[0], 401)
         token = sa.issue_session_token(sa.MASTER_CLIENT_ID, key_env=KEY_ENV, environ=env)
-        cookie = {"Cookie": f"{sa.SESSION_COOKIE}={token}"}
+        cookie = {"Cookie": f"{sa.session_cookie_name(KEY_ENV)}={token}"}
         self.assertEqual(_run(mw, "GET", "/outputs/RM_ABCDEF12/crop/a.png", headers=cookie)[0], 200)
         self.assertEqual(_run(mw, "GET", "/api/v1/history", headers=cookie)[0], 401)
         self.assertEqual(_run(mw, "DELETE", "/outputs/RM_ABCDEF12/x", headers=cookie)[0], 401)

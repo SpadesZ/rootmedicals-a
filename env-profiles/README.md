@@ -92,7 +92,7 @@ Only values the code reads are meaningful:
   once a key is configured. It never applies on the VM profile.
 - **Browser pages** (`/admin`, `/lava`, `/`, `/demo/latest`) ask for the key once, `POST
   /auth/session` exchanges it for an HMAC-signed `HttpOnly`, `SameSite=Strict` cookie
-  (`rm_session`, lifetime `ROOTMEDICALS_SESSION_TTL_SECONDS`, default 8 h), and the key is not
+  (`rm_session_<service>`, for example `rm_session_ebm_rag`, one per service so signing in to one service does not sign you out of another on the same host; lifetime `ROOTMEDICALS_SESSION_TTL_SECONDS`, default 8 h), and the key is not
   kept in `sessionStorage`, `localStorage` or a JS-readable cookie. Requests other than GET/HEAD
   under `/outputs/` must also send the `X-RM-Session` header (CSRF). Logout
   (`DELETE /auth/session`, or `window.rootmedicalsSignOut()` on a page) clears the cookie and

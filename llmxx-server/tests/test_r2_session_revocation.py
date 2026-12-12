@@ -50,7 +50,7 @@ class SessionRevocationTests(unittest.TestCase):
     def _session_cookie(self) -> str:
         status, _body, headers = self._call("POST", "/auth/session", {"X-API-Key": self.env[KEY_ENV]})
         self.assertEqual(status, 200)
-        value = next(v for n, v in headers if n.lower() == b"set-cookie" and v.startswith(b"rm_session="))
+        value = next(v for n, v in headers if n.lower() == b"set-cookie" and v.startswith(sa.session_cookie_name(KEY_ENV).encode("latin-1") + b"="))
         return value.decode("latin-1").split(";")[0]
 
     def _protected(self, cookie: str) -> int:
@@ -71,7 +71,7 @@ class SessionRevocationTests(unittest.TestCase):
         self.assertEqual(self._protected(kept), 200)
 
     def test_forged_cookie_on_sign_out_is_ignored(self):
-        status, body, _headers = self._call("DELETE", "/auth/session", {"Cookie": "rm_session=v1.x.1.y.z"})
+        status, body, _headers = self._call("DELETE", "/auth/session", {"Cookie": sa.session_cookie_name(KEY_ENV) + "=v1.x.1.y.z"})
         self.assertEqual(status, 200)
         self.assertFalse(body.get("session_revoked"))
 

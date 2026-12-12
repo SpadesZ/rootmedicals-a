@@ -69,7 +69,7 @@ def _call(env, method, path, headers=None):
 
 def _session_cookie(resp_headers):
     for name, value in resp_headers:
-        if name == "set-cookie" and value.startswith("rm_session="):
+        if name == "set-cookie" and value.startswith(sa.session_cookie_name(KEY_ENV) + "="):
             return value
     return None
 

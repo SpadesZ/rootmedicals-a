@@ -64,7 +64,7 @@ def _mint_session_cookie(env: dict, key: str) -> str | None:
     asyncio.run(mw(scope, receive, send))
     start = next(m for m in sent if m["type"] == "http.response.start")
     for name, value in start.get("headers", []):
-        if name.lower() == b"set-cookie" and value.startswith(b"rm_session="):
+        if name.lower() == b"set-cookie" and value.startswith(sa.session_cookie_name(LLMEBM_API_KEY_ENV).encode("latin-1") + b"="):
             return value.decode("latin-1").split(";")[0]
     return None
 
