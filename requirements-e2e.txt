@@ -1,0 +1,8 @@
+# 模組定位: 瀏覽器端對端測試（tests/e2e）額外需要的套件；和 requirements-ci.txt 一起裝。
+# 主要責任: Selenium 驅動瀏覽器；uvicorn 跑真的三個 FastAPI 服務；jinja2 給 llmebm 的頁面模板。
+# 維護提醒: 瀏覽器本身不在這裡：CI 用 GitHub ubuntu runner 內建的 Chrome + chromedriver，
+#   本機用 WebKitGTK（webkit2gtk-driver）+ xvfb-run。axe-core 從 npm 官方 registry 裝到暫存資料夾，不 commit。
+# 版本: v0.1（2026-12-12 Round 3 Fix-3 建立）
+selenium>=4.20
+uvicorn>=0.23.0
+jinja2>=3.1.2

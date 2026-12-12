@@ -53,6 +53,49 @@ jobs:
           ROOTMEDICALS_AUTH_DEV_BYPASS: ""
         run: python -m pytest -q ${{ matrix.suite.path }}
 
+  # Round 3 F2: browser end-to-end tests are REQUIRED here (not continue-on-error). The three real
+  # services run with fake LLM / retrieval and synthetic data only (tests/e2e/launch_service.py);
+  # Selenium drives the Chrome + chromedriver that the GitHub ubuntu image ships. ROOTMEDICALS_REQUIRE_E2E=1
+  # turns "browser or axe-core missing" into a failure instead of a skip.
+  browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    name: browser e2e (Chrome, py3.12)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-ci.txt
+            requirements-e2e.txt
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-ci.txt -r requirements-e2e.txt
+      - name: Install axe-core from the npm registry (temp dir, not committed)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/axe" --no-save --no-package-lock --registry https://registry.npmjs.org/ axe-core@4.14.1
+          echo "ROOTMEDICALS_AXE_JS=$RUNNER_TEMP/axe/node_modules/axe-core/axe.min.js" >> "$GITHUB_ENV"
+      - name: Show browser versions
+        run: |
+          google-chrome --version
+          "$CHROMEWEBDRIVER/chromedriver" --version
+      - name: Run browser e2e
+        env:
+          ROOTMEDICALS_AUTH_DEV_BYPASS: ""
+          ROOTMEDICALS_REQUIRE_E2E: "1"
+          ROOTMEDICALS_E2E_BROWSER: chrome
+          ROOTMEDICALS_E2E_ARTIFACTS: ${{ runner.temp }}/e2e-artifacts
+        run: python -m pytest -q -p no:cacheprovider -rA tests/e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-e2e-artifacts
+          path: ${{ runner.temp }}/e2e-artifacts/
+          if-no-files-found: ignore
+
   # Round 2 G10: known-vulnerability report for every Python requirements file.
   # Report only (continue-on-error): findings show in the job summary and as an artifact,
   # and an owner decides whether to bump. The runtime files are unpinned, so pip-audit

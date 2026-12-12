@@ -5,10 +5,14 @@
   1. start_stack()：找空的 port，用 launch_service.py 啟動 ebm-rag、llmebm、llmxx-server 子行程，等 health 回應。
   2. make_driver()：ROOTMEDICALS_E2E_BROWSER=chrome（CI，GitHub runner 內建 Chrome）或 webkitgtk（本機，xvfb-run）。
   3. install_error_hooks()/collected_errors()：收集 window.onerror、unhandledrejection、console.error。
-  4. run_axe()：用暫存資料夾裡從 npm 官方 registry 安裝的 axe-core 掃描目前頁面（不 commit 進 repo）。
+  4. run_axe()：用暫存資料夾裡從 npm 官方 registry 安裝的 axe-core（固定 4.14.1）掃描目前頁面（不 commit 進 repo）。
 輸入契約: 金鑰都是測試內產生的合成值；不讀 .env、不連外部 LLM。
+錯誤收集的限制: Chrome 用 CDP 在頁面 script 之前裝 hook，並讀瀏覽器 log（javascript / console-api / security 來源，
+  以及 5xx 的 network 失敗）；WebKitGTK 沒有對應 API，只能在 load 之後裝 hook，所以載入當下的錯誤只有 CI 的 Chrome 抓得到。
 維護提醒: 新增服務時，同步 SERVICES 與 launch_service.BUILDERS。
-版本: v0.1（2026-12-11 Round 3 Fix-3 建立）
+版本: v0.2（2026-12-12 Round 3 Fix-3：審查 WIP 後修正——seed 回傳伺服器 session id、Chrome 用 runner 內建
+  chromedriver、axe 版本固定、服務啟動失敗時印出 log、Chrome log 只把 JS／CSP／5xx 當錯誤）
+  v0.1（2026-12-11 建立，WIP 未審查）
 """
 
 from __future__ import annotations
@@ -83,9 +87,22 @@ class Stack:
                 [sys.executable, str(LAUNCHER), name, str(self.ports[name]), str(self.root / name)],
                 env=env, stdout=log, stderr=subprocess.STDOUT,
             )
-        for name in SERVICES:
-            _wait(self.url(name, HEALTH[name]), self.procs[name])
+        try:
+            for name in SERVICES:
+                _wait(self.url(name, HEALTH[name]), self.procs[name])
+        except RuntimeError as exc:
+            self.stop()
+            raise RuntimeError(f"{exc}\n{self.logs()}") from exc
         return self
+
+    def logs(self, tail: int = 60) -> str:
+        parts = []
+        for name in SERVICES:
+            path = self.root / f"{name}.log"
+            if path.exists():
+                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-tail:]
+                parts.append(f"--- {name}.log (last {len(lines)} lines) ---\n" + "\n".join(lines))
+        return "\n".join(parts)
 
     def stop(self) -> None:
         for proc in self.procs.values():
@@ -103,7 +120,10 @@ class Stack:
             return json.loads(resp.read().decode("utf-8"))
 
     def seed_intake(self, case: dict) -> dict:
-        return self.post_json("llmxx-server", "/api/intake", case)
+        """POST a synthetic intake; the server assigns its own session id (returned as session_id)."""
+        result = self.post_json("llmxx-server", "/api/intake", case)
+        assert result.get("ok") and result.get("session_id"), f"intake failed: {result.get('status')} {result.get('error_code')}"
+        return result
 
 
 def synthetic_intake(session_id: str, *, dx: str, icd: str, tx: str, s: str, o: str = "") -> dict:
@@ -140,7 +160,12 @@ def make_driver(width: int = 1280, height: int = 800):
         options.add_argument("--no-sandbox")
         options.add_argument(f"--window-size={width},{height}")
         options.set_capability("goog:loggingPrefs", {"browser": "ALL"})
-        driver = webdriver.Chrome(options=options)
+        # The GitHub ubuntu image ships a matching chromedriver in $CHROMEWEBDRIVER; use it instead of letting
+        # Selenium Manager download one.
+        bundled = pathlib.Path(os.environ.get("CHROMEWEBDRIVER", "")) / "chromedriver"
+        service = webdriver.ChromeService(executable_path=str(bundled)) if bundled.is_file() else None
+        driver = webdriver.Chrome(options=options, service=service)
+        driver.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {"source": ERROR_HOOK})
     else:
         options = webdriver.WebKitGTKOptions()
         # MiniBrowser's toolbar keeps a normal window at least 447 px wide; full-screen mode has no toolbar,
@@ -185,19 +210,27 @@ if (!window.__rmErrors) {
 
 
 def install_error_hooks(driver) -> None:
-    """Install before page scripts run where the browser allows it (Chrome CDP); otherwise right after load."""
-    if browser_name() == "chrome":
-        with contextlib.suppress(Exception):
-            driver.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {"source": ERROR_HOOK})
-            return
+    """Chrome: make_driver() already registered the hook to run before page scripts on every document, so this only
+    covers a page opened before that. WebKitGTK: no such API, so the hook goes in right after load."""
     driver.execute_script(ERROR_HOOK)
+
+
+def _chrome_problem(entry: dict) -> bool:
+    """JS exceptions, console.error and CSP violations count; a network 4xx (401 before sign-in, a missing
+    favicon) is expected behaviour, but a 5xx is a server failure and counts."""
+    if entry.get("level") != "SEVERE":
+        return False
+    if entry.get("source") == "network":
+        return "status of 5" in str(entry.get("message"))
+    return True
 
 
 def collected_errors(driver) -> list[str]:
     errors = list(driver.execute_script("return window.__rmErrors || []") or [])
     if browser_name() == "chrome":
         with contextlib.suppress(Exception):
-            errors += [entry["message"] for entry in driver.get_log("browser") if entry.get("level") == "SEVERE"]
+            errors += [f"{entry.get('source')}: {entry['message']}" for entry in driver.get_log("browser")
+                       if _chrome_problem(entry)]
     return errors
 
 
@@ -222,7 +255,7 @@ def axe_source() -> str | None:
             return None
         cache.mkdir(parents=True, exist_ok=True)
         subprocess.run([npm, "install", "--prefix", str(cache), "--no-save", "--registry", "https://registry.npmjs.org/",
-                        "axe-core@4"], check=False, capture_output=True, timeout=300)
+                        "axe-core@4.14.1"], check=False, capture_output=True, timeout=300)
     return target.read_text(encoding="utf-8") if target.exists() else None
 
 

@@ -9,12 +9,17 @@
 執行: xvfb-run -a python -m pytest -q tests/e2e   （ROOTMEDICALS_E2E_BROWSER=chrome 改用 Chrome）
 跳過規則: 找不到瀏覽器時 skip；但 ROOTMEDICALS_REQUIRE_E2E=1（CI 的 e2e job）時改成失敗，axe-core 也必須可用。
 安全邊界: 只用 harness 產生的合成金鑰與合成病例；不連真實 LLM provider。
-維護提醒: 畫面 id 改了要同步 capture_screens.py 與這裡。
-版本: v0.1（2026-12-11 Round 3 Fix-3 建立）
+維護提醒: 畫面 id 改了要同步 capture_screens.py 與這裡。每個流程測試自己登入需要的服務（不依賴前一個測試的 cookie），
+         結束時檢查這個頁面沒有 JS 錯誤。
+版本: v0.2（2026-12-12 Round 3 Fix-3：審查 WIP 後修正——等待「預期文字」而不是任何文字（避免讀到「儲存中…」）、
+      回饋 API 用伺服器配的 session id、Medpilot 用實際的 class（medpilot-evidence_answer / medpilot-insufficient_evidence）、
+      流程測試各自登入、流程結束檢查 JS 錯誤、失敗時把服務 log 與截圖存到 ROOTMEDICALS_E2E_ARTIFACTS）
+  v0.1（2026-12-11 建立，WIP 未審查）
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import pathlib
 import sys
@@ -47,11 +52,18 @@ except ImportError:  # pragma: no cover - depends on the environment
 
 
 # ---------------------------------------------------------------------------------------------
+ARTIFACTS = os.environ.get("ROOTMEDICALS_E2E_ARTIFACTS", "").strip()
+
+
 @pytest.fixture(scope="module")
 def stack():
     s = H.Stack(pathlib.Path(tempfile.mkdtemp(prefix="rm-e2e-"))).start()
     yield s
     s.stop()
+    if ARTIFACTS:
+        out = pathlib.Path(ARTIFACTS)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "services.log").write_text(s.logs(tail=400), encoding="utf-8")
 
 
 @pytest.fixture(scope="module")
@@ -59,6 +71,19 @@ def driver():
     d = H.make_driver(*WIDTHS[0])
     yield d
     d.quit()
+
+
+@pytest.fixture(autouse=True)
+def _screenshot_on_failure(request):
+    yield
+    report = getattr(request.node, "rep_call", None)
+    if ARTIFACTS and report is not None and report.failed and "driver" in request.fixturenames:
+        out = pathlib.Path(ARTIFACTS)
+        out.mkdir(parents=True, exist_ok=True)
+        driver = request.getfixturevalue("driver")
+        name = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in request.node.name)[:120]
+        with contextlib.suppress(Exception):
+            driver.save_screenshot(str(out / f"{name}.png"))
 
 
 @pytest.fixture(scope="module")
@@ -82,6 +107,24 @@ def visible(driver, by, value, timeout: float = 15):
 def text_present(driver, element_id: str, timeout: float = 15) -> str:
     wait(driver, timeout).until(lambda d: d.find_element(By.ID, element_id).text.strip() != "")
     return driver.find_element(By.ID, element_id).text.strip()
+
+
+def text_contains(driver, element_id: str, needle: str, timeout: float = 15) -> str:
+    """Wait for the expected text, not just any text (a status line first says 「儲存中…」)."""
+    try:
+        wait(driver, timeout).until(lambda d: needle in d.find_element(By.ID, element_id).text)
+    except Exception:  # noqa: BLE001 - report what the element said instead of a bare timeout
+        pytest.fail(f"#{element_id} never contained {needle!r}; it says {driver.find_element(By.ID, element_id).text!r}")
+    return driver.find_element(By.ID, element_id).text.strip()
+
+
+def last_element(driver, css: str, timeout: float = 30):
+    return wait(driver, timeout).until(lambda d: (d.find_elements(By.CSS_SELECTOR, css) or [None])[-1])
+
+
+def assert_no_js_errors(driver) -> None:
+    errors = H.collected_errors(driver)
+    assert not errors, "JS errors on the page:\n" + "\n".join(errors)
 
 
 def no_native_dialog(driver) -> None:
@@ -109,6 +152,16 @@ def open_page(driver, stack, service: str, path: str, settle: float = 1.0) -> No
     H.install_error_hooks(driver)
     time.sleep(settle)
     no_native_dialog(driver)
+
+
+def open_signed_in(driver, stack, service: str, path: str, settle: float = 1.0) -> None:
+    """Open a page; if it asks for sign-in, sign in with the in-page form and load it again."""
+    open_page(driver, stack, service, path, settle)
+    if driver.find_elements(By.ID, "rm-signin-dialog"):
+        sign_in(driver, service)
+        open_page(driver, stack, service, path, settle)
+    assert not driver.find_elements(By.ID, "rm-signin-dialog"), f"{service}{path} still asks for sign-in"
+    H.clear_errors(driver)
 
 
 def doctor_light(driver) -> str:
@@ -156,15 +209,17 @@ def test_01_doctor_signs_in_reads_orange_result_opens_source_and_overrides(stack
     assert driver.find_element(By.ID, "feedbackStatus").text.strip() == ""
     driver.find_element(By.CSS_SELECTOR, "input[name='override_reason'][value='patient_differs']").click()
     driver.find_element(By.ID, "fbSubmit").click()
-    assert "已記錄" in text_present(driver, "feedbackStatus")
+    text_contains(driver, "feedbackStatus", "已記錄")
+    assert_no_js_errors(driver)
 
 
 def test_02_doctor_green_result_can_be_accepted(stack, driver):
     stack.seed_intake(H.synthetic_intake("e2e-doctor-ar", **H.AR_CASE))
-    open_page(driver, stack, "llmxx-server", "/demo/latest")
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest")
     assert doctor_light(driver) == "green"
     driver.find_element(By.ID, "fbAccept").click()
-    assert "採用" in text_present(driver, "feedbackStatus")
+    text_contains(driver, "feedbackStatus", "已記錄：採用")
+    assert_no_js_errors(driver)
 
 
 def test_03_backend_rejects_bad_feedback_with_field_errors(stack):
@@ -173,8 +228,9 @@ def test_03_backend_rejects_bad_feedback_with_field_errors(stack):
     import urllib.error
     import urllib.request
 
+    session_id = stack.seed_intake(H.synthetic_intake("e2e-feedback-af", **H.AF_BLEEDING_CASE))["session_id"]
     req = urllib.request.Request(
-        stack.url("llmxx-server", "/api/sessions/e2e-doctor-af/feedback"), method="POST",
+        stack.url("llmxx-server", f"/api/sessions/{session_id}/feedback"), method="POST",
         data=json.dumps({"outcome": "overridden"}).encode(),
         headers={"Content-Type": "application/json", "X-API-Key": H.KEYS["LLMXX_SERVER_API_KEY"]})
     with pytest.raises(urllib.error.HTTPError) as info:
@@ -189,10 +245,14 @@ def test_04_medpilot_answer_with_source_and_insufficient_evidence(stack, driver)
     box = visible(driver, By.ID, "llm-chat-input-float")
     box.send_keys("allergic rhinitis maintenance therapy")
     driver.find_element(By.ID, "btn-send-chat-float").click()
-    sign_in(driver, "llmebm")
-    answer = wait(driver, 30).until(
-        lambda d: (d.find_elements(By.CSS_SELECTOR, "#chat-history-float .medpilot-answer") or [None])[-1])
-    assert answer.find_element(By.CSS_SELECTOR, ".medpilot-conclusion").text.strip()
+    # The question needs a session: the in-page form opens (once per browser), then the question is retried.
+    wait(driver).until(lambda d: d.find_elements(By.ID, "rm-signin-dialog")
+                       or d.find_elements(By.CSS_SELECTOR, "#chat-history-float .medpilot-evidence_answer"))
+    if driver.find_elements(By.ID, "rm-signin-dialog"):
+        sign_in(driver, "llmebm")
+    answer = last_element(driver, "#chat-history-float .medpilot-evidence_answer")
+    assert answer.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light") == "green"
+    assert "corticosteroid" in answer.find_element(By.CSS_SELECTOR, ".medpilot-conclusion").text
     answer.find_element(By.CSS_SELECTOR, "[data-cite]").click()
     assert visible(driver, By.ID, "rm-cite-dialog").find_element(By.TAG_NAME, "blockquote").text.strip()
     driver.find_element(By.ID, "rm-cite-close").click()
@@ -201,48 +261,85 @@ def test_04_medpilot_answer_with_source_and_insufficient_evidence(stack, driver)
     box.clear()
     box.send_keys("rare unknown syndrome treatment")
     driver.find_element(By.ID, "btn-send-chat-float").click()
-    insufficient = wait(driver, 30).until(
-        lambda d: (d.find_elements(By.CSS_SELECTOR, "#chat-history-float .medpilot-insufficient") or [None])[-1])
+    insufficient = last_element(driver, "#chat-history-float .medpilot-insufficient_evidence")
     assert "你可以這樣做" in insufficient.text
+    assert insufficient.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light") == "gray"
     assert not insufficient.find_elements(By.CSS_SELECTOR, "[data-cite]"), "insufficient evidence must not cite sources"
+    assert_no_js_errors(driver)
 
 
 def test_05_home_specialty_tree_and_topic_page(stack, driver):
-    open_page(driver, stack, "llmebm", "/", settle=1.5)
+    open_signed_in(driver, stack, "llmebm", "/", settle=1.5)
     first = wait(driver).until(lambda d: (d.find_elements(
         By.CSS_SELECTOR, "#specialties-grid-container button, #specialties-grid-container a") or [None])[0])
     first.click()
     wait(driver).until(lambda d: d.find_element(By.ID, "specialty-tree-container").text.strip() != "")
     open_page(driver, stack, "llmebm", "/topic/atrial-fibrillation", settle=2.0)
     assert "Atrial" in driver.find_element(By.TAG_NAME, "body").text
+    assert_no_js_errors(driver)
 
 
 def test_06_upload_without_file_shows_error_next_to_the_field(stack, driver):
-    open_page(driver, stack, "ebm-rag", "/")
-    sign_in(driver, "ebm-rag")
-    open_page(driver, stack, "ebm-rag", "/")
+    open_signed_in(driver, stack, "ebm-rag", "/")
     driver.find_element(By.ID, "btn-execute").click()
     no_native_dialog(driver)
     message = text_present(driver, "file-error")
     assert "PDF" in message
     described = driver.find_element(By.ID, "btn-trigger-file").get_attribute("aria-describedby") or ""
     assert "file-error" in described
+    assert_no_js_errors(driver)
 
 
 def test_07_admin_tabs_work_by_keyboard_and_query_form_validates(stack, driver):
-    open_page(driver, stack, "ebm-rag", "/admin", settle=1.5)
+    open_signed_in(driver, stack, "ebm-rag", "/admin", settle=1.5)
     first_tab = driver.find_element(By.ID, "nav-viewer-tab")
     first_tab.click()
     driver.switch_to.active_element.send_keys(Keys.ARROW_RIGHT)
     rag_tab = driver.find_element(By.ID, "nav-rag-tab")
     wait(driver).until(lambda d: rag_tab.get_attribute("aria-selected") == "true")
     assert driver.switch_to.active_element.get_attribute("id") == "nav-rag-tab"
-    icd = visible(driver, By.ID, "query-icd")
+    run = visible(driver, By.ID, "btn-rag-query")
+    wait(driver).until(lambda d: run.is_enabled())  # enabled once the readiness check says the index can be queried
+    # Empty question: error next to that field, nothing sent.
+    run.click()
+    text_contains(driver, "query-dx-summary-error", "question")
+    driver.find_element(By.ID, "query-dx-summary").send_keys("Atrial fibrillation, stroke prevention")
+    icd = driver.find_element(By.ID, "query-icd")
     icd.clear()
     icd.send_keys("not an icd")
-    driver.find_element(By.ID, "btn-rag-query").click()
-    assert "ICD-10" in text_present(driver, "query-icd-error")
+    run.click()
+    text_contains(driver, "query-icd-error", "ICD-10")
     assert icd.get_attribute("aria-invalid") == "true"
+    # Fixed: the query runs against the real ebm-rag pipeline (fake LLM) and the result shows a light with words.
+    icd.clear()
+    icd.send_keys("I48.91")
+    driver.find_element(By.ID, "query-tx").send_keys("apixaban 5 mg bid")
+    run.click()
+    badge = wait(driver, 30).until(lambda d: d.find_elements(By.CSS_SELECTOR, "#rag-query-status [data-light]"))[0]
+    assert badge.get_attribute("data-light") in {"green", "yellow", "orange", "gray"}
+    assert badge.text.strip(), "light badge has no words (colour must not be the only signal)"
+    assert driver.find_element(By.ID, "query-icd-error").text.strip() == ""
+    assert_no_js_errors(driver)
+
+
+XSS = '<img src=x onerror="window.__rmXss=1">'
+
+
+def test_10_patient_and_query_text_is_never_run_as_html(stack, driver):
+    """F7: text from the clinician record and from a Medpilot question is shown as text, never parsed as HTML."""
+    case = dict(H.AR_CASE, tx="Intranasal corticosteroid spray daily " + XSS, dx="Allergic rhinitis " + XSS)
+    stack.seed_intake(H.synthetic_intake("e2e-xss", **case))
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest", settle=1.5)
+    text_contains(driver, "txValue", "onerror")  # shown literally
+    open_signed_in(driver, stack, "llmebm", "/")
+    driver.find_element(By.ID, "medpilot-fab").click()
+    box = visible(driver, By.ID, "llm-chat-input-float")
+    box.send_keys("allergic rhinitis " + XSS)
+    driver.find_element(By.ID, "btn-send-chat-float").click()
+    last_element(driver, "#chat-history-float .medpilot-evidence_answer, #chat-history-float .medpilot-insufficient_evidence")
+    assert "onerror" in driver.find_element(By.ID, "chat-history-float").text
+    assert driver.execute_script("return window.__rmXss === undefined && !document.querySelector('img[src=\"x\"]')")
+    assert_no_js_errors(driver)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -276,12 +373,7 @@ def _quality_problems(driver, axe_js: str, label: str) -> list[str]:
 
 @pytest.mark.parametrize("service,path", PAGES, ids=[f"{s}{p}" for s, p in PAGES])
 def test_08_main_screen_quality(stack, driver, axe, service, path):
-    # The flow tests above signed in to every service in this browser; sign in here if run alone.
-    open_page(driver, stack, service, path, settle=1.5)
-    if driver.find_elements(By.ID, "rm-signin-dialog"):
-        sign_in(driver, service)
-        open_page(driver, stack, service, path, settle=1.5)
-    H.clear_errors(driver)
+    open_signed_in(driver, stack, service, path, settle=1.5)
     driver.refresh()
     H.install_error_hooks(driver)
     time.sleep(1.5)
@@ -297,18 +389,14 @@ def test_08_main_screen_quality(stack, driver, axe, service, path):
 def test_09_dialog_states_quality(stack, driver, axe):
     """Open dialogs and the Medpilot panel are screens too."""
     stack.seed_intake(H.synthetic_intake("e2e-quality-af", **H.AF_BLEEDING_CASE))
-    open_page(driver, stack, "llmxx-server", "/demo/latest", settle=1.5)
-    if driver.find_elements(By.ID, "rm-signin-dialog"):
-        sign_in(driver, "llmxx-server")
-        open_page(driver, stack, "llmxx-server", "/demo/latest", settle=1.5)
-    H.clear_errors(driver)
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest", settle=1.5)
     driver.find_element(By.CSS_SELECTOR, "#claims [data-cite]").click()
     visible(driver, By.ID, "rm-cite-dialog")
     problems = _quality_problems(driver, axe, "doctor citation dialog")
     driver.find_element(By.ID, "rm-cite-close").click()
     driver.find_element(By.ID, "fbOverride").click()
     problems += _quality_problems(driver, axe, "doctor override form")
-    open_page(driver, stack, "llmebm", "/", settle=1.5)
+    open_signed_in(driver, stack, "llmebm", "/", settle=1.5)
     driver.find_element(By.ID, "medpilot-fab").click()
     visible(driver, By.ID, "llm-chat-input-float")
     problems += _quality_problems(driver, axe, "medpilot panel")
