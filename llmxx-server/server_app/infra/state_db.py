@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/infra/state_db.py
 # 產生時間: 2026-06-18 11:38 +08:00
-# 版本: v0.3
+# 版本: v0.4（2026-12-12 Round 3 Fix-4，審查 r3a H1：session 記錄 owner_client_id，所有讀取依呼叫者的 client 過濾）
 # 模組定位:
 #   llmxx-server 的 SQLite runtime state store。它保存 session 狀態、event log、RAG request/response
 #   與 doctor viewer 需要讀取的最新結果。
@@ -14,6 +14,9 @@
 #   - M5-9（審查 F10）：session 內含 dx/tx/hx 與回應全文，醫師端輪詢需要讀回，所以不遮蔽，改用保存期限：
 #     超過 LLMXX_SESSION_RETENTION_HOURS（預設 72 小時，1–2160）的 session 與 events 在啟動與每次 intake 時刪除，
 #     並開 secure_delete、刪除後做 WAL checkpoint，讓刪掉的病歷文字不留在檔案裡。
+#   - Round 3 Fix-4（審查 r3a H1）：每筆 session 記錄建立它的 client（owner_client_id，具名金鑰的 client_id、
+#     service-master-key 或 dev-bypass）。讀取用的 *_owned / latest_session(owner) 只回傳同一個 client 的資料；
+#     owner 是空的舊資料任何 client 都讀不到（fail closed，72 小時內自然過期）。
 # 驗證方式:
 #   - /api/health online 後 data/llmxx_server.db 應存在。
 #   - 一次 /api/intake 應新增 clinical_sessions 與多筆 clinical_events。
@@ -112,10 +115,15 @@ class StateDB:
                     light_color TEXT,
                     final_score REAL DEFAULT 0,
                     error TEXT,
-                    response_json TEXT DEFAULT '{}'
+                    response_json TEXT DEFAULT '{}',
+                    owner_client_id TEXT
                 )
                 """
             )
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(clinical_sessions)").fetchall()}
+            if "owner_client_id" not in columns:
+                # Fix-4 H1：舊資料庫補欄位；舊 session 的 owner 是 NULL，任何 client 都讀不到。
+                conn.execute("ALTER TABLE clinical_sessions ADD COLUMN owner_client_id TEXT")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS clinical_events (
@@ -137,6 +145,7 @@ class StateDB:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_client_payload ON clinical_sessions(client_session_id, payload_hash)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_created_at ON clinical_sessions(created_at)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_status ON clinical_sessions(status)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_owner_created ON clinical_sessions(owner_client_id, created_at)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_session_seq ON clinical_events(session_id, seq)")
         self.purge_expired()
 
@@ -159,13 +168,15 @@ class StateDB:
                 conn.close()
         return deleted
 
-    def find_by_client_session(self, client_session_id: str) -> list[sqlite3.Row]:
-        if not client_session_id:
+    def find_by_client_session(self, client_session_id: str, owner_client_id: str | None) -> list[sqlite3.Row]:
+        """重送／衝突判斷只看同一個 client 自己的 session（別的 client 用同一個 id 不會拿到別人的快取結果）。"""
+        if not client_session_id or not owner_client_id:
             return []
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM clinical_sessions WHERE client_session_id = ? ORDER BY created_at DESC",
-                (client_session_id,),
+                "SELECT * FROM clinical_sessions WHERE client_session_id = ? AND owner_client_id = ? "
+                "ORDER BY created_at DESC",
+                (client_session_id, owner_client_id),
             ).fetchall()
             return rows
 
@@ -179,6 +190,7 @@ class StateDB:
         input_origin: str,
         zero_disk_image_io: bool,
         patient_uid_ref_value: str | None,
+        owner_client_id: str | None = None,
     ) -> dict[str, Any]:
         self.purge_expired()
         now = utc_now()
@@ -191,9 +203,9 @@ class StateDB:
                 INSERT INTO clinical_sessions (
                     id, client_session_id, correlation_id, payload_hash, created_at, updated_at,
                     payload_schema_version, source, input_origin, zero_disk_image_io,
-                    patient_uid_ref, status
+                    patient_uid_ref, status, owner_client_id
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     session_id,
@@ -208,6 +220,7 @@ class StateDB:
                     1 if zero_disk_image_io else 0,
                     patient_uid_ref_value,
                     "received",
+                    owner_client_id or None,
                 ),
             )
             self._insert_event_tx(conn, session_id, "intake", "info", "received", "Formal payload accepted.", None, {"has_client_session_id": bool(client_session_id)})
@@ -265,19 +278,35 @@ class StateDB:
             row = conn.execute("SELECT * FROM clinical_sessions WHERE id = ?", (session_id,)).fetchone()
             return dict(row) if row else None
 
-    def latest_by_client_session(self, client_session_id: str) -> dict[str, Any] | None:
-        if not client_session_id:
+    def get_owned_session(self, session_id: str, owner_client_id: str | None) -> dict[str, Any] | None:
+        """Fix-4 H1：只有建立這個 session 的 client 讀得到；其他 client 當成不存在。"""
+        if not session_id or not owner_client_id:
+            return None
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM clinical_sessions WHERE id = ? AND owner_client_id = ?",
+                               (session_id, owner_client_id)).fetchone()
+            return dict(row) if row else None
+
+    def latest_by_client_session(self, client_session_id: str, owner_client_id: str | None) -> dict[str, Any] | None:
+        if not client_session_id or not owner_client_id:
             return None
         with self.connect() as conn:
             row = conn.execute(
-                "SELECT * FROM clinical_sessions WHERE client_session_id = ? ORDER BY created_at DESC LIMIT 1",
-                (client_session_id,),
+                "SELECT * FROM clinical_sessions WHERE client_session_id = ? AND owner_client_id = ? "
+                "ORDER BY created_at DESC LIMIT 1",
+                (client_session_id, owner_client_id),
             ).fetchone()
             return dict(row) if row else None
 
-    def latest_session(self) -> dict[str, Any] | None:
+    def latest_session(self, owner_client_id: str | None) -> dict[str, Any] | None:
+        """醫師結果頁的「最新一筆」：只看呼叫者自己的 client 建立的 session（Fix-4 H1）。"""
+        if not owner_client_id:
+            return None
         with self.connect() as conn:
-            row = conn.execute("SELECT * FROM clinical_sessions ORDER BY created_at DESC LIMIT 1").fetchone()
+            row = conn.execute(
+                "SELECT * FROM clinical_sessions WHERE owner_client_id = ? ORDER BY created_at DESC LIMIT 1",
+                (owner_client_id,),
+            ).fetchone()
             return dict(row) if row else None
 
     def list_events(self, session_id: str) -> list[dict[str, Any]]:

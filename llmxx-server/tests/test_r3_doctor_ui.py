@@ -36,7 +36,8 @@ class FeedbackApiTests(unittest.TestCase):
         main.db = state_db.StateDB(Path(self.tmp.name) / "llmxx.db")
         row = main.db.create_session(client_session_id="client-r3", payload_hash_value="h" * 64,
                                      schema_version="llmxx-client-local-ocr.v0.1", source="test",
-                                     input_origin="test", zero_disk_image_io=True, patient_uid_ref_value=None)
+                                     input_origin="test", zero_disk_image_io=True, patient_uid_ref_value=None,
+                                     owner_client_id="service-master-key")  # Fix-4 H1: same client as the caller
         self.session_id = row["id"]
         self.client = TestClient(main.app)
         self.headers = {"X-API-Key": self.key}

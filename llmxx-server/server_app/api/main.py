@@ -1,6 +1,8 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/api/main.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.7（2026-12-11 Round 3 Fix-3：CSP 等安全標頭；醫師回饋 POST /api/sessions/{id}/feedback）
+# 版本: v0.8（2026-12-12 Round 3 Fix-4，審查 r3a H1/L9：session 綁建立它的 client；最新結果、session、events、回饋
+#       都只給同一個 client，其他 client 一律 404；回饋事件記錄 client_id）
+# 前版: v0.7（2026-12-11 Round 3 Fix-3：CSP 等安全標頭；醫師回饋 POST /api/sessions/{id}/feedback）
 # 前版: v0.6（2026-12-11 Round 3 Fix-3：LLM 補強時保留醫師原文 dx/tx/hx/labs/age/sex 給所有安全閘門，審查 NEW-1）
 # 前版: v0.5（2026-12-11 Round 2 Fix-2：LLM 補強 tx 時保留 deterministic 處置原文給 ICD/處置硬閘門）
 # 前版: v0.4（2026-12-11 Round 2 M5-8：稽核涵蓋拒絕/衝突/重送；稽核寫入失敗 fail closed；M5-10：公開 health 最小化）
@@ -54,7 +56,7 @@ from ..ocr.server_ocr import missing_ocr_dependencies, screenshot_payload_to_for
 from ..infra.audit_chain import audit_fail_closed
 from ..infra.body_limit import BodyLimitRule, BodySizeLimitMiddleware
 from ..infra.query_audit import append_intake_audit, build_intake_audit_record, start_llm_call_collection
-from ..infra.service_auth import ApiKeyAuthMiddleware, PublicRoute
+from ..infra.service_auth import ApiKeyAuthMiddleware, PublicRoute, current_client_id
 from ..infra.security_headers import SecurityHeadersMiddleware
 from ..infra.settings import STATIC_DIR, ensure_runtime_dirs, settings
 from ..infra.state_db import db, utc_now
@@ -344,7 +346,8 @@ async def intake(request: Request, background_tasks: BackgroundTasks):
     normalized = payload.model_dump()
     hash_value = payload_hash(normalized)
     client_session_id = payload.session_id.strip()
-    existing_rows = db.find_by_client_session(client_session_id)
+    caller = current_client_id()
+    existing_rows = db.find_by_client_session(client_session_id, caller)
     for row in existing_rows:
         if row["payload_hash"] != hash_value:
             return _audit_error_exit("conflict", "client_session_conflict", started, session_id=_row_value(row, "id"))
@@ -373,6 +376,7 @@ async def intake(request: Request, background_tasks: BackgroundTasks):
         input_origin=payload.input_origin,
         zero_disk_image_io=payload.zero_disk_image_io,
         patient_uid_ref_value=patient_ref,
+        owner_client_id=caller,
     )
     session_id = session["id"]
     correlation_id = session["correlation_id"]
@@ -500,9 +504,11 @@ async def intake(request: Request, background_tasks: BackgroundTasks):
     return _audited(written, response, session_id=session_id)
 
 
+# Round 3 Fix-4（審查 r3a H1）：下面所有讀取都只回傳呼叫者自己的 client 建立的 session。
+# 別的 client 的 session 一律回 404（不回 403，免得透露 id 存在）。
 @app.get("/api/sessions/{session_id}")
 async def get_session(session_id: str):
-    row = db.get_session(session_id)
+    row = db.get_owned_session(session_id, current_client_id())
     if not row:
         raise HTTPException(status_code=404, detail="Session not found")
     response = {}
@@ -516,7 +522,7 @@ async def get_session(session_id: str):
 
 @app.get("/api/client-sessions/{client_session_id}")
 async def get_client_session(client_session_id: str):
-    row = db.latest_by_client_session(client_session_id)
+    row = db.latest_by_client_session(client_session_id, current_client_id())
     if not row:
         raise HTTPException(status_code=404, detail="Client session not found")
     response = {}
@@ -530,7 +536,7 @@ async def get_client_session(client_session_id: str):
 
 @app.get("/api/sessions/{session_id}/events")
 async def get_events(session_id: str):
-    row = db.get_session(session_id)
+    row = db.get_owned_session(session_id, current_client_id())
     if not row:
         raise HTTPException(status_code=404, detail="Session not found")
     return {"ok": True, "session_id": session_id, "events": db.list_events(session_id)}
@@ -545,7 +551,7 @@ FEEDBACK_TEXT_MAX = 500
 
 @app.post("/api/sessions/{session_id}/feedback")
 async def post_feedback(session_id: str, request: Request):
-    row = db.get_session(session_id)
+    row = db.get_owned_session(session_id, current_client_id())
     if not row:
         raise HTTPException(status_code=404, detail="Session not found")
     try:
@@ -568,7 +574,9 @@ async def post_feedback(session_id: str, request: Request):
         errors["comment"] = f"說明最多 {FEEDBACK_TEXT_MAX} 字。"
     if errors:
         return JSONResponse(status_code=422, content={"ok": False, "errors": errors})
-    metadata = {"outcome": outcome, "light_color": row.get("light_color") or "", "comment": text}
+    # L9：記錄是哪個 client（具名金鑰）給的回饋，稽核時可以追到工作站。
+    metadata = {"outcome": outcome, "light_color": row.get("light_color") or "", "comment": text,
+                "client_id": current_client_id() or ""}
     if outcome == "overridden":
         metadata["override_reason"] = reason
     db.add_event(session_id, "clinician_feedback", "info", outcome, "Clinician feedback recorded.", None, metadata)
@@ -577,7 +585,7 @@ async def post_feedback(session_id: str, request: Request):
 
 @app.get("/api/demo/latest")
 async def latest_demo_json():
-    row = db.latest_session()
+    row = db.latest_session(current_client_id())
     if not row:
         return {"ok": False, "status": "empty", "message": "No sessions yet."}
     response = {}
