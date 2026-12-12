@@ -1,6 +1,6 @@
 # Rootmedicals 主要任務（UX_TASKS）
 
-更新：2026-12-12（Round 3 Fix 3）。對應驗收 U1（主要任務）與 U3（實際操作截圖）。
+更新：2026-12-12（Round 3 Fix 4）。對應驗收 U1（主要任務）與 U3（實際操作截圖）。
 同類產品研究與採用的做法在 `UX_BENCHMARK.md`。
 
 ## 怎麼量的
@@ -12,11 +12,16 @@
   不是讀程式碼推算。等待時間不算步驟。
 - 截圖：`xvfb-run -a python tests/e2e/capture_screens.py <資料夾>`，每個狀態有 1280×800 與 390×844 兩張，
   檔名 `<nn>-<任務>-<狀態>-<寬度>.png`，存在 `/mnt/project-files/root-review/ux/rootmedicals/`（不進 git）。
+  Fix 4 之後的截圖在 `.../rootmedicals/fix4/`（網頁 36 個狀態 × 2 種寬度，加上桌面浮窗 5 張）。
   下面只寫狀態名，例如 `01-doctor-orange` 代表 `01-doctor-orange-1280.png` 與 `01-doctor-orange-390.png`。
 - 每一頁在兩種寬度下都有自動檢查：沒有橫向捲動、axe-core 4.14.1 沒有 critical／serious 問題、沒有 JS 錯誤
   （`test_08_main_screen_quality`、`test_09_dialog_states_quality`）。CI 的 `browser e2e (Chrome, py3.12)` 是必要 job。
-- 範圍：本 repo 的醫師端是 llmxx-server 的結果頁 `/demo/latest`。桌面浮窗（llmxx-client 的 thin-capture client）
-  在另一個 repo，不在這份清單。
+- 範圍：醫師端有兩個畫面，都在這個 repo：
+  1. llmxx-server 的網頁結果頁 `/demo/latest`（路由名稱是歷史留下的，它就是正式的醫師結果頁）。
+     它只顯示「用同一把工作站金鑰送出的病例」；用別的金鑰登入看不到（Fix 4，審查 H1）。
+     部署時醫師要用和桌面擷取程式同一把工作站金鑰登入。
+  2. 桌面浮窗：`llmxx-client/apps/thin-capture-client`（PySide6，Windows）。這裡無法在 Windows 上實際操作，
+     截圖是用 Qt offscreen 繪出的真實浮窗（`10-desktop-*`），行為由 `llmxx-server/tests/test_r3_fix4_desktop_widget.py` 測。
 
 ## 任務總表
 
@@ -25,11 +30,12 @@
 | T1 | 醫師 | 看這個處置有沒有證據支持 | 0（第一次使用先登入 2 步） | `01-doctor-orange`、`01-doctor-green` | test_01、test_02 |
 | T2 | 醫師 | 打開一個主張的來源，看被引用的原文 | 1 | `01-doctor-citation` | test_01 |
 | T3 | 醫師 | 記錄採用或不採用（含原因） | 採用 1；不採用 3 | `02-feedback-accept-saved`、`02-feedback-override-saved` | test_01、test_02、test_03 |
-| T4 | 醫師 | 資料缺漏或系統出問題時知道下一步 | 0 看到原因；恢復後 1（重新整理） | `03-doctor-missing-icd`、`03-doctor-service-down` | test_11 |
+| T4 | 醫師 | 資料缺漏或系統出問題時知道下一步 | 0 看到原因；缺 ICD 要回 HIS 補上後重新擷取；服務恢復後 1（重新整理） | `03-doctor-missing-icd`、`03-doctor-service-down` | test_11、test_14 |
 | T5 | 醫師 | 在 Medpilot 問一個證據問題並核對來源 | 3（開面板、輸入、送出）＋1 看來源；第一次先登入 2 步 | `04-medpilot-answer`、`04-medpilot-citation` | test_04、test_10、test_11 |
-| T6 | 醫師 | 讀一個主題頁（例如 AF） | 首頁 1 步選科別，再逐層展開科別樹到主題；可直接開主題網址 | `05-home-tree`、`05-topic-af` | test_05 |
+| T6 | 醫師 | 讀一個主題頁（例如 AF） | 2（首頁點 Cardiology → 點 Atrial Fibrillation） | `05-home-tree`、`05-topic-af` | test_05 |
 | T7 | 管理員 | 上傳一份指引 PDF 並建立索引 | 上傳頁 4（選檔、挑檔、Extract、確認）；再到 Admin 填來源欄位並 Index | `06-upload-idle`、`07-admin-rag-operations` | test_06、test_07 |
-| T8 | 管理員 | 查「這個問題為什麼是這個燈號」 | 5（切到 RAG Operations、填問題、ICD、處置、Run） | `07-admin-query-result` | test_07 |
+| T8 | 管理員 | 查「這個問題為什麼是這個燈號」 | 5（切到 RAG Operations、填問題、ICD、處置、Run） | `07-admin-query-result` | test_07、test_17 |
+| T9 | 醫師 | 在桌面浮窗看結果、點來源、回饋採用／不採用 | 採用 1；不採用 3（不採用、選原因、送出）；點文獻名稱 1 開網頁結果頁 | `10-desktop-orange-expanded`、`10-desktop-orange-override` | test_r3_fix4_desktop_widget |
 
 下面逐項寫步驟、各種狀態的截圖，以及還沒做到的地方。
 
@@ -40,8 +46,13 @@
 2. 最新一筆病例自動顯示：燈號（圖示＋文字＋顏色）、一句結論、為什麼是這個燈號、文獻怎麼說、判讀用的資料。
    新病例進來時按「重新整理」（1 步）。
 
+   結論下面一行寫病例時間、送出的工作站與病人代號末 6 碼，請醫師確認是自己的病人。
+   病史用別的寫法寫出血（例如「No fever and active bleeding」、「目前活動性腸胃道出血」、「s/p ICH」、「active UGIB」）
+   一樣是橘燈「先覆核」（Fix 4，審查 C1；`01-doctor-orange-bleeding-words`，test_12）。
+
 成功畫面：橘燈 `01-doctor-orange`（整頁 `01-doctor-orange-full`）、綠燈 `01-doctor-green`。
-其他狀態：需要登入 `01-doctor-signin`、登入錯誤 `01-doctor-signin-error`、還沒有病例 `01-doctor-empty`。
+其他狀態：需要登入 `01-doctor-signin`、登入錯誤 `01-doctor-signin-error`、還沒有病例 `01-doctor-empty`、
+用別台工作站的金鑰登入時看不到這些病例 `01-doctor-other-workstation`（test_15）。
 
 ## T2 打開來源（1 步）
 
@@ -63,9 +74,10 @@
 
 ## T4 資料缺漏或系統出問題（0 步看懂；恢復後 1 步）
 
-- 缺 ICD-10：判讀用的資料在 ICD-10 那一欄標「缺：請補 ICD-10」，原因清單也寫要補上後重送（`03-doctor-missing-icd`）。
-  這個合成病例的病史有活動性出血，所以即使缺 ICD，病史的安全規則仍給橘燈「先覆核」。
-  修正要回 HIS 改病歷、等下次擷取；在頁面上直接改再重送還沒做（屬於桌面浮窗，另一個 repo）。
+- 缺 ICD-10：灰色「無法判讀」，結論直接寫「病歷沒有可對應的 ICD-10 診斷碼…請在病歷補上診斷碼後，重新擷取送出」，
+  不再叫醫師按「重新整理」（Fix 4，審查 M1；`03-doctor-missing-icd`，test_14）。判讀用的資料在 ICD-10 那一欄標「缺：請補 ICD-10」。
+  （病史若有活動性出血，即使缺 ICD，安全規則仍給橘燈「先覆核」。）
+  修正要回 HIS 改病歷、再按一次擷取；在頁面或浮窗上直接改再重送還沒做。
 - 證據服務連不上：灰色「無法判讀」，原因寫「證據服務暫時無法連線」，說明這不是臨床判讀，
   並說下一步「請稍後按「重新整理」再試；持續發生請聯絡系統管理員」。灰燈時不問採用／不採用（`03-doctor-service-down`）。
   服務恢復後按「重新整理」（1 步）。
@@ -80,38 +92,60 @@
    點 `[n]` 看指引名稱與原文（1 步，`04-medpilot-citation`）。
 
 其他狀態：證據不足時是灰色獨立狀態，不引用來源，列出「你可以這樣做」（`04-medpilot-insufficient`）；
-空白問題的錯誤寫在輸入框旁（`04-medpilot-empty-question`）；證據服務連不上時寫「暫時無法使用」並有「再試一次」，
+空白問題時輸入框下寫「請先輸入問題。」，並用 aria-describedby 連到輸入框（Fix 4 前只有紅框；`04-medpilot-empty-question`，test_19）；證據服務連不上時寫「暫時無法使用」並有「再試一次」，
 不顯示 Traceback 或 raw JSON（`04-medpilot-service-down`）。問題與病歷文字一律當純文字顯示（test_10）。
-本輪修正：「請注意」區不再在每個回答下面顯示「沒有 ICD-10 診斷碼（自由問答時正常）」（警示疲勞，
+鍵盤：首頁第一個 Tab 是「跳到 Medpilot 證據問答」，按 Enter 直接打開並把焦點放進輸入框；關閉時焦點回到按鈕（test_19）。
+Fix 3 修正：「請注意」區不再在每個回答下面顯示「沒有 ICD-10 診斷碼（自由問答時正常）」（警示疲勞，
 `llmebm/tests/test_r3_medpilot_warning_noise.py`）；證據服務停機不再被說成「伺服器尚未設定金鑰」。
 
 ## T6 主題頁
 
-1. 首頁選科別（1 步，`05-home-specialties`）→ 科別樹逐層展開（`05-home-tree`）→ 點主題。
-2. 主題頁顯示狀態徽章（這個測試環境沒有產生內容，所以是「No content」），沒有內容的段落明說還沒產生（`05-topic-af`）。
+1. 首頁點 Cardiology（1 步，`05-home-specialties`）→ 科別樹列出 Atrial Fibrillation（`05-home-tree`）→ 點它（1 步）。
+   科別樹和搜尋讀同一份主題索引（Fix 4，審查 M3）；e2e test_05 走完整條路。
+2. 主題頁顯示狀態徽章（這個測試環境沒有產生內容，所以是英文的「No content」），沒有內容的段落明說還沒產生（`05-topic-af`）。
+3. 首頁的「已有實證內容的主題」卡只在主題真的有已發布內容時出現；測試環境沒有，所以不顯示
+   （原本的「Featured buyer demo … evidence-backed AF topic」橫幅已拿掉）。
 
-差距：從首頁到主題的步驟數依科別樹深度而定，e2e 只量到選科別與直接開主題網址；
-對標建議「搜尋或最近／追蹤進入 ≤2 步」（做法 16）還沒有驗證。
+差距：搜尋要先登入（M4-6 的設計）；主題頁的狀態字樣仍是英文；「最近／追蹤」入口還沒做。
 
 ## T7 管理員上傳指引並建立索引
 
 1. 打開 ebm-rag 上傳頁；第一次使用時頁面內登入（2 步，`06-upload-signin`）。
-2. 按「Choose PDF」→ 在檔案視窗挑檔 → 按「Extract」→ 確認對話框按「Start extraction」（4 步，`06-upload-idle`）。
-   沒選檔就按 Extract 時，錯誤寫在檔案欄旁（`06-upload-no-file-error`）。處理分五個階段顯示，可以中途停止（有確認）。
+2. 按「選擇 PDF」→ 在檔案視窗挑檔 → 按「開始擷取」→ 確認對話框按「開始擷取」（4 步，`06-upload-idle`）。
+   沒選檔就按「開始擷取」時，錯誤寫在檔案欄旁（`06-upload-no-file-error`）。處理分五個階段顯示，可以中途停止（有確認）；
+   沒有在處理時不顯示「停止處理」（Fix 4，審查 M4；test_16）。上傳頁與頁首已改成中文，頁首只有一個「管理後台」入口。
 3. 到 Admin → RAG Operations：填 Citation、DOI、年份、科別、疾病等欄位，按 Index（`07-admin-rag-operations`）。
    額外的 `external_meta` JSON 變成選填。文獻清單在 `07-admin-literature`，系統狀態在 `07-admin-system`。
 
 差距：e2e 環境沒有 OCR／版面模型，所以沒有實際跑完五個階段，也沒有處理中的截圖；整個流程的實測步驟數還沒量。
+Admin 頁（ebm-rag `/admin`）的分頁、表單與欄位錯誤仍是英文，只有查詢結果摘要改成中文。
 
 ## T8 管理員查燈號原因（5 步）
 
 1. Admin → 切到 RAG Operations 分頁（1 步；分頁可用鍵盤左右鍵切換）。
 2. Query Tester 填問題、ICD-10、處置（3 步）→ 按 Run（1 步）。
-3. 結果有帶文字的燈號徽章、主張表格，以及給工程師看的原始 JSON（`07-admin-query-result`）。
+3. 結果：帶文字的燈號徽章與白話說明、「這次回答有 N 條證據主張、M 個需要注意的地方」、提醒的白話原因、
+   主張表格（主題、證據強度用白話、引用段落；表格在自己的捲動框裡，390 px 時整頁不會被撐寬），
+   `status=`、分數、查詢計畫、驗證器與原始代碼收進預設收合的「技術細節（維運用）」（Fix 4，審查 M5；
+   `07-admin-query-result`、整頁 `07-admin-query-result-full`，test_17 在查詢之後量寬度）。
+   下面仍有給工程師看的原始 JSON 框。
    欄位錯誤（空白問題、ICD 格式錯）寫在欄位旁，什麼都不會送出（`07-admin-query-field-error`）。
 
 差距：`case_context` 與 `filters` 仍是 JSON 文字框（有預設值，可以不改）；對標的「從病例紀錄點『為什麼』2 步看完」
-還沒做；表格仍顯示 `Level_1` 這類代碼（這是工程頁）。
+還沒做；表單文字仍是英文；引用段落欄顯示的是段落編號（例如 `SYN_AF:chunk:000001`）。
+
+## T9 桌面浮窗（llmxx-client/apps/thin-capture-client）
+
+1. 醫師在 HIS 按 Ctrl+Alt+G；浮窗顯示燈號（圖示＋文字＋顏色）、診斷、ICD、處置與一句結論；點一下展開詳情。
+2. 只有橘燈「先覆核」時浮窗才 always-on-top；綠／黃／灰是一般視窗，不擋 HIS（Fix 4，審查 M2）。
+3. 灰色和網頁同一個意思：「○ 無法判讀」；送出後還在等結果時另顯示「… 處理中」（`10-desktop-gray`、`10-desktop-pending`）。
+4. 展開區的文獻名稱是連結，點了打開網頁版結果頁（`/demo/latest`，同一把工作站金鑰）看引用原文（1 步）。
+   浮窗本身不顯示原文段落。
+5. 綠／黃／橘燈時下方有「採用」（1 步）與「不採用」→ 選原因 → 「送出不採用」（3 步）；原因和網頁相同，
+   選「其他」要寫說明；送到伺服器的回饋 API（`10-desktop-orange-override`）。灰燈與處理中不問採用。
+
+差距：這些在 Windows 實機上沒有操作過，只用 Qt offscreen 繪圖與單元測試確認；CI 沒有安裝 PySide6，
+所以浮窗視窗測試在 CI 會跳過（純函式與回饋 API 測試在 CI 有跑）。回饋是同步送出（最多等 5 秒）。
 
 ## 其他畫面
 
@@ -119,11 +153,16 @@
   e2e 沒有種草稿，所以審核流程（對標約 6 步）沒有實測。
 - LAVA 設定（營運設定頁）：`09-llm-setup`。
 
-## 截圖清單（33 個狀態 × 2 種寬度 = 66 張）
+## 截圖清單（Fix 4：網頁 36 個狀態 × 2 種寬度 = 72 張，加桌面浮窗 5 張）
 
 01-doctor-signin、01-doctor-signin-error、01-doctor-empty、01-doctor-orange、01-doctor-orange-full、01-doctor-citation、
+01-doctor-orange-bleeding-words、01-doctor-other-workstation、
 01-doctor-green、02-feedback-override-error、02-feedback-override-saved、02-feedback-accept-saved、03-doctor-missing-icd、
 03-doctor-service-down、04-medpilot-open、04-medpilot-signin、04-medpilot-service-down、04-medpilot-answer、
 04-medpilot-citation、04-medpilot-loading、04-medpilot-insufficient、04-medpilot-empty-question、05-home-specialties、
 05-home-tree、05-topic-af、06-upload-signin、06-upload-idle、06-upload-no-file-error、07-admin-literature、
-07-admin-rag-operations、07-admin-query-field-error、07-admin-query-result、07-admin-system、08-review-admin、09-llm-setup。
+07-admin-rag-operations、07-admin-query-field-error、07-admin-query-result、07-admin-query-result-full、07-admin-system、
+08-review-admin、09-llm-setup。
+
+桌面浮窗（單張，浮窗本身的大小）：10-desktop-orange-expanded、10-desktop-orange-override、10-desktop-green、
+10-desktop-gray、10-desktop-pending。
