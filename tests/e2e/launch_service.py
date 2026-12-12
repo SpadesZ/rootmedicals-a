@@ -11,7 +11,10 @@
 安全邊界: 只用合成病例與合成文獻；不呼叫真實 LLM；不寫 repo 內的 ebm-rag/llmxx-server 資料夾。
 維護提醒: llmebm 的 ebm_knowledge.db / specialty.db 路徑在 import 時固定（llmebm/data/system，已 gitignore），
          這兩個是科別樹種子資料，測試只讀不寫。
-版本: v0.3（2026-12-12：假來源改成跟 retriever._merge_hits 一樣的形狀，標題／期刊／年份只在 payload 裡）
+版本: v0.4（2026-12-12 Round 3 Fix-4，審查 r3a M6：假驗證器不再永遠說 supported——病例或問題含
+      VERIFIER_UNSUPPORTED_MARKER 時回 unsupported、含 VERIFIER_CONTRADICTED_MARKER 時回 contradicted，
+      e2e 才測得到「驗證沒過 → 不能綠燈」這條路；llmxx-server 可讀 ROOTMEDICALS_CLIENT_KEYS_FILE 的具名金鑰）
+      v0.3（2026-12-12：假來源改成跟 retriever._merge_hits 一樣的形狀，標題／期刊／年份只在 payload 裡）
       v0.2（2026-12-12：檢索遇到 slow-demo 會等 8 秒，讓截圖抓得到進度／取消狀態）
   v0.1（2026-12-11 Round 3 Fix-3 建立）
 """
@@ -79,6 +82,10 @@ def real_hit(meta: dict) -> dict:
 AF_CHUNK = real_hit(AF_CHUNK)
 AR_CHUNK = real_hit(AR_CHUNK)
 LOW_CHUNK = real_hit(LOW_CHUNK)
+
+# Fix-4 M6：放在病例（P 欄）或 Medpilot 問題裡的合成標記，讓假驗證器說「不支持」或「矛盾」。
+VERIFIER_UNSUPPORTED_MARKER = "synthetic-verifier-says-unsupported"
+VERIFIER_CONTRADICTED_MARKER = "synthetic-verifier-says-contradicted"
 
 AF_CLAIM = "Apixaban is recommended for stroke prevention in atrial fibrillation."
 AR_CLAIM = "Intranasal corticosteroids are recommended as first line maintenance therapy for allergic rhinitis."
@@ -167,9 +174,13 @@ def _ebm_rag_app(data_dir: pathlib.Path):
             return type(exc).__name__
 
     async def fake_verifier(payload):
+        # Fix-4 M6：依病例裡的合成標記決定判定，讓 e2e 也走得到「驗證沒過」的路徑。
+        seen = json.dumps({key: payload.get(key) for key in ("dx_summary", "case_context")}, ensure_ascii=False)
+        verdict = ("contradicted" if VERIFIER_CONTRADICTED_MARKER in seen
+                   else "unsupported" if VERIFIER_UNSUPPORTED_MARKER in seen else "supported")
         return {"status": "ok", "model": {"provider": "synthetic", "model_id": "synthetic-verifier"},
-                "claims": [{"claim_index": spec["claim_index"], "support": "supported",
-                            "supporting_chunk_ids": list(spec["cited_chunk_ids"])}
+                "claims": [{"claim_index": spec["claim_index"], "support": verdict,
+                            "supporting_chunk_ids": list(spec["cited_chunk_ids"]) if verdict == "supported" else []}
                            for spec in claim_specs(payload.get("ebm_hits") or {})]}
 
     async def ready(require_indexed_chunks=True):

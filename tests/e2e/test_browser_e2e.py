@@ -11,7 +11,9 @@
 安全邊界: 只用 harness 產生的合成金鑰與合成病例；不連真實 LLM provider。
 維護提醒: 畫面 id 改了要同步 capture_screens.py 與這裡。每個流程測試自己登入需要的服務（不依賴前一個測試的 cookie），
          結束時檢查這個頁面沒有 JS 錯誤。
-版本: v0.3（2026-12-12：來源卡要顯示指引名稱；test_11 只放行自己造成的 Medpilot 503）
+版本: v0.4（2026-12-12 Round 3 Fix-4：test_12 出血寫法（C1）、test_13 驗證器說不支持（M6）、test_14 缺 ICD（M1）、
+      test_15 別的工作站看不到病例（H1））
+      v0.3（2026-12-12：來源卡要顯示指引名稱；test_11 只放行自己造成的 Medpilot 503）
       v0.2（2026-12-12 Round 3 Fix-3：審查 WIP 後修正——等待「預期文字」而不是任何文字（避免讀到「儲存中…」）、
       回饋 API 用伺服器配的 session id、Medpilot 用實際的 class（medpilot-evidence_answer / medpilot-insufficient_evidence）、
       流程測試各自登入、流程結束檢查 JS 錯誤、失敗時把服務 log 與截圖存到 ROOTMEDICALS_E2E_ARTIFACTS）
@@ -453,3 +455,114 @@ def test_11_evidence_service_down_reads_as_not_evaluable_not_as_a_clinical_light
     # The 503 from the Medpilot query while ebm-rag was stopped is the failure this test causes on purpose.
     assert_no_js_errors(driver, expected_failed_requests=("/api/v1/medpilot/query - Failed to load resource: "
                                                           "the server responded with a status of 503",))
+
+
+# ---------------------------------------------------------------------------------------------
+# Round 3 Fix-4 (review r3a): safety gate wording, verifier "not supported", missing ICD, per-workstation cases
+# ---------------------------------------------------------------------------------------------
+# The exact history strings that were GREEN + evidence_backed at c5a9670 (review r3a C1).
+C1_REVIEWER_HISTORIES = (
+    "Denies chest pain and reports active gastrointestinal bleeding",
+    "No fever and active bleeding from gastric ulcer",
+    "Not on aspirin now major bleeding last week",
+    "目前活動性腸胃道出血",
+    "上週顱內出血",
+    "active UGIB",
+    "s/p ICH",
+)
+
+
+def test_12_bleeding_history_in_other_words_is_orange_on_the_doctor_page(stack, driver):
+    """C1 / M6: an anticoagulant with bleeding written as a clause, in Chinese or as an abbreviation is never green."""
+    for index, history in enumerate(C1_REVIEWER_HISTORIES):
+        case = dict(H.AF_BLEEDING_CASE, s=history)
+        gate = stack.seed_intake(H.synthetic_intake(f"e2e-c1-{index}", **case))["final_gate"]
+        assert gate["light_color"] == "orange" and gate["evidence_backed"] is False, (history, gate)
+    # The doctor sees the last one (s/p ICH) as 「先覆核」 with the plain-words reason.
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest")
+    assert doctor_light(driver) == "orange"
+    assert "先覆核" in text_present(driver, "conclusion")
+    assert "禁忌或高風險" in driver.find_element(By.ID, "reasons").text
+    assert "ICH" in driver.find_element(By.ID, "hxValue").text
+    assert_no_js_errors(driver)
+
+
+def test_13_verifier_saying_not_supported_is_never_green(stack, driver):
+    """M6: the fake verifier can now say "unsupported" / "contradicted"; the same evidence is then not green."""
+    import launch_service as L
+
+    contradicted = dict(H.AR_CASE, tx="Intranasal corticosteroid spray daily " + L.VERIFIER_CONTRADICTED_MARKER)
+    gate = stack.seed_intake(H.synthetic_intake("e2e-verifier-contradicted", **contradicted))["final_gate"]
+    assert gate["light_color"] != "green" and gate["evidence_backed"] is False, gate
+    unsupported = dict(H.AR_CASE, tx="Intranasal corticosteroid spray daily " + L.VERIFIER_UNSUPPORTED_MARKER)
+    gate = stack.seed_intake(H.synthetic_intake("e2e-verifier-unsupported", **unsupported))["final_gate"]
+    assert gate["light_color"] == "yellow" and gate["evidence_backed"] is False, gate
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest")
+    assert doctor_light(driver) == "yellow"
+    assert text_present(driver, "conclusion").startswith("需確認")
+    assert "未被其引用的證據支持" in driver.find_element(By.ID, "reasons").text or \
+        "支持度不足" in driver.find_element(By.ID, "reasons").text
+    assert_no_js_errors(driver)
+
+
+def test_14_missing_icd_says_what_to_add_not_refresh(stack, driver):
+    """M1: a missing ICD-10 code is a data problem; the gray state says what to add and does not blame the system."""
+    stack.seed_intake(H.synthetic_intake("e2e-missing-icd", **dict(H.AR_CASE, icd="")))
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest")
+    assert doctor_light(driver) == "gray"
+    conclusion = text_contains(driver, "conclusion", "ICD-10")
+    assert "重新擷取送出" in conclusion, conclusion
+    assert "重新整理" not in conclusion and "系統這次無法完成" not in conclusion, conclusion
+    assert_no_js_errors(driver)
+
+
+def _sign_in_with(driver, key: str) -> None:
+    field = visible(driver, By.ID, "rm-signin-key")
+    field.clear()
+    field.send_keys(key)
+    driver.find_element(By.ID, "rm-signin-submit").click()
+    wait(driver).until(EC.invisibility_of_element_located((By.ID, "rm-signin-dialog")))
+
+
+def _sign_out(driver) -> None:
+    driver.find_element(By.ID, "signOutBtn").click()
+    wait(driver).until(lambda d: d.find_elements(By.ID, "signInBtn") or d.find_elements(By.ID, "rm-signin-dialog"))
+
+
+def test_15_another_workstation_never_sees_this_case(stack, driver):
+    """H1: the doctor page and session APIs only show cases sent with the same workstation key."""
+    import json
+    import urllib.error
+    import urllib.request
+
+    marker = "Synthetic ward A history 8841"
+    case = dict(H.AF_BLEEDING_CASE, s=marker + ". Active gastrointestinal bleeding.")
+    session_a = stack.seed_intake(H.synthetic_intake("e2e-ward-a-case", **case), key=H.WARD_KEYS["e2e-ward-a"])["session_id"]
+    # Ward B (another named key) and the master key: 404 for the session, its events and its feedback.
+    for key in (H.WARD_KEYS["e2e-ward-b"], H.KEYS["LLMXX_SERVER_API_KEY"]):
+        for path, body in ((f"/api/sessions/{session_a}", None), (f"/api/sessions/{session_a}/events", None),
+                           (f"/api/sessions/{session_a}/feedback", {"outcome": "accepted"})):
+            data = json.dumps(body).encode() if body else None
+            req = urllib.request.Request(stack.url("llmxx-server", path), data=data, method="POST" if body else "GET",
+                                         headers={"Content-Type": "application/json", "X-API-Key": key})
+            with pytest.raises(urllib.error.HTTPError) as info:
+                urllib.request.urlopen(req, timeout=10)
+            assert info.value.code == 404, (path, info.value.code)
+
+    open_page(driver, stack, "llmxx-server", "/demo/latest")
+    if not driver.find_elements(By.ID, "rm-signin-dialog"):
+        _sign_out(driver)
+        open_page(driver, stack, "llmxx-server", "/demo/latest")
+    _sign_in_with(driver, H.WARD_KEYS["e2e-ward-b"])
+    open_page(driver, stack, "llmxx-server", "/demo/latest")
+    state = text_contains(driver, "pageStateText", "這個登入身分還沒有病例")
+    assert marker not in driver.find_element(By.TAG_NAME, "body").text, state
+    _sign_out(driver)
+    open_page(driver, stack, "llmxx-server", "/demo/latest")
+    _sign_in_with(driver, H.WARD_KEYS["e2e-ward-a"])
+    open_page(driver, stack, "llmxx-server", "/demo/latest")
+    assert doctor_light(driver) == "orange"
+    assert marker in driver.find_element(By.ID, "hxValue").text
+    assert "e2e-ward-a" in text_present(driver, "caseMeta")
+    _sign_out(driver)  # leave the browser signed out for later tests
+    assert_no_js_errors(driver)

@@ -10,7 +10,9 @@
 錯誤收集的限制: Chrome 用 CDP 在頁面 script 之前裝 hook，並讀瀏覽器 log（javascript / console-api / security 來源，
   以及 5xx 的 network 失敗）；WebKitGTK 沒有對應 API，只能在 load 之後裝 hook，所以載入當下的錯誤只有 CI 的 Chrome 抓得到。
 維護提醒: 新增服務時，同步 SERVICES 與 launch_service.BUILDERS。
-版本: v0.2（2026-12-12 Round 3 Fix-3：審查 WIP 後修正——seed 回傳伺服器 session id、Chrome 用 runner 內建
+版本: v0.3（2026-12-12 Round 3 Fix-4：llmxx-server 多兩把具名工作站金鑰（WARD_KEYS，審查 r3a H1 的跨 client 測試）；
+  seed_intake 可指定金鑰；set_viewport 在 WebKitGTK 視窗不能再縮時改用 CSS 寬度模擬（審查 L7））
+  v0.2（2026-12-12 Round 3 Fix-3：審查 WIP 後修正——seed 回傳伺服器 session id、Chrome 用 runner 內建
   chromedriver、axe 版本固定、服務啟動失敗時印出 log、Chrome log 只把 JS／CSP／5xx 當錯誤）
   v0.1（2026-12-11 建立，WIP 未審查）
 """
@@ -39,6 +41,8 @@ KEYS = {
     "LLMXX_SERVER_API_KEY": "synthetic-e2e-llmxx-key-00000000",
 }
 SERVICE_KEY = {"ebm-rag": "EBM_RAG_API_KEY", "llmebm": "LLMEBM_API_KEY", "llmxx-server": "LLMXX_SERVER_API_KEY"}
+# Fix-4 H1：兩個工作站各有自己的具名 llmxx-server 金鑰（合成值）；session 只屬於送出它的那把金鑰。
+WARD_KEYS = {"e2e-ward-a": "synthetic-e2e-ward-a-key-0000000", "e2e-ward-b": "synthetic-e2e-ward-b-key-0000000"}
 
 
 def free_port() -> int:
@@ -80,6 +84,7 @@ class Stack:
             "LLMXX_RAG_CHECK_URL": self.url("ebm-rag", "/api/v1/rag/check"),
             "LLMXX_PATIENT_HMAC_KEY": "synthetic-e2e-hmac-key-0000000000",
             "PYTHONUNBUFFERED": "1",
+            "ROOTMEDICALS_CLIENT_KEYS_FILE": str(self._write_client_keys()),
         })
         self._env = env
         for name in SERVICES:
@@ -91,6 +96,15 @@ class Stack:
             self.stop()
             raise RuntimeError(f"{exc}\n{self.logs()}") from exc
         return self
+
+    def _write_client_keys(self) -> pathlib.Path:
+        import hashlib
+
+        path = self.root / "client_keys.json"
+        entries = [{"client_id": cid, "sha256": hashlib.sha256(key.encode()).hexdigest(),
+                    "services": ["LLMXX_SERVER_API_KEY"], "revoked": False} for cid, key in WARD_KEYS.items()]
+        path.write_text(json.dumps({"clients": entries}), encoding="utf-8")
+        return path
 
     def _spawn(self, name: str) -> None:
         log = open(self.root / f"{name}.log", "a", encoding="utf-8")
@@ -130,15 +144,17 @@ class Stack:
             except subprocess.TimeoutExpired:
                 proc.kill()
 
-    def post_json(self, service: str, path: str, body: dict) -> dict:
+    def post_json(self, service: str, path: str, body: dict, key: str | None = None) -> dict:
         req = urllib.request.Request(self.url(service, path), data=json.dumps(body).encode("utf-8"), method="POST",
-                                     headers={"Content-Type": "application/json", "X-API-Key": KEYS[SERVICE_KEY[service]]})
+                                     headers={"Content-Type": "application/json",
+                                              "X-API-Key": key or KEYS[SERVICE_KEY[service]]})
         with urllib.request.urlopen(req, timeout=60) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    def seed_intake(self, case: dict) -> dict:
-        """POST a synthetic intake; the server assigns its own session id (returned as session_id)."""
-        result = self.post_json("llmxx-server", "/api/intake", case)
+    def seed_intake(self, case: dict, key: str | None = None) -> dict:
+        """POST a synthetic intake; the server assigns its own session id (returned as session_id).
+        key: a WARD_KEYS value to send it as that workstation (default: the service master key)."""
+        result = self.post_json("llmxx-server", "/api/intake", case, key=key)
         assert result.get("ok") and result.get("session_id"), f"intake failed: {result.get('status')} {result.get('error_code')}"
         return result
 
@@ -207,7 +223,12 @@ def set_viewport(driver, width: int, height: int) -> None:
         if not dw and not dh:
             return
         size = driver.get_window_size()
-        driver.set_window_size(size["width"] + dw, size["height"] + dh)
+        target = (max(width, size["width"] + dw), max(height, size["height"] + dh))
+        try:
+            driver.set_window_size(*target)
+        except Exception:  # noqa: BLE001 - review r3a L7: WebKitGTK sometimes rejects a resize mid-layout
+            time.sleep(0.3)
+            driver.set_window_size(width, height)
 
 
 ERROR_HOOK = """
