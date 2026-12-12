@@ -12,7 +12,7 @@
 維護提醒: 畫面 id 改了要同步 capture_screens.py 與這裡。每個流程測試自己登入需要的服務（不依賴前一個測試的 cookie），
          結束時檢查這個頁面沒有 JS 錯誤。
 版本: v0.4（2026-12-12 Round 3 Fix-4：test_12 出血寫法（C1）、test_13 驗證器說不支持（M6）、test_14 缺 ICD（M1）、
-      test_15 別的工作站看不到病例（H1））
+      test_15 別的工作站看不到病例（H1）、test_16 上傳頁中文且閒置時不顯示停止（M4）、test_17 管理查詢結果白話且 390 不撐寬（M5））
       v0.3（2026-12-12：來源卡要顯示指引名稱；test_11 只放行自己造成的 Medpilot 503）
       v0.2（2026-12-12 Round 3 Fix-3：審查 WIP 後修正——等待「預期文字」而不是任何文字（避免讀到「儲存中…」）、
       回饋 API 用伺服器配的 session id、Medpilot 用實際的 class（medpilot-evidence_answer / medpilot-insufficient_evidence）、
@@ -566,3 +566,54 @@ def test_15_another_workstation_never_sees_this_case(stack, driver):
     assert "e2e-ward-a" in text_present(driver, "caseMeta")
     _sign_out(driver)  # leave the browser signed out for later tests
     assert_no_js_errors(driver)
+
+
+def test_16_upload_page_is_chinese_and_stop_is_hidden_while_idle(stack, driver):
+    """r3a M4: the upload page speaks the doctor's language; "停止處理" only shows while a file is being processed;
+    the header has one admin link, not two."""
+    open_signed_in(driver, stack, "ebm-rag", "/")
+    assert driver.find_element(By.TAG_NAME, "html").get_attribute("lang") == "zh-Hant"
+    assert driver.find_element(By.ID, "btn-execute").text.strip() == "開始擷取"
+    stop = driver.find_elements(By.ID, "btn-cancel-run")
+    assert not stop or not stop[0].is_displayed(), "the stop button is visible while nothing is being processed"
+    admin_links = [a for a in driver.find_elements(By.CSS_SELECTOR, "a[href='/admin']") if a.is_displayed()]
+    assert len(admin_links) == 1, f"{len(admin_links)} visible admin links"
+    body = driver.find_element(By.TAG_NAME, "body").text
+    for english in ("Upload", "Execute", "Stop processing", "Processed files"):
+        assert english not in body, f"English UI word left on the upload page: {english!r}"
+    assert_no_js_errors(driver)
+
+
+def test_17_admin_query_result_is_plain_words_and_fits_390(stack, driver):
+    """r3a M5: after a query at 390 px the page does not get wider than the screen, and the result says what it
+    means in words (no status=ok | score=92); engineering fields stay in a collapsed technical block."""
+    H.set_viewport(driver, 390, 844)
+    try:
+        open_signed_in(driver, stack, "ebm-rag", "/admin", settle=1.5)
+        driver.find_element(By.ID, "nav-rag-tab").click()
+        run = visible(driver, By.ID, "btn-rag-query")
+        wait(driver).until(lambda d: run.is_enabled())
+        driver.find_element(By.ID, "query-dx-summary").send_keys("Atrial fibrillation, stroke prevention")
+        icd = driver.find_element(By.ID, "query-icd")
+        icd.clear()
+        icd.send_keys("I48.91")
+        driver.find_element(By.ID, "query-tx").send_keys("apixaban 5 mg bid")
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center'})", run)
+        run.click()
+        wait(driver, 30).until(lambda d: d.find_elements(By.CSS_SELECTOR, "#rag-query-status [data-light]"))
+        time.sleep(0.5)
+        scroll, inner = driver.execute_script("return [document.documentElement.scrollWidth, window.innerWidth]")
+        assert scroll <= inner, f"query result makes the page {scroll} px wide at {inner} px"
+        status = driver.find_element(By.ID, "rag-query-status").text
+        summary = driver.find_element(By.ID, "rag-query-summary")
+        visible_text = driver.execute_script(
+            "const c = arguments[0].cloneNode(true); c.querySelectorAll('details').forEach(d => d.remove());"
+            "return c.innerText;", summary)
+        for engineering in ("status=", "score=", "(status:", "query_plan", "demo_verifier"):
+            assert engineering not in status and engineering not in visible_text, (engineering, status, visible_text)
+        assert "證據主張" in visible_text, visible_text
+        details = summary.find_elements(By.CSS_SELECTOR, "details")
+        assert details and details[0].get_attribute("open") is None, "technical details must start collapsed"
+        assert_no_js_errors(driver)
+    finally:
+        H.set_viewport(driver, *WIDTHS[0])

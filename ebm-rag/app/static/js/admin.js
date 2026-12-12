@@ -1,7 +1,8 @@
 /*
  * 檔案路徑: rootmedicals-a/ebm-rag/app/static/js/admin.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v2.6（Round 3 Fix-3, 2026-12-11）
+ * 版本: v2.7（Round 3 Fix-4, 2026-12-12）：查詢結果改成白話（燈號說明、證據強度用共用文字），不再把 status=ok/score=92 給醫師看；證據表放在自己的捲動容器；查詢計畫/驗證器/提醒代碼收進「技術細節」。
+ * 前版: v2.6（Round 3 Fix-3, 2026-12-11）
  * 說明: RAG 管理介面前端靜態資源。
  * 交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
  * ----------------------------------------------------------------------------------------------------
@@ -10,7 +11,9 @@
 /*
 File Path: ebm-rag/app/static/js/admin.js
 Timestamp: 2026-06-15
-Version: v2.6 (Round 3 Fix-3: tabs are real ARIA tabs with arrow keys; Knowledge Index and Query Tester are forms that
+Version: v2.7 (Round 3 Fix-4: query result in plain words; table scrolls inside its own box at 390px; engineering
+         fields moved into a collapsed "技術細節" block)
+Previous: v2.6 (Round 3 Fix-3: tabs are real ARIA tabs with arrow keys; Knowledge Index and Query Tester are forms that
          build the JSON (raw JSON stays under "Advanced"); validation errors are shown next to each field; the query
          light uses the shared RMUI scheme, so any unknown light is gray "cannot assess" instead of yellow; delete
          failures are shown in the dialog instead of alert(); history shows empty/error states)
@@ -1175,9 +1178,10 @@ document.addEventListener("DOMContentLoaded", () => {
             const lightBadge = window.RMUI.lightBadge(light);
             lightBadge.style.marginRight = '8px';
             const shown = window.RMUI.normalizeLight(light);
+            // Fix-4 M5：狀態列只放白話（燈號說明或已驗證的結論），不放 status=ok 這類工程字串。
             const statusText = document.createTextNode(shown === 'green' && payload.evidence_backed !== false
-                ? (payload.short_comment || 'Query completed')
-                : `${window.RMUI.light(light).hint} (status: ${payload.status || 'unknown'})`);
+                ? (payload.short_comment || window.RMUI.light(light).hint)
+                : window.RMUI.light(light).hint);
             ragQueryStatus.appendChild(lightBadge);
             ragQueryStatus.appendChild(statusText);
         }
@@ -1189,59 +1193,39 @@ document.addEventListener("DOMContentLoaded", () => {
             const demoVerifier = isPlainObject(payload.demo_verifier)
                 ? payload.demo_verifier
                 : (isPlainObject(payload.demo_candidate?.ebm_hits?.demo_verifier) ? payload.demo_candidate.ebm_hits.demo_verifier : {});
-            const title = document.createElement('div');
-            const scoreText = Number.isFinite(Number(payload.llmaaj_score)) ? ` | score=${Number(payload.llmaaj_score)}` : '';
-            title.textContent = `status=${payload.status || 'unknown'}${scoreText} | sources=${comments.length} | warnings=${warnings.length}`;
+            const reasonCodes = warnings.map((warning) => warning.code || '').filter(Boolean);
+
+            // Fix-4 M5：第一行用白話說「幾條證據主張、幾個提醒」，提醒用共用的固定說明文字。
+            const title = document.createElement('p');
+            title.className = 'rag-summary-lead';
+            title.textContent = `這次回答有 ${comments.length} 條證據主張、${warnings.length} 個需要注意的地方。`;
             ragQuerySummary.appendChild(title);
-
-            if (queryId !== '') {
-                const queryIdLine = document.createElement('div');
-                queryIdLine.style.marginTop = '6px';
-                queryIdLine.textContent = `Query ID: ${queryId}`;
-                ragQuerySummary.appendChild(queryIdLine);
-            }
-
-            if (Object.keys(demoVerifier).length > 0) {
-                const verifierLine = document.createElement('div');
-                verifierLine.style.marginTop = '6px';
-                verifierLine.style.color = demoVerifier.verdict === 'pass' ? '#065f46' : '#92400e';
-                const hardFails = Array.isArray(demoVerifier.hard_fail_reasons) && demoVerifier.hard_fail_reasons.length > 0
-                    ? ` | hard_fail=${demoVerifier.hard_fail_reasons.join(',')}`
-                    : '';
-                verifierLine.textContent = `demo_verifier=${demoVerifier.verdict || 'unknown'} | display=${demoVerifier.display_mode || 'unknown'} | verifier_score=${demoVerifier.score ?? 'n/a'}${hardFails}`;
-                ragQuerySummary.appendChild(verifierLine);
-            }
-
-            if (Object.keys(queryPlan).length > 0) {
-                const queryPlanLine = document.createElement('div');
-                queryPlanLine.style.marginTop = '6px';
-                const totalQueries = Array.isArray(queryPlan.queries) ? queryPlan.queries.length : 0;
-                queryPlanLine.textContent = `query_plan=${queryPlan.mode || 'unknown'} | source=${queryPlan.source || 'unknown'} | total_queries=${totalQueries} | llm_status=${queryPlan.llm_status || 'unknown'}`;
-                ragQuerySummary.appendChild(queryPlanLine);
-                if (queryPlan.fallback_reason) {
-                    const fallbackLine = document.createElement('div');
-                    fallbackLine.style.marginTop = '4px';
-                    fallbackLine.style.color = '#92400e';
-                    fallbackLine.textContent = `query_fallback=${queryPlan.fallback_reason}`;
-                    ragQuerySummary.appendChild(fallbackLine);
-                }
-            }
-
-            if (warnings.length > 0) {
-                const warningLine = document.createElement('div');
-                warningLine.style.marginTop = '6px';
-                warningLine.style.color = '#92400e';
-                warningLine.textContent = `warnings: ${warnings.map((warning) => warning.code || 'warning').join(', ')}`;
-                ragQuerySummary.appendChild(warningLine);
+            const plainReasons = window.RMUI.orderedReasons(reasonCodes);
+            if (plainReasons.length > 0) {
+                const reasonList = document.createElement('ul');
+                reasonList.className = 'rag-summary-reasons';
+                plainReasons.forEach((reason) => {
+                    const item = document.createElement('li');
+                    item.textContent = reason;
+                    reasonList.appendChild(item);
+                });
+                ragQuerySummary.appendChild(reasonList);
             }
 
             if (comments.length > 0) {
+                // 窄螢幕時表格在自己的容器裡捲動，不撐寬整頁（F4）。
+                const scroller = document.createElement('div');
+                scroller.className = 'rag-summary-scroll';
+                scroller.tabIndex = 0;
+                scroller.setAttribute('role', 'region');
+                scroller.setAttribute('aria-label', '證據主張表');
                 const table = document.createElement('table');
                 table.className = 'rag-summary-table';
                 const thead = document.createElement('thead');
                 const headRow = document.createElement('tr');
-                ['Topic', 'Evidence', 'Grade', 'Sources'].forEach((label) => {
+                ['主題', '證據強度', '引用段落'].forEach((label) => {
                     const th = document.createElement('th');
+                    th.scope = 'col';
                     th.textContent = label;
                     headRow.appendChild(th);
                 });
@@ -1252,15 +1236,47 @@ document.addEventListener("DOMContentLoaded", () => {
                     const sources = Array.isArray(comment.sources) ? comment.sources : [];
                     const sourceText = sources.map((source) => source.chunk_id || '').filter(Boolean).join(', ');
                     appendQuerySummaryRow(tbodyElement, [
-                        comment.topic || '',
-                        comment.evidence_level || 'unknown',
-                        comment.grade || 'unknown',
-                        sourceText || 'none'
+                        comment.topic || comment.comment || '',
+                        window.RMUI.strengthText(comment.evidence_level).replace('證據確定性：', ''),
+                        sourceText || '沒有引用'
                     ]);
                 });
                 table.appendChild(tbodyElement);
-                ragQuerySummary.appendChild(table);
+                scroller.appendChild(table);
+                ragQuerySummary.appendChild(scroller);
             }
+
+            // 工程細節（查詢代號、查詢計畫、驗證器、原始提醒代碼）收進可展開的區塊，給維運人員查問題用。
+            const details = document.createElement('details');
+            details.className = 'rag-summary-details';
+            const summaryLabel = document.createElement('summary');
+            summaryLabel.textContent = '技術細節（維運用）';
+            details.appendChild(summaryLabel);
+            const addLine = (text) => {
+                const line = document.createElement('div');
+                line.className = 'rag-summary-tech';
+                line.textContent = text;
+                details.appendChild(line);
+            };
+            if (queryId !== '') addLine(`查詢代號 Query ID：${queryId}`);
+            const scoreText = Number.isFinite(Number(payload.llmaaj_score)) ? ` | score=${Number(payload.llmaaj_score)}` : '';
+            addLine(`status=${payload.status || 'unknown'}${scoreText} | sources=${comments.length} | warnings=${warnings.length}`);
+            if (Object.keys(demoVerifier).length > 0) {
+                const hardFails = Array.isArray(demoVerifier.hard_fail_reasons) && demoVerifier.hard_fail_reasons.length > 0
+                    ? ` | hard_fail=${demoVerifier.hard_fail_reasons.join(',')}`
+                    : '';
+                addLine(`demo_verifier=${demoVerifier.verdict || 'unknown'} | display=${demoVerifier.display_mode || 'unknown'} | verifier_score=${demoVerifier.score ?? 'n/a'}${hardFails}`);
+            }
+            if (Object.keys(queryPlan).length > 0) {
+                const totalQueries = Array.isArray(queryPlan.queries) ? queryPlan.queries.length : 0;
+                addLine(`query_plan=${queryPlan.mode || 'unknown'} | source=${queryPlan.source || 'unknown'} | total_queries=${totalQueries} | llm_status=${queryPlan.llm_status || 'unknown'}`);
+                if (queryPlan.fallback_reason) addLine(`query_fallback=${queryPlan.fallback_reason}`);
+            }
+            if (reasonCodes.length > 0) addLine(`warning codes: ${reasonCodes.join(', ')}`);
+            comments.forEach((comment) => {
+                addLine(`${comment.topic || '-'}: evidence=${comment.evidence_level || 'unknown'} grade=${comment.grade || 'unknown'}`);
+            });
+            ragQuerySummary.appendChild(details);
         }
     };
 

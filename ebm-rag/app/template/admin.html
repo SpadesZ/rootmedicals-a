@@ -1,7 +1,8 @@
 <!--
   檔案路徑: rootmedicals-a/ebm-rag/app/template/admin.html
   產生時間: 2026-06-17 16:10 +08:00
-  版本: v0.3（Round 3 Fix-3, 2026-12-11）：刪除鈕對比 AA；RAG 面板 390px 不再水平溢位；分頁改成 tablist/button；索引與查詢改用表單（JSON 收進 Advanced）；不再預填某份 AF 指引的 Level_1 身分；字級 ≥14px、對比 AA。
+  版本: v0.4（Round 3 Fix-4, 2026-12-12）：查詢結果改成白話（不顯示 status=ok/score=92），證據表在自己的捲動容器內，390px 整頁不再被撐寬；技術細節收進可展開區塊。
+  前版 v0.3（Round 3 Fix-3, 2026-12-11）：刪除鈕對比 AA；RAG 面板 390px 不再水平溢位；分頁改成 tablist/button；索引與查詢改用表單（JSON 收進 Advanced）；不再預填某份 AF 指引的 Level_1 身分；字級 ≥14px、對比 AA。
   說明: RAG 管理介面 Jinja/HTML 模板。
   交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
   ----------------------------------------------------------------------------------------------------
@@ -501,6 +502,7 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             font-family: 'Fira Code', Consolas, monospace;
             font-size: 14px;
             white-space: pre-wrap;
+            overflow-wrap: anywhere;
             overflow-x: auto;
             max-height: 420px;
         }
@@ -561,6 +563,15 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
             font-size: 14px;
             color: #374151;
         }
+
+        .rag-summary-box { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+        .rag-summary-box:empty { display: none; }
+        .rag-summary-lead { margin: 0 0 6px; font-weight: 600; }
+        .rag-summary-reasons { margin: 0 0 8px; padding-left: 20px; }
+        .rag-summary-scroll { max-width: 100%; overflow-x: auto; }
+        .rag-summary-details { margin-top: 10px; }
+        .rag-summary-details summary { cursor: pointer; color: #374151; }
+        .rag-summary-tech { font-family: 'Fira Code', Consolas, monospace; font-size: 14px; color: #4b5563; margin-top: 4px; }
 
         .rag-summary-table {
             width: 100%;
@@ -898,6 +909,6 @@ Description: RAG Admin 管理工作台。新增 readiness panel、demo verifier 
         </div>
     </div>
 
-    <script src="/static/js/admin.js?v=20261211-r3"></script>
+    <script src="/static/js/admin.js?v=20261212-fix4"></script>
 </body>
 </html>
