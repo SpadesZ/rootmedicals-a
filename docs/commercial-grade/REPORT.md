@@ -262,6 +262,23 @@ Round 3 review b（60/100，原始 70，Critical 封頂）與 SAI 稽核 r2（80
 沒修（PROJECT_STATE 第 10 項 B-20～B-22）：r3b L-3 管理端 RAG Operations 頁英文與原始 JSON（D13）；r3b L-4 早已有測試（`test_m5_session_retention.py`）；數值型檢驗值的閘門、Medpilot 答案第一句的改寫、片語表的臨床審閱（要醫師，G11）。
 CI：最後一個改程式或 SAI 的 commit 2a6d9d5，run 48983927312 success（pip-audit orjson 照舊只報告）；中間 62eb1f7 的 run 有一次 e2e test_05 時間差失敗，2a6d9d5 修測試。最後 HEAD 看 PROJECT_STATE 第 2、7 項。截圖與 axe-core 4.14.1 結果在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix5/`（1280 與 390，0 個違規）。
 
+### Phase 4 Round 3 Fix 6：依 Round 3 review c 與 SAI 稽核 r3 修正（Rootmedicals，9258461 之後）
+
+Round 3 review c（78/100，有 open High，上限 80）與 SAI 稽核 r3（80/100，原始 89，High 封頂）的分數照錄自審查報告（reported）。每個行為修正都先寫出在修正前的程式（9258461）上會失敗的測試，紅燈結果寫在 commit 訊息與 PROJECT_STATE 第 7 項。
+
+| 審查編號 | 等級 | 修了什麼 | 測試 | commit |
+|---|---|---|---|---|
+| r3c H-1 | High | 共用禁忌規則 `contraindication-rules/1.2`：中文字之間的空白、核心字 1 個編輯距離的錯字（hemmorhage、bleding、melana）、OCR 字母混淆（bIeeding、bleeiing、rn／m）都抓得到，寬容比對只會多抓；新字根 anaphyla*、無法止血、潛血陽性等；否定範圍遇到 until／since／except／直到／除了就結束；片語表 128 列 | `ebm-rag/tests/test_fix6_hard_gate_tolerant.py`（審查者探針、錯字／OCR／中文空白的性質測試、真實英文字不誤中）、`tests/test_fix5_hard_gate_phrase_table.py`、e2e test_23 | 7010b88 |
+| r3c H-1、SAI r3 H-1 | High | 綠燈畫面（醫師頁、Medpilot、桌面浮窗）寫出範圍：「綠燈不代表沒有禁忌。系統的禁忌檢查只認得常見寫法，而且只檢查出血與過敏性休克……請醫師自己核對病史。」；SAI A-10 寫明這是「出血／過敏性休克禁忌硬閘門」，懷孕、機械瓣、腎／肝功能不全、一般藥物過敏、交互作用都**沒有**檢查（沒有新增這些規則） | `tests/test_fix6_green_scope_and_ui.py::GreenScopeNoteTests`、`ebm-rag/tests/test_fix6_known_green_scope.py`（範圍紀錄：斷言這些現在是綠燈）、e2e test_24 | a3d2859、7010b88、SAI commit |
+| r3c M-2 | Medium | OCR 路徑不在閘門前截短（原本每個欄位截到 700 字且沒記錄）；截短只由 `clinical_mapper.py` 做，記 `truncated_fields`、不給綠燈 | `llmxx-server/tests/test_fix6_ocr_full_text.py` | 0e5a76c |
+| r3c M-1 | Medium | 管理端四個可捲動的 JSON 結果框鍵盤可聚焦、有名字、有焦點外框（axe `scrollable-region-focusable`） | `tests/test_fix6_green_scope_and_ui.py::AdminJsonBoxFocusTests`、e2e test_25（查詢後在 1280 與 390 跑 axe） | a3d2859 |
+| SAI r3 M-1 | Medium | 文件寫實際行為：Medpilot 的問題只要提到出血（包括一般文獻問題）就是橘燈；行為沒改，列入擁有者待決 P4 與待辦 B-24（SAI A-11） | — | SAI commit |
+| SAI r3 L-5 | Low | 刪掉沒有任何服務產生的 UI 原因代碼 `medpilot_question_hard_contraindication`，加測試要求每個 UI 原因代碼都有產生者 | `tests/test_fix6_green_scope_and_ui.py::ReasonCodesHaveProducersTests` | a3d2859 |
+| SAI r3 L-1～L-4、L-6；r3c L-2 | Low | SAI v0.1.3-proposed（A-10～A-12）：v0.1.0 的最後文字 b837679、保存期限可設定的範圍與提議上限；PROJECT_STATE：第 14 項時間、OD-15 與 P12 改中文、B-09、RJ-12～RJ-15、Track 1 重跑、`test_fix5_health_scope.py` 是鎖定測試不是先紅後綠 | — | SAI commit |
+
+沒修（PROJECT_STATE 第 10 項 B-23～B-25）：出血以外的禁忌規則（要醫師定規則、擁有者核准，P14）；Medpilot 只在描述病人時才算（P4）；r3c L-1 admin Query Tester 參數、L-3 390 上傳清單、L-4 Medpilot 橘燈第一句、L-5 英文頁面。
+本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e 31 個（WebKitGTK）全過；Track 1 E 組數字不變。CI 與最後 HEAD 看 PROJECT_STATE 第 2、7 項。截圖與 axe-core 4.14.1 結果在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix6/`（1280 與 390，0 個違規）。
+
 ## 4. 上線前一定要知道的事（部署影響）
 
 1. **ASR、Rootmedicals（ebm-rag、llmxx-server、llmebm）現在沒設金鑰就拒絕所有請求。**

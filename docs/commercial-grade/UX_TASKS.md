@@ -53,7 +53,10 @@
    一樣是橘燈「先覆核」（Fix 4，審查 C1；`01-doctor-orange-bleeding-words`，test_12）。**範圍**（Fix 5 更正，審查 r3b M-1）：
    這只對詞表與字根收錄的寫法成立（片語表 `tests/fixtures/hard_gate_bleeding_phrases.tsv`，例如柏油便、tarry stool、
    coffee-ground emesis、腦溢血、hemoptysis 都在表裡，Fix 5 才加上）；詞表外的寫法、錯字與數值型的檢驗值（Hb、血小板、INR）
-   不會被認出（PROJECT_STATE D19）。
+   不會被認出（PROJECT_STATE D19）。Fix 6（審查 r3c H-1）：1 個字母的錯字（hemmorhage）、OCR 的中文空白（「腦 出 血」）與字形混淆（bIeeding）
+   也是橘燈（`fix6-02～04-doctor-orange-*`，test_23）；**出血以外的禁忌（懷孕、機械瓣、腎／肝功能不全、一般藥物過敏、交互作用）不檢查**
+   （PROJECT_STATE D21），所以綠燈時結論下面固定寫「綠燈不代表沒有禁忌……請醫師自己核對病史。」（`fix6-01-doctor-green-scope-note`，test_24；
+   截圖在 repo 外 fix6 資料夾）。
    病歷欄位太長、畫面只顯示前段時，那一欄標「已截斷：只顯示前段」並在值後加「…」；禁忌檢查讀全文，但這次不給綠燈，
    原因寫「病歷有欄位太長…請核對完整病歷」（Fix 5，審查 r3b C-1；`fix5-c1-doctor-truncated-*`，test_20，截圖在 repo 外 fix5 資料夾）。
 
@@ -104,6 +107,8 @@
 問題裡描述的病人有出血等禁忌時（例如「心房顫動病人上週腦溢血，現在可以開 apixaban 嗎？」），回答是橘燈「先覆核」，
 「請注意」第一條是禁忌警示，證據等級再高也不顯示綠燈「可參考」（Fix 5，審查 r3b H-1；`fix5-h1-medpilot-answer-top`，test_21）。
 差距：回答第一句仍是文獻建議的原文，沒有改寫成「這位病人不適用」（PROJECT_STATE D20）。
+綠燈回答下面也有同一段範圍說明（Fix 6，`fix6-05-medpilot-green-scope-note`，test_24）。差距：問題只要提到出血，連一般文獻問題也會是橘燈並說偵測到病人端禁忌
+（SAI 稽核 r3 M-1，PROJECT_STATE D22、B-24，等擁有者在 P4 確認）。
 其他狀態：證據不足時是灰色獨立狀態，不引用來源，列出「你可以這樣做」（`04-medpilot-insufficient`）；
 空白問題時輸入框下寫「請先輸入問題。」，並用 aria-describedby 連到輸入框（Fix 4 前只有紅框；`04-medpilot-empty-question`，test_19）；證據服務連不上時寫「暫時無法使用」並有「再試一次」，
 不顯示 Traceback 或 raw JSON（`04-medpilot-service-down`）。問題與病歷文字一律當純文字顯示（test_10）。

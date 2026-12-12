@@ -1,7 +1,7 @@
 # Rootmedicals SAI（單一權威規格）
 
-> **版本 v0.1.2-proposed（2026-12-12，Round 3 review b 與 SAI 稽核 r2 之後的 Fix 5；前一版 v0.1.1-proposed、v0.1.0-proposed 同樣未啟用）。狀態：PROPOSED，尚未啟用，等待 Owner Gate。**
-> v0.1.1 改了什麼看第 18 節 A-01～A-06；v0.1.2 新增 A-07（對齊有效 SAI 的規則）、A-08（INV-M1 可量測條件與實際範圍）、A-09（事實更正與 OD-15）。
+> **版本 v0.1.3-proposed（2026-12-12，Round 3 review c 與 SAI 稽核 r3 之後的 Fix 6；前一版 v0.1.2-proposed、v0.1.1-proposed、v0.1.0-proposed 同樣未啟用）。狀態：PROPOSED，尚未啟用，等待 Owner Gate。**
+> v0.1.1 改了什麼看第 18 節 A-01～A-06；v0.1.2 新增 A-07（對齊有效 SAI 的規則）、A-08（INV-M1 可量測條件與實際範圍）、A-09（事實更正與 OD-15）；v0.1.3 新增 A-10（禁忌硬閘門只管出血與過敏性休克、寬容比對、OCR 全文、綠燈畫面寫出範圍）、A-11（Medpilot 閘門的實際行為）、A-12（事實更正：v0.1.0 的最後文字、保存期限可設定、拿掉沒有產生者的原因代碼）。
 > 本文件是 Rootmedicals 的 SAI 候選版。擁有者核准並在下方登錄表啟用之前，它**不改變任何現行約束**：
 > 現行有約束力的是 `docs/commercial-grade/ACCEPTANCE_CRITERIA.md`（Round 1～3）與擁有者決定（第 12 節）。
 > 動態現況（分支、SHA、測試、審查分數、阻礙）一律看 repo 根目錄的 `PROJECT_STATE.md`，本文件不放會變動的數字。
@@ -11,9 +11,10 @@
 
 | SAI 版本 | 檔案 | 狀態 | 擁有者核准 | 啟用時間 | 規格 SHA |
 |---|---|---|---|---|---|
-| v0.1.0-proposed | `docs/SAI.md` | proposed（已被 v0.1.1-proposed 取代，從未啟用） | 未核准 | — | `fc888ba673458ddf4ed9187eff6753f5da617d16`（舊家 84e2999） |
+| v0.1.0-proposed | `docs/SAI.md` | proposed（已被 v0.1.1-proposed 取代，從未啟用） | 未核准 | — | 首版 `fc888ba673458ddf4ed9187eff6753f5da617d16`（舊家 84e2999）；這一版的最後文字是 `b83767942a96a019d8f9478ab4e19baeda6050d4`（c5a9670、b837679 兩次事實更正沒有改版本號，A-12 補記，審查 SAI r3 L-1） |
 | v0.1.1-proposed | `docs/SAI.md` | proposed（已被 v0.1.2-proposed 取代，從未啟用） | 未核准 | — | `9e1ed21fdcd2d54d6ea5b20644fa1b9bc29cc622`（這一版的最後文字；A-01～A-06 在 0750bae，9e1ed21 加了第 14 節「對齊有效 SAI」段落，補記為 A-07） |
-| v0.1.2-proposed | `docs/SAI.md` | proposed | 未核准 | — | 加入這一列的 commit 無法在自己裡面寫出自己的 SHA；固定 SHA 記在 `PROJECT_STATE.md` 第 1 項。之後再改本文件就是新版本（第 14 節第 8 點） |
+| v0.1.2-proposed | `docs/SAI.md` | proposed（已被 v0.1.3-proposed 取代，從未啟用） | 未核准 | — | `62eb1f75698794d61d54093850664b4b693593fd`（這一版的最後文字） |
+| v0.1.3-proposed | `docs/SAI.md` | proposed | 未核准 | — | 加入這一列的 commit 無法在自己裡面寫出自己的 SHA；固定 SHA 記在 `PROJECT_STATE.md` 第 1 項。之後再改本文件就是新版本（第 14 節第 8 點） |
 
 - **現行啟用版本：無。** 在擁有者核准前，SAI 只是候選；衝突時以 ACCEPTANCE_CRITERIA 與擁有者原話為準。
 - 新版本：在此表加一列，舊列保留不刪（第 14 節）。不另設 ACTIVE_SPEC 檔，避免兩個機制。
@@ -37,7 +38,7 @@
 | 3 | 架構與模組邊界 | proposed（依程式碼整理） |
 | 4 | 擴充與相容 | proposed |
 | 5 | 資料契約與權威來源 | proposed（內容取自已啟用條件） |
-| 6 | 醫療安全不變量 INV-M1～M9 | INV-M1～M7 activated executable（INV-M1 的 A-01、A-08 補充文字 proposed）；INV-M8 部分 proposed；INV-M9 的行為由 U5／F8 與 G6 約束並有測試，文字 proposed |
+| 6 | 醫療安全不變量 INV-M1～M9 | INV-M1～M7 activated executable（INV-M1 的 A-01、A-08、A-10 補充文字 proposed）；INV-M8 部分 proposed；INV-M9 的行為由 U5／F8 與 G6 約束並有測試，文字 proposed |
 | 7 | 安全、隱私、授權 | activated executable（M0、M5、F7）＋ proposed 補充（含 AZ-01，A-02） |
 | 8 | 階段與相依 | activated（OD-03、OD-04）＋ proposed |
 | 9 | 量化驗收條件 | activated executable（引用 ACCEPTANCE_CRITERIA） |
@@ -47,7 +48,7 @@
 | 13 | 禁止行為 | 部分 activated executable，部分 proposed |
 | 14 | 版本與啟用程序 | proposed（依擁有者治理規則 OD-12） |
 | 15～17 | 需求對照、文件權威、未解衝突 | proposed |
-| 18 | 修訂紀錄（A-01～A-09） | proposed |
+| 18 | 修訂紀錄（A-01～A-12） | proposed |
 
 ---
 
@@ -61,9 +62,9 @@
 ## 2. 產品範圍
 
 在範圍內（程式碼裡有、且有測試或 e2e）：
-1. 醫師端：thin-capture client 擷取 HIS 畫面 → llmxx-server OCR、SOAP 整理、ICD 對應 → 燈號（綠「可參考」／黃「需確認」／橘「先覆核」／灰「無法判讀」）＋結論＋引用來源 → 醫師記錄採用或不採用（含原因）。
+1. 醫師端：thin-capture client 擷取 HIS 畫面 → llmxx-server OCR、SOAP 整理、ICD 對應 → 燈號（綠「可參考」／黃「需確認」／橘「先覆核」／灰「無法判讀」）＋結論＋引用來源 → 醫師記錄採用或不採用（含原因）。〔v0.1.3-proposed，A-10〕**綠燈不代表沒有禁忌**：禁忌硬閘門只認得常見的出血與過敏性休克寫法（第 6 節 INV-M1「不在範圍」）；綠燈時醫師頁、Medpilot 與桌面浮窗的詳情會寫出這個範圍，請醫師自己核對病史。
 2. 醫師結果網頁：llmxx-server `/demo/latest`（路由名稱沿用；它顯示的是**呼叫者這把具名 client key（工作站）自己送出**的最新病例，看不到別的 client 的病例。c5a9670 以前它顯示任何 client 的最新病例，審查 r3a H1，Fix 4 修正，事實更正）。
-3. Medpilot：llmebm 的單輪證據問答，回答的每段都要命中本次檢索。〔v0.1.2-proposed，A-08，事實更正〕問題文字會當成病人資料送進 ebm-rag 的病人端禁忌硬閘門（`case_context.medpilot_question`）；命中時答案標 `safety_review`、顯示橘燈「先覆核」，證據等級再高也不顯示綠燈。197f5b8 以前 Medpilot 送的是空的 `case_context`，問題裡描述的病人（例如「上週腦溢血」）從沒經過閘門（審查 r3b H-1）。
+3. Medpilot：llmebm 的單輪證據問答，回答的每段都要命中本次檢索。〔v0.1.2-proposed，A-08，事實更正〕問題文字會當成病人資料送進 ebm-rag 的病人端禁忌硬閘門（`case_context.medpilot_question`）；命中時答案標 `safety_review`、顯示橘燈「先覆核」，證據等級再高也不顯示綠燈。197f5b8 以前 Medpilot 送的是空的 `case_context`，問題裡描述的病人（例如「上週腦溢血」）從沒經過閘門（審查 r3b H-1）。〔v0.1.3-proposed，A-11，事實更正〕實際行為比上一句說的寬：問題文字只要有未被否定的出血等詞就是橘燈，**不論問題是不是在描述病人**。一般文獻問題（例如「Does apixaban cause less major bleeding than warfarin in AF?」「When to restart anticoagulation after intracranial hemorrhage?」）也會變橘燈，畫面說「偵測到明確禁忌或病人端高風險（例如活動性出血），請先覆核再做處置決定」。抗凝主題的問題大多提到出血，所以這類問題多半是橘燈。這是往嚴的方向錯，不是安全漏洞；要不要只在問題描述病人時才算、或改成「問題提到出血等高風險情境」，等擁有者決定（PROJECT_STATE P4、B-24，審查 SAI r3 M-1）。
 4. 主題知識頁：llmebm 首頁、科別樹、主題頁（例如 AF），含醫學審核與發佈。
 5. 文獻管理：ebm-rag 上傳指引 PDF、解析、切段、向量化、索引，管理端查「為什麼是這個燈號」。
 6. 稽核：每次查詢一筆 append-only、雜湊鏈稽核紀錄。
@@ -105,11 +106,11 @@
 | 資料 | 權威來源 | 規則 |
 |---|---|---|
 | 證據等級（OCEBM Level、6S、grade） | ingest 時操作者提供的檢索 metadata | 模型自報的等級一律覆寫（INV-M3） |
-| 病人臨床內容 | 醫師原文 Hx／Dx／Tx／labs（`clinician_source`、`tx_source_text`） | LLM 改寫版只能用於檢索；安全閘門讀原文（INV-M1）。〔v0.1.2-proposed，A-08，事實更正〕「原文」指**完整、沒截短**的 S／O／A／P：畫面與檢索用的欄位會截到 360（S、O、P）／260（A、診斷）字，5c0ffca 以前禁忌閘門讀的也是截短後的文字，截點後面寫的出血看不到（審查 r3b C-1）。現在兩個服務都讀全文；有欄位被截短時不給綠燈，醫師頁與浮窗標「已截斷」。`rag_request_json` 只存原文的雜湊，不存全文 |
+| 病人臨床內容 | 醫師原文 Hx／Dx／Tx／labs（`clinician_source`、`tx_source_text`） | LLM 改寫版只能用於檢索；安全閘門讀原文（INV-M1）。〔v0.1.2-proposed，A-08，事實更正〕「原文」指**完整、沒截短**的 S／O／A／P：畫面與檢索用的欄位會截到 360（S、O、P）／260（A、診斷）字，5c0ffca 以前禁忌閘門讀的也是截短後的文字，截點後面寫的出血看不到（審查 r3b C-1）。現在兩個服務都讀全文；有欄位被截短時不給綠燈，醫師頁與浮窗標「已截斷」。`rag_request_json` 只存原文的雜湊，不存全文。〔v0.1.3-proposed，A-10，事實更正〕截圖 OCR 路徑也一樣：9258461 以前 `llmxx-server/server_app/ocr/server_ocr.py` 在閘門之前就把每個 SOAP 欄位截到 700 字（區塊 900、HIS sidecar 1200），而且沒有記成截短，截點後的出血閘門看不到（審查 r3c M-2）；現在 OCR 交出全文，截短與 `truncated_fields` 只由 `clinical_mapper.py` 處理 |
 | ICD-10 | `shared_data/icd10/icd10cm_master_demo.json`、`llmxx-server/server_app/domain/icd10_master.py` | demo 主檔；正式主檔來源未定（PROJECT_STATE.md 第 8 項 P10） |
 | 稽核紀錄 | `EBM_RAG_AUDIT_LOG_PATH`、`LLMXX_AUDIT_LOG_PATH` 的 JSONL | append-only、雜湊鏈、無病歷原文（INV-M7） |
-| 檢索紀錄 `retrieval_logs` | ebm-rag state_db | 只存 HMAC 參照、30 天保存 |
-| llmxx session（含 dx/tx/hx 與回應） | llmxx-server state_db | 72 小時後刪除 |
+| 檢索紀錄 `retrieval_logs` | ebm-rag state_db | 只存 HMAC 參照；預設保存 30 天。〔v0.1.3-proposed，A-12，事實更正〕可以用 `RAG_RETRIEVAL_LOG_RETENTION_DAYS` 設成 1～365 天（`ebm-rag/rag_core/common/log_privacy.py` 的 `MIN_RETENTION_DAYS`、`MAX_RETENTION_DAYS`）；正式環境的上限提議見第 11 節第 5 點 |
+| llmxx session（含 dx/tx/hx 與回應） | llmxx-server state_db | 預設 72 小時後刪除。〔v0.1.3-proposed，A-12，事實更正〕可以用 `LLMXX_SESSION_RETENTION_HOURS` 設成 1～2160 小時（90 天）（`llmxx-server/server_app/infra/state_db.py` 的 `MIN_RETENTION_HOURS`、`MAX_RETENTION_HOURS`），所以含病歷原文的 session 最多可被設定保存 90 天；正式環境的上限提議見第 11 節第 5 點 |
 | 醫師回饋 | llmxx-server `clinical_events`（`clinician_feedback`） | 只存結果、原因代碼、燈號與最多 500 字說明 |
 | 環境設定 | `env-profiles/README.md` | 金鑰只放未進版控的 `.env.topic` |
 | 主題內容 | llmebm SQLite（topic_content） | 發佈要經醫學審核 |
@@ -120,7 +121,7 @@
 
 | ID | 不變量 | 測試（證據） | 來源 | 狀態 |
 |---|---|---|---|---|
-| INV-M1 | 燈號、禁忌硬閘門、ICD 閘門、計算器讀**醫師原文** Hx／Dx／Tx／labs（與 LLM 改寫版取聯集），LLM 改寫不能移除硬閘門；llmxx-server 自己再用原文判一次。ICD／處置硬閘門同時看改寫的 `tx` 與 P 欄原文 | `ebm-rag/tests/test_r3_gate_context.py`、`tests/test_r3_clinician_source_gates.py`、`llmxx-server/tests/test_r3_clinician_source.py`、`llmxx-server/tests/test_r2_clinical_parse_injection.py`、`ebm-rag/tests/test_r3_fix4_contraindication_scope.py`、`llmxx-server/tests/test_r3_fix4_clinical_safety_scope.py`、`tests/test_r3_fix4_contraindication_cross_service.py`、e2e `test_12` | 審查 r2 NEW-1；Fix-2 同類問題；審查 r3a C1 | activated executable（事實更正：c5a9670 以前禁忌硬閘門本身可被繞過，否定詞範圍跨過子句、沒有中文與縮寫，例如「Denies chest pain and reports active GI bleeding」得綠燈，審查 r3a C1；Fix 4 改成兩個服務共用同一份規則，待 Round 3 review b）。**〔v0.1.1-proposed，A-01，文字 proposed、行為已由 G6 約束並有測試〕** 禁忌硬閘門的寫法規則：(a) 否定詞只往後涵蓋同一個子句、緊接在後、只隔白名單修飾語的詞；任何標點（, ; . ， 。 ； 、）、連接詞（and、but、with、但、並、且…）、白名單外的字都結束否定範圍；(b) 不確定語氣（r/o、rule out、cannot rule out、suspected、疑似、無法排除、不能排除、需排除）不是否定，命中就算；(c) 詞表含英文、常見縮寫（UGIB、LGIB、GIB、ICH、SAH、SDH，要字界）與中文（出血、活動性出血、腸胃道出血、顱內出血、黑便…）；(d) 否定不跨欄位（Dx、Tx、Hx 之間是子句邊界）；(e) 不認得的**否定**寫法一律當成沒被否定，往橘燈倒（fail toward orange），閘門只會讓燈號變嚴、不會變寬〔A-08 事實更正：(e) 只管否定詞；詞表與字根以外的出血寫法根本不會被認出，不會往橘燈倒，見下面 (g)～(k) 與「不在範圍」，審查 r3b M-1〕；(f) 兩個服務用同一份規則檔（第 3 節共用檔清單）。測試：`ebm-rag/tests/test_r3_fix4_contraindication_scope.py::ContraindicationScopeTests::test_reviewer_strings_are_orange`、`::test_clause_language_abbreviation_and_uncertain_variants_are_orange`、`::test_explicitly_negated_bleeding_keeps_green`、`::test_negation_in_one_field_does_not_reach_the_next_field`、`::test_abbreviations_need_word_boundaries`；`llmxx-server/tests/test_r3_fix4_clinical_safety_scope.py::LocalHardGateScopeTests::test_reviewer_strings_block_green`、`::test_clause_language_abbreviation_and_uncertain_variants_block_green`、`::test_explicit_negation_keeps_green`、`::test_tx_and_dx_are_scanned_too`；`tests/test_r3_fix4_contraindication_cross_service.py::SharedRuleSetTests::test_both_services_ship_the_same_rule_file`、`::CrossServiceGateTests::test_reviewer_strings_are_orange_in_both_services`；`ebm-rag/tests/test_sai_r1_contraindication_invariant.py::GateOnlyTightensTests::test_a_non_green_model_light_never_becomes_green`、`::FailTowardOrangeTests::test_unrecognised_negation_and_uncertain_wording_count_as_present`；e2e `tests/e2e/test_browser_e2e.py::test_12_bleeding_history_in_other_words_is_orange_on_the_doctor_page`。仍是關鍵字規則，不是臨床斷言解析；沒收錄的同義詞是剩下的風險（PROJECT_STATE RJ-11、B-16、B-19）。**〔v0.1.2-proposed，A-08，文字 proposed、行為由 G6（審查 r3b C-1、H-1、H-2、L-1）約束並有測試〕** 實際範圍與可量測條件：(g) **出血片語表只增不減**：`tests/fixtures/hard_gate_bleeding_phrases.tsv`（規則版本 `contraindication-rules/1.1` 時 89 列，英文、中文繁簡、混寫、看起來像拉丁字母的西里爾／希臘字母與看不見的字元）每一列在兩個服務都必須是橘燈；`tests/fixtures/hard_gate_bleeding_phrases.baseline.sha256` 釘住已收錄的每一列，刪列或改列測試就失敗，只能加列；(h) 詞表除了關鍵字還有字根（hemorrhag*、hematoma、bleed*、hemoptysis、hematuria、epistaxis、溢血、流血、咳血、便血、柏油便、咖啡渣…）；比對前先去掉軟連字號、零寬字元等看不見的字元，並把外觀相同的西里爾／希臘字母換成拉丁字母；(i) 禁忌閘門讀完整的 S／O／A／P 與診斷文字，不讀截短版；任何欄位被截短就不給綠燈，畫面標「已截斷」；(j) Medpilot 的問題文字也過病人端閘門；(k) 結構化旗標（`active_bleeding` 等）放在巢狀欄位（例如 `labs.active_bleeding`）也算。**不在範圍**（PROJECT_STATE D19、B-19、B-20）：數值型的檢驗值（Hb 掉到 7、血小板 12k、INR 6.5）、詞表外的錯字與少見縮寫、被正確否定的寫法（「無出血傾向」照樣綠燈，這是設計）；閘門仍是「詞表＋否定範圍」，不是臨床斷言解析。測試：`tests/test_fix5_hard_gate_phrase_table.py::TableOnlyGrowsTests::test_every_pinned_row_is_still_present_and_unchanged`、`::CrossServiceTableTests::test_every_row_is_orange_in_both_services`、`ebm-rag/tests/test_fix5_hard_gate_vocabulary.py::PhraseTableTests::test_every_table_row_is_orange`、`::NestedFlagTests`、`::MedpilotQuestionTests`、`llmxx-server/tests/test_fix5_hard_gate_vocabulary.py`、`llmxx-server/tests/test_fix5_full_text_gate.py`、`ebm-rag/tests/test_fix5_truncated_clinician_source.py`、`tests/test_fix5_full_text_cross_service.py`、`llmebm/tests/test_fix5_medpilot_patient_gate.py`；e2e `test_20_long_history_is_gated_on_the_full_text_and_marked_truncated`、`test_21_medpilot_question_about_a_bleeding_patient_is_never_green` |
+| INV-M1 | 燈號、禁忌硬閘門、ICD 閘門、計算器讀**醫師原文** Hx／Dx／Tx／labs（與 LLM 改寫版取聯集），LLM 改寫不能移除硬閘門；llmxx-server 自己再用原文判一次。ICD／處置硬閘門同時看改寫的 `tx` 與 P 欄原文 | `ebm-rag/tests/test_r3_gate_context.py`、`tests/test_r3_clinician_source_gates.py`、`llmxx-server/tests/test_r3_clinician_source.py`、`llmxx-server/tests/test_r2_clinical_parse_injection.py`、`ebm-rag/tests/test_r3_fix4_contraindication_scope.py`、`llmxx-server/tests/test_r3_fix4_clinical_safety_scope.py`、`tests/test_r3_fix4_contraindication_cross_service.py`、e2e `test_12` | 審查 r2 NEW-1；Fix-2 同類問題；審查 r3a C1 | activated executable（事實更正：c5a9670 以前禁忌硬閘門本身可被繞過，否定詞範圍跨過子句、沒有中文與縮寫，例如「Denies chest pain and reports active GI bleeding」得綠燈，審查 r3a C1；Fix 4 改成兩個服務共用同一份規則，待 Round 3 review b）。**〔v0.1.1-proposed，A-01，文字 proposed、行為已由 G6 約束並有測試〕** 禁忌硬閘門的寫法規則：(a) 否定詞只往後涵蓋同一個子句、緊接在後、只隔白名單修飾語的詞；任何標點（, ; . ， 。 ； 、）、連接詞（and、but、with、但、並、且…）、白名單外的字都結束否定範圍；(b) 不確定語氣（r/o、rule out、cannot rule out、suspected、疑似、無法排除、不能排除、需排除）不是否定，命中就算；(c) 詞表含英文、常見縮寫（UGIB、LGIB、GIB、ICH、SAH、SDH，要字界）與中文（出血、活動性出血、腸胃道出血、顱內出血、黑便…）；(d) 否定不跨欄位（Dx、Tx、Hx 之間是子句邊界）；(e) 不認得的**否定**寫法一律當成沒被否定，往橘燈倒（fail toward orange），閘門只會讓燈號變嚴、不會變寬〔A-08 事實更正：(e) 只管否定詞；詞表與字根以外的出血寫法根本不會被認出，不會往橘燈倒，見下面 (g)～(k) 與「不在範圍」，審查 r3b M-1〕；(f) 兩個服務用同一份規則檔（第 3 節共用檔清單）。測試：`ebm-rag/tests/test_r3_fix4_contraindication_scope.py::ContraindicationScopeTests::test_reviewer_strings_are_orange`、`::test_clause_language_abbreviation_and_uncertain_variants_are_orange`、`::test_explicitly_negated_bleeding_keeps_green`、`::test_negation_in_one_field_does_not_reach_the_next_field`、`::test_abbreviations_need_word_boundaries`；`llmxx-server/tests/test_r3_fix4_clinical_safety_scope.py::LocalHardGateScopeTests::test_reviewer_strings_block_green`、`::test_clause_language_abbreviation_and_uncertain_variants_block_green`、`::test_explicit_negation_keeps_green`、`::test_tx_and_dx_are_scanned_too`；`tests/test_r3_fix4_contraindication_cross_service.py::SharedRuleSetTests::test_both_services_ship_the_same_rule_file`、`::CrossServiceGateTests::test_reviewer_strings_are_orange_in_both_services`；`ebm-rag/tests/test_sai_r1_contraindication_invariant.py::GateOnlyTightensTests::test_a_non_green_model_light_never_becomes_green`、`::FailTowardOrangeTests::test_unrecognised_negation_and_uncertain_wording_count_as_present`；e2e `tests/e2e/test_browser_e2e.py::test_12_bleeding_history_in_other_words_is_orange_on_the_doctor_page`。仍是關鍵字規則，不是臨床斷言解析；沒收錄的同義詞是剩下的風險（PROJECT_STATE RJ-11、B-16、B-19）。**〔v0.1.2-proposed，A-08，文字 proposed、行為由 G6（審查 r3b C-1、H-1、H-2、L-1）約束並有測試〕** 實際範圍與可量測條件：(g) **出血片語表只增不減**：`tests/fixtures/hard_gate_bleeding_phrases.tsv`（規則版本 `contraindication-rules/1.1` 時 89 列，英文、中文繁簡、混寫、看起來像拉丁字母的西里爾／希臘字母與看不見的字元）每一列在兩個服務都必須是橘燈；`tests/fixtures/hard_gate_bleeding_phrases.baseline.sha256` 釘住已收錄的每一列，刪列或改列測試就失敗，只能加列；(h) 詞表除了關鍵字還有字根（hemorrhag*、hematoma、bleed*、hemoptysis、hematuria、epistaxis、溢血、流血、咳血、便血、柏油便、咖啡渣…）；比對前先去掉軟連字號、零寬字元等看不見的字元，並把外觀相同的西里爾／希臘字母換成拉丁字母；(i) 禁忌閘門讀完整的 S／O／A／P 與診斷文字，不讀截短版；任何欄位被截短就不給綠燈，畫面標「已截斷」；(j) Medpilot 的問題文字也過病人端閘門；(k) 結構化旗標（`active_bleeding` 等）放在巢狀欄位（例如 `labs.active_bleeding`）也算。**不在範圍**（PROJECT_STATE D19、B-19、B-20）：數值型的檢驗值（Hb 掉到 7、血小板 12k、INR 6.5）、詞表外的錯字與少見縮寫、被正確否定的寫法（「無出血傾向」照樣綠燈，這是設計）；閘門仍是「詞表＋否定範圍」，不是臨床斷言解析。測試：`tests/test_fix5_hard_gate_phrase_table.py::TableOnlyGrowsTests::test_every_pinned_row_is_still_present_and_unchanged`、`::CrossServiceTableTests::test_every_row_is_orange_in_both_services`、`ebm-rag/tests/test_fix5_hard_gate_vocabulary.py::PhraseTableTests::test_every_table_row_is_orange`、`::NestedFlagTests`、`::MedpilotQuestionTests`、`llmxx-server/tests/test_fix5_hard_gate_vocabulary.py`、`llmxx-server/tests/test_fix5_full_text_gate.py`、`ebm-rag/tests/test_fix5_truncated_clinician_source.py`、`tests/test_fix5_full_text_cross_service.py`、`llmebm/tests/test_fix5_medpilot_patient_gate.py`；e2e `test_20_long_history_is_gated_on_the_full_text_and_marked_truncated`、`test_21_medpilot_question_about_a_bleeding_patient_is_never_green`。**〔v0.1.3-proposed，A-10，文字 proposed、行為由 G6（審查 r3c H-1、M-2）約束並有測試；範圍說明回應審查 SAI r3 H-1〕** **名稱與範圍**：這個閘門實際上是「**出血／過敏性休克禁忌硬閘門**」。詞表只有出血類（出血、血腫、吐血、黑便、柏油便、咳血、血尿、止血失敗、潛血陽性…）、過敏性休克（anaphylaxis、anaphylactic、過敏性休克），以及字面上寫出的「absolute contraindication／絕對禁忌／抗凝禁忌」。(l) **寬容比對**（規則版本 `contraindication-rules/1.2`）：除了原文，另外比對「去掉中文字之間的空白（含全形空白）」與「接回斷行連字號」的版本；核心醫學字（bleeding、hemorrhage、hematoma、hematemesis、hematochezia、melena、hemoptysis、hematuria、epistaxis、anaphylaxis、anaphylactic 與英式拼法）容許 1 個編輯距離的錯字（含相鄰兩字母對調），OCR 常混的字形（I／l／1／|、d／i、o／0、rn／m、重複字母）不算錯；第一個字母要相同、字長至少 5，並排除一張真實英文字清單（binding、breeding、bedding、bidding、hepatoma…）。寬容比對只會**多抓**：原文先照舊比對，抓得到的不會因此抓不到；否定規則照樣適用在寬容比對抓到的字。(m) 否定範圍遇到 until／till／since／except／apart from／直到／除了 就結束（「no history of GI bleeding until yesterday」是有出血）；否定可以跨過的修飾語白名單拿掉「further」「new」：「no further bleeding」「no new bleeding」表示之前有出血，現在算有出血（往橘燈倒）。(n) 截圖 OCR 路徑交出全文給閘門，不在閘門前截短（第 5 節）。(o) **綠燈畫面寫出範圍**：醫師頁、Medpilot、桌面浮窗（詳情的第一行，收合時的短句是「與證據一致；綠燈不代表沒有禁忌，請核對病史。」）在綠燈時顯示「綠燈不代表沒有禁忌。系統的禁忌檢查只認得常見寫法，而且只檢查出血與過敏性休克；懷孕、機械瓣膜、腎或肝功能不全、一般藥物過敏與藥物交互作用都沒有檢查。請醫師自己核對病史。」，黃燈、橘燈、灰燈不顯示。**不在範圍（A-10 補充）**：**出血以外的禁忌全部不檢查**——懷孕、機械瓣膜、嚴重腎功能不全（ESRD、eGFR 8）、嚴重肝功能不全（Child-Pugh C）、非過敏性休克的藥物過敏（「allergy to apixaban (rash)」）、藥物交互作用（rifampicin、carbamazepine）；這些病人照樣可以是綠燈（PROJECT_STATE D21、B-23、P14）。A-08 列的「詞表外的錯字」改成：1 個編輯距離以內的核心字錯字現在抓得到，2 個以上的錯字、詞表外的同義詞與縮寫仍抓不到。數值型檢驗值與被正確否定的寫法照舊不在範圍。`ebm-rag/tests/test_fix6_known_green_scope.py::KnownGreenScopeRecordTests::test_non_bleeding_contraindications_are_not_seen_by_the_hard_gate_today` 斷言這些探針**目前是綠燈**：它是範圍紀錄，不是規格；補規則時把它翻成橘燈的斷言。測試：`ebm-rag/tests/test_fix6_hard_gate_tolerant.py::ReviewerProbeTests::test_every_reviewer_probe_is_orange_on_the_doctor_path`、`::ReviewerProbeTests::test_every_reviewer_probe_is_orange_as_a_medpilot_question`、`::TolerantMatchingPropertyTests::test_every_single_letter_typo_of_a_core_word_is_orange`、`::TolerantMatchingPropertyTests::test_every_ocr_confusion_of_a_core_word_is_orange`、`::TolerantMatchingPropertyTests::test_spaces_between_chinese_characters_are_ignored`、`::TolerantMatchingPropertyTests::test_explicit_negation_still_applies_to_tolerant_matches`、`::TolerantMatchingPropertyTests::test_negation_ends_at_until_since_and_except`、`::NoFalseAlarmOnOrdinaryWordsTests::test_ordinary_words_do_not_hit`；`ebm-rag/tests/test_fix6_known_green_scope.py::KnownGreenScopeRecordTests::test_the_rules_file_states_the_same_scope`；`llmxx-server/tests/test_fix6_ocr_full_text.py::OcrFieldsAreNotCutTests`；`tests/test_fix6_green_scope_and_ui.py::GreenScopeNoteTests`；`tests/test_fix5_hard_gate_phrase_table.py`（片語表 128 列）；e2e `test_23_misspelled_and_ocr_spaced_bleeding_is_orange_on_the_doctor_page_and_in_medpilot`、`test_24_green_result_says_the_contraindication_check_only_knows_common_wording` |
 | INV-M2 | 每一個主張（評論內文、標題 topic、摘要 `short_comment`）都必須被**高等級證據支持**：supporting chunk 與高等級 chunk 的交集不為空，只「引用」不算；ebm-rag 與 llmxx-server 各自獨立檢查；空摘要不綠燈 | `ebm-rag/tests/test_r3_claim_high_grade_support.py`、`tests/test_r3_high_grade_support.py`、`ebm-rag/tests/test_m5_claim_scope.py`、`llmxx-server/tests/test_r2_evidence_backed_independent.py`、`llmxx-server/tests/test_final_gate_claim_support.py`、e2e `test_13`（假驗證器可回 unsupported／contradicted） | M4-2、M4-3、M5-2、M5-3、審查 F7、NEW-2、審查 r3a M6 | activated executable（事實更正：審查 r3a 在 c5a9670 用 C1 的句子得到綠燈且 `evidence_backed=true`，原因是 INV-M1 的硬閘門被繞過；Fix 4 修正，待 Round 3 review b） |
 | INV-M3 | 證據等級只來自檢索 metadata，**不能由模型自報**；Medpilot 也一樣，低等級要標示 | `ebm-rag/tests/test_r2_model_output_injection.py`、`llmebm/tests/test_r2_medpilot_retrieval_grade.py` | M4-2、審查 N4 | activated executable |
 | INV-M4 | 生成模型輸出先經白名單（`model_output.py`）放進新 dict；閘門狀態只在流程區域變數；模型 warning 改成 `model_reported_warning`，不能冒充流程代碼，也不顯示給使用者 | `ebm-rag/tests/test_r2_model_output_injection.py`、`tests/test_r2_injection_end_to_end.py`、`tests/test_r3_high_grade_support.py::test_model_warning_text_never_reaches_users`、`::test_five_model_warnings_do_not_hide_safety_warning_in_medpilot` | 審查 N1、N2、N3、NEW-4 | activated executable |
@@ -182,7 +183,7 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 2. CI 必要 job 全綠：四組單元測試 × Python 3.11／3.12、browser e2e（Chrome）、desktop widget（PySide6 offscreen，A-04）；pip-audit 只報告，但新出現且有修好版本的漏洞要修。
 3. Round 3 審查通過（第 10 節）。
 4. 部署前在真機做：Python 3.12 映像實建、Windows PowerShell 控制台實跑、VM TLS 反向代理與 thin client 新網址、桌面浮窗在 Windows 的實機操作（UX_TASKS T9 列的項目）（REPORT 第 7 節、HANDOFF 第 6 節）。
-5. 部署設定：所有金鑰、`QDRANT__SERVICE__API_KEY`、`LLMEBM_TOPIC_GENERATION_TOKEN` 都已設；`ROOTMEDICALS_ENV` 不是 dev。〔v0.1.2-proposed，A-09〕`ROOTMEDICALS_AUDIT_FAIL_CLOSED` 不得設成 `0`（否則稽核寫不進去也照樣交出臨床結果，INV-M7）；`ROOTMEDICALS_AUTH_DEV_BYPASS` 不得設。
+5. 部署設定：所有金鑰、`QDRANT__SERVICE__API_KEY`、`LLMEBM_TOPIC_GENERATION_TOKEN` 都已設；`ROOTMEDICALS_ENV` 不是 dev。〔v0.1.2-proposed，A-09〕`ROOTMEDICALS_AUDIT_FAIL_CLOSED` 不得設成 `0`（否則稽核寫不進去也照樣交出臨床結果，INV-M7）；`ROOTMEDICALS_AUTH_DEV_BYPASS` 不得設。〔v0.1.3-proposed，A-12〕提議：正式環境的 `RAG_RETRIEVAL_LOG_RETENTION_DAYS` 不超過 30、`LLMXX_SESSION_RETENTION_HOURS` 不超過 72（不比預設長；要更長需擁有者核准），部署前檢查這兩個值。
 6. 臨床行為改變（REPORT 第 5 節第 9～38 項）要擁有者逐項確認。
 7. 臨床醫師參與的評估（G11）完成前，不得對外宣稱臨床效果。
 
@@ -323,6 +324,17 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 | r3b L-2 | `/api/health` 的 not_ready 只代表伺服器端 OCR 沒裝，不受 LAVA 影響 | 7 | activated（G6；行為沒改，補測試釘住範圍） | `llmxx-server/tests/test_fix5_health_scope.py::HealthScopeTests::test_unreachable_lava_does_not_make_health_not_ready`、`::test_not_ready_names_the_missing_ocr_check_in_the_keyed_details` |
 | r3b L-3 | 管理端 RAG Operations 頁英文、開頭是原始 JSON | 9（U4、U5） | deferred（PROJECT_STATE D13、第 6 項） | — |
 | r3b L-4 | llmxx session 保存原文 72 小時後刪除 | 5 | activated（M5-9；測試早已存在） | `llmxx-server/tests/test_m5_session_retention.py::SessionRetentionTests::test_expired_sessions_and_events_are_deleted_on_next_intake` |
+| r3c H-1、SAI r3 H-1 | 錯字、OCR 空格與字母混淆、anaphylactic、止血失敗、until 之後的出血都要橘燈（醫師路徑與 Medpilot）；綠燈畫面寫出閘門只認常見寫法、只查出血與過敏性休克；出血以外的禁忌記成範圍紀錄 | 2、6 INV-M1（A-10） | activated（G6；A-10 文字 proposed） | `ebm-rag/tests/test_fix6_hard_gate_tolerant.py::ReviewerProbeTests::test_every_reviewer_probe_is_orange_on_the_doctor_path`、`::TolerantMatchingPropertyTests::test_every_single_letter_typo_of_a_core_word_is_orange`、`tests/test_fix6_green_scope_and_ui.py::GreenScopeNoteTests::test_shared_note_names_the_real_scope`、`ebm-rag/tests/test_fix6_known_green_scope.py::KnownGreenScopeRecordTests::test_non_bleeding_contraindications_are_not_seen_by_the_hard_gate_today`、e2e `test_23`、`test_24` |
+| r3c M-2 | OCR 路徑不得在閘門前截短；截短一律記進 `truncated_fields`、不給綠燈 | 5、6 INV-M1（A-10 (n)） | activated（G6；A-10 文字 proposed） | `llmxx-server/tests/test_fix6_ocr_full_text.py::OcrFieldsAreNotCutTests::test_ocr_bleeding_after_the_old_cut_is_orange`、`::test_long_clean_ocr_text_is_marked_truncated_and_never_green` |
+| r3c M-1 | 管理端可捲動的 JSON 結果框鍵盤可聚焦、有名字（axe `scrollable-region-focusable`） | 9（F5） | activated（G6） | `tests/test_fix6_green_scope_and_ui.py::AdminJsonBoxFocusTests::test_every_scrollable_json_box_is_focusable_and_named`、e2e `test_25_admin_query_result_passes_axe_after_a_query` |
+| r3c L-1 | 管理端 Query Tester 的 filters／top_k 和醫師路徑不同 | 9（U4） | deferred（PROJECT_STATE B-25） | — |
+| r3c L-2 | `test_fix5_health_scope.py` 是鎖定現有行為的測試，不是先紅後綠 | 9（G7） | activated（G7；文件更正，PROJECT_STATE 第 3 項） | — |
+| r3c L-3 | 390 寬上傳頁的已處理檔案列截斷 | 9（U4） | deferred（PROJECT_STATE D5、B-25） | — |
+| r3c L-4 | Medpilot 橘燈回答第一句仍是文獻建議 | 9（U4） | deferred（PROJECT_STATE D20、B-20） | — |
+| r3c L-5 | 主題頁與 admin 頁英文 | 9（U5） | deferred（PROJECT_STATE D13、B-14、B-25） | — |
+| SAI r3 M-1 | Medpilot 問題提到出血就橘燈，不論是不是描述病人 | 2（A-11） | proposed（文件寫實際行為；要不要改等擁有者 P4、B-24） | — |
+| SAI r3 L-4 | 保存期限可用環境變數拉長 | 5、11（A-12） | proposed（第 11 節第 5 點的上限） | — |
+| SAI r3 L-5 | UI 原因代碼都要有產生它的服務 | 4 | activated（G6） | `tests/test_fix6_green_scope_and_ui.py::ReasonCodesHaveProducersTests::test_every_ui_reason_code_is_produced_by_a_service` |
 | W1～W7（SAI 稽核 r1 H-3） | 桌面浮窗和網頁一樣嚴格的 U／F 對照 | 9（A-04） | activated（U1～U7、F1～F8 的既有範圍） | `llmxx-server/tests/test_sai_r1_desktop_widget_acceptance.py::DesktopWidgetAcceptanceTests::test_w1_patient_text_from_the_his_screen_is_plain_text_not_html` 等 W1～W7（UX_TASKS T9 表）；CI job「desktop widget (PySide6 offscreen, py3.12)」 |
 | INV-M8（整庫掃描） | 合成資料掃描測試 | 6 | proposed | 尚無 |
 | INV-M9 | 灰燈＝無法判讀（網頁與浮窗） | 6 | proposed（文字；行為由 U5、F8、G6 要求） | 見第 6 節 INV-M9 列的測試函式 |
@@ -342,7 +354,7 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 | Master Checklist P7 | Runtime、維運與擴展（[x]／[~]／[ ]／[!] = 9／4／8／0，清單自己 2026-07-18 的標記，沒有對照現在的程式重新驗證） | 17 OC-05 | proposed（關係待擁有者；在那之前兩邊都不得放寬） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 的 P7 節 |
 | Master Checklist P8 | 正式驗收、multi-disease、VM 與交付（[x]／[~]／[ ]／[!] = 10／9／12／3，清單自己 2026-07-18 的標記，沒有對照現在的程式重新驗證） | 17 OC-05 | proposed（關係待擁有者；在那之前兩邊都不得放寬） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 的 P8 節 |
 
-統計（v0.1.2-proposed，2026-12-12；重算：`awk '/^## 15\./{f=1;next}/^## 16\./{f=0}f&&/^\| /&&!/^\| 需求 ID/' docs/SAI.md | cut -d'|' -f5 | sed 's/^ *//' | cut -c1-8 | sort | uniq -c`）：共 99 列；activated 79 列、proposed 17 列、deferred 3 列（G11、r3a L6、r3b L-3）（v0.1.1 是 90 列：71／17／2；Fix 5 加了審查 r3b 的 9 列）；另審查 F12 的 confused deputy 在「審查 F1～F12」列內標 deferred。v0.1.0 寫的「activated 54 列」少數了 1 列（同一個指令在 0bf1cd6 數出 55，SAI 稽核 r1 L-1）。
+統計（v0.1.3-proposed，2026-12-12；重算：`awk '/^## 15\./{f=1;next}/^## 16\./{f=0}f&&/^\| /&&!/^\| 需求 ID/' docs/SAI.md | cut -d'|' -f5 | sed 's/^ *//' | cut -c1-8 | sort | uniq -c`）：共 110 列；activated 84 列、proposed 19 列、deferred 7 列（G11、r3a L6、r3b L-3、r3c L-1、L-3、L-4、L-5）（v0.1.2 是 99 列：79／17／3；Fix 6 加了審查 r3c 與 SAI r3 的 11 列；v0.1.1 是 90 列：71／17／2）；另審查 F12 的 confused deputy 在「審查 F1～F12」列內標 deferred。v0.1.0 寫的「activated 54 列」少數了 1 列（同一個指令在 0bf1cd6 數出 55，SAI 稽核 r1 L-1）。
 
 ## 16. 文件權威表
 
@@ -376,7 +388,7 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 | OC-05 | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 自稱 llmebm 的「唯一完成定義」（2026-07-15 使用者指定），和 commercial-grade 的驗收條件是兩套。本 SAI 不選邊：清單的權威註記已改成「關係待擁有者決定，在那之前兩者都不得放寬」（SAI 稽核 r1 M-6 更正，原註記說它「不是唯一完成定義」等於先選了一邊）；P0～P8 的編號與清單自己記的狀態列在第 15 節 | Master Checklist、ACCEPTANCE_CRITERIA | 擁有者 |
 | OC-06 | 〔**已解決**：Round 3 review a（c5a9670）已獨立審過 Fix-3 的結果〕agent 規則說 Fix-3 收尾「進行中」，fix agent 報告說已完成（HEAD 2d28e9c、CI 綠）；以報告與 CI 為準記錄 | PROJECT_STATE 第 4 項 | 已由審查解決 |
 
-## 18. 修訂紀錄（A-01～A-06：v0.1.1-proposed，SAI 稽核 r1 修正；A-07～A-09：v0.1.2-proposed，Fix 5；全部 proposed，等 Owner Gate）
+## 18. 修訂紀錄（A-01～A-06：v0.1.1-proposed，SAI 稽核 r1 修正；A-07～A-09：v0.1.2-proposed，Fix 5；A-10～A-12：v0.1.3-proposed，Fix 6；全部 proposed，等 Owner Gate）
 
 每筆依第 14 節第 2 點寫七個欄位。沒有任何一筆降低或放寬既有條件；「行為」欄說的是程式已經做到、有測試的事，
 「文字」是本候選版新寫的規格句，等擁有者核准。
@@ -461,6 +473,33 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 - 相容與遷移：無。第 11 節第 5 點的新句子是部署前檢查的提議。
 - 受影響的測試與條件：`llmxx-server/tests/test_r3_fix4_session_client_scope.py::SessionClientScopeTests::test_other_client_cannot_post_feedback` 加主金鑰子測試；條件不變。
 - 擁有者核准與啟用：未核准，proposed。OD-15 是擁有者原話照錄，(c) 只在啟用後生效。
+
+**A-10 INV-M1 的實際範圍：出血／過敏性休克禁忌硬閘門、寬容比對、OCR 全文、綠燈畫面寫出範圍（第 2、5、6 節）**〔v0.1.3-proposed〕
+- 前一版：v0.1.2-proposed 的 INV-M1 叫「禁忌硬閘門」，A-08 的「不在範圍」只列數值檢驗值、詞表外錯字與縮寫、被正確否定的寫法，沒寫出血以外的禁忌全部不檢查；規則版本 `contraindication-rules/1.1` 只比對原文，中文字之間有空白、核心字有一個字母錯、OCR 字母混淆就抓不到；否定範圍會跨過 until／since；OCR 路徑在閘門前把欄位截到 700 字；綠燈畫面寫「可參考／有高等級證據支持」，沒說閘門只查什麼。
+- 改了什麼：INV-M1 加名稱與範圍說明、(l)～(o)、「不在範圍（A-10 補充）」與範圍紀錄測試（第 6 節）；第 2 節第 1 點與第 5 節病人臨床內容列寫實際行為。程式：兩份 `contraindication_rules.py` 1.2（寬容版本、1 個編輯距離與 OCR 混淆、排除真實英文字、新字根 anaphyla*、止血失敗類、潛血陽性、黑色大便、咖啡色嘔吐物、血崩、until／since／except／直到／除了結束否定、否定修飾語白名單拿掉 further 與 new）；`server_ocr.py` v0.4 不再截短 SOAP 欄位；三份 `rm_ui.js` 的 `GREEN_SCOPE_NOTE`／`greenScopeNote()`、`rm_ui.css` 的 `.rm-scope-note`；醫師頁 `#greenScopeNote`、Medpilot `panels_split.js`、桌面浮窗 v0.11 的綠燈說明。片語表加 HG-090～HG-128（共 128 列，只增不減）。
+- 理由與證據：審查 r3c H-1（High）在 9258461 用「hemmorhage」「hemorhage」「bleding」「melana」「腦 出 血」「bIeeding」「bleeiing」「anaphylactic reaction to apixaban」「無法止血」「no history of GI bleeding until yesterday」讓抗凝處置得到綠燈，Medpilot 也一樣；M-2（Medium）OCR 截到 700 字；審查 SAI r3 H-1（High）探針：機械瓣、懷孕、ESRD／eGFR 8、Child-Pugh C、apixaban 過敏（rash）、rifampicin＋carbamazepine 全部綠燈。先紅的結果記在 Fix 6 的 commit 訊息（9258461 上：ebm-rag 新測試 413 個子項失敗，含片語表新 39 列、審查者探針醫師路徑 11 個與 Medpilot 13 個、237 個單字母錯字、25 個 OCR 混淆、84 個中文空白、3 個 until／since／except；`llmxx-server/tests/test_fix6_ocr_full_text.py` 4 failed；e2e test_23、test_24 失敗）。
+- 受影響的需求與介面：INV-M1、INV-M2；兩份 `contraindication_rules.py`（`RULES_VERSION`、`fuzzy_target`、`find_unnegated`）、`server_ocr.py`（`_clean_text(max_length=None)`）、`rm_ui.js` 的新匯出、醫師頁、Medpilot、桌面浮窗。
+- 相容與遷移：只會讓燈號更嚴（更多橘燈）：一個字母的錯字、中文字間的空白、until 之後的出血現在都是橘燈；綠燈畫面多一段說明。少數真實英文字若剛好離核心字 1 個編輯距離又不在排除清單，會被當成出血（往橘燈錯；`::NoFalseAlarmOnOrdinaryWordsTests` 與全 repo 單字掃描找不到這種字）。屬臨床行為改變，列入 PROJECT_STATE P4；出血以外禁忌的範圍是否可以接受、綠燈說明怎麼寫，列入 P14。
+- 受影響的測試與條件：第 6 節 INV-M1 列 A-10 的測試、第 15 節 r3c 與 SAI r3 各列；`ebm-rag/tests/test_sai_r1_contraindication_invariant.py` 的規則版本斷言改成 1.2；`tests/test_fix5_hard_gate_phrase_table.py` 的基準最少列數 89→128。條件 G6、M5-3 不變，沒有放寬；片語表只加列。
+- 擁有者核准與啟用：未核准，proposed。行為由 G6 約束、已在 CI。沒有宣稱任何新的臨床涵蓋：出血以外的禁忌沒有做。
+
+**A-11 Medpilot 閘門的實際行為（第 2 節第 3 點）**〔v0.1.3-proposed〕
+- 前一版：v0.1.2-proposed 第 2 節第 3 點與 A-08 寫「Medpilot 問題描述有禁忌的病人時是橘燈」。
+- 改了什麼：寫實際行為：問題文字只要有未被否定的出血等詞就是橘燈，不論問題是不是在描述病人，一般文獻問題也會；這是往嚴的方向錯。程式沒改。
+- 理由與證據：審查 SAI r3 M-1 的探針（「Does apixaban cause less major bleeding than warfarin in AF?」「AF 病人用 apixaban 的出血風險比 warfarin 低嗎？」「When to restart anticoagulation after intracranial hemorrhage?」都是橘燈）；程式 `llmebm/main_ebm.py` 的 `_post_medpilot_query` 把整句問題放進 `case_context.medpilot_question`。
+- 受影響的需求與介面：第 2 節第 3 點、INV-M1 (j)；沒有介面改變。
+- 相容與遷移：無。要不要只在問題描述病人時才算，或把訊息改成「問題提到出血等高風險情境」，是 UX 待辦（PROJECT_STATE B-24），由擁有者在 P4 一起確認；任何改動都不能讓描述出血病人的問題變綠燈（`llmebm/tests/test_fix5_medpilot_patient_gate.py`、e2e test_21、test_23 要繼續過）。
+- 受影響的測試與條件：無新測試（文件更正）；條件不變。
+- 擁有者核准與啟用：未核准，proposed。
+
+**A-12 事實更正（第 0、4、5、11 節，不改任何條件）**〔v0.1.3-proposed〕
+- 前一版：v0.1.2-proposed 第 0 節把 v0.1.0 的規格 SHA 寫成 fc888ba；第 5 節把保存期限寫成固定的 30 天與 72 小時；三份 `rm_ui.js` 的 REASONS 有一個沒有任何服務產生的代碼 `medpilot_question_hard_contraindication`。
+- 改了什麼：第 0 節 v0.1.0 列寫「首版 fc888ba，最後文字 b837679」，補記 c5a9670（新家與舊家 SHA 對照）與 b837679（r3a 之後的事實更正，Fix 4）兩次沒改版本號的改動；第 5 節寫預設值、可設定範圍與環境變數名；第 11 節第 5 點提議正式環境的上限；刪掉那個沒有產生者的 UI 原因代碼（Medpilot 實際用 `contraindication_hard_gate`），並加測試要求每個 UI 原因代碼都有服務產生。
+- 理由與證據：審查 SAI r3 L-1（`git show c5a9670:docs/SAI.md`、`git show b837679:docs/SAI.md` 第 3 行仍是 v0.1.0-proposed）、L-4（`log_privacy.py` 的 `RETENTION_ENV`、`MAX_RETENTION_DAYS = 365`；`state_db.py` 的 `RETENTION_ENV`、`MAX_RETENTION_HOURS = 2160`）、L-5（全 repo 沒有產生者）。
+- 受影響的需求與介面：第 0、4、5、11 節；三份 `rm_ui.js` 的 REASONS 少一項。保存期限的程式沒改。
+- 相容與遷移：無。第 11 節第 5 點的新句子是部署前檢查的提議。
+- 受影響的測試與條件：`tests/test_fix6_green_scope_and_ui.py::ReasonCodesHaveProducersTests::test_every_ui_reason_code_is_produced_by_a_service`（在 9258461 上失敗：`['medpilot_question_hard_contraindication']`）；條件不變。
+- 擁有者核准與啟用：未核准，proposed。
 
 另提（不是修訂，寫在這裡給擁有者看）：審查 r3a C1 證明「關鍵字前面有否定詞就整句不算」會被換句話繞過（PROJECT_STATE RJ-11）。
 比關鍵字規則更穩的做法（B-16 安全閘門只讀原文、B-19 NegEx／ConText 式斷言解析或結構化病史欄位）是 Proposed，要擁有者核准才會進 SAI。
