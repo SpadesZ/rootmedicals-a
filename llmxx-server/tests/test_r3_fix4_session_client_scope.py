@@ -123,9 +123,12 @@ class SessionClientScopeTests(unittest.TestCase):
                     self.assertNotIn("melena", response.text)
 
     def test_other_client_cannot_post_feedback(self):
-        response = self.client.post(f"/api/sessions/{self.session_a}/feedback", json={"outcome": "accepted"},
-                                    headers=self.h(self.key_b))
-        self.assertEqual(response.status_code, 404, response.text)
+        # Fix 5（SAI r2 L-4）：主金鑰也不能替別的 client 的病例記錄採用／不採用。
+        for key in (self.key_b, self.master):
+            with self.subTest(client="ward-b" if key == self.key_b else "master"):
+                response = self.client.post(f"/api/sessions/{self.session_a}/feedback", json={"outcome": "accepted"},
+                                            headers=self.h(key))
+                self.assertEqual(response.status_code, 404, response.text)
         events = [e for e in main.db.list_events(self.session_a) if e["stage"] == "clinician_feedback"]
         self.assertEqual(events, [])
 
