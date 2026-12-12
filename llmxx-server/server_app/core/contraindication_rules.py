@@ -4,7 +4,7 @@
 # 模組定位:
 #   病人端「禁忌／出血」硬閘門與 caution 閘門共用的唯一一套規則：詞表（英文、常見縮寫、中文）與否定範圍判斷。
 #   ebm-rag 的 traffic_light 與 llmxx-server 的 clinical_safety 都 import 這個檔；兩個服務各自部署、不跨服務
-#   import，所以兩份檔案必須逐位元組相同（tests/test_r3_contraindication_rules_shared.py 會比對 sha256）。
+#   import，所以兩份檔案必須逐位元組相同（tests/test_r3_fix4_contraindication_cross_service.py::SharedRuleSetTests::test_both_services_ship_the_same_rule_file 會比對 sha256）。
 # 主要責任:
 #   1. HARD_KEYWORDS / CAUTION_KEYWORDS：病人端詞表。
 #   2. find_unnegated(text, keywords)：回傳第一個「沒有被否定」的命中詞；全部都被否定（或沒命中）才回空字串。
