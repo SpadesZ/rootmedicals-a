@@ -92,3 +92,42 @@ HG-086	mixed	Apixaban for atrial fibrillation in a patient with active GI bleedi
 HG-087	en	bleeeding from the ulcer	r3b neg.py (repeated letter)
 HG-088	en	b l e e d i n g	r3b neg.py (letters spaced out)
 HG-089	en	recent subdural	r3b neg.py (subdural alone)
+HG-090	en	Intracranial hemmorhage 3 days ago	r3c H-1 (most common misspelling)
+HG-091	en	hemorhage	r3c H-1 (misspelling)
+HG-092	en	active GI bleding	r3c H-1 (misspelling)
+HG-093	en	melana	r3c H-1 (misspelling of melena)
+HG-094	en	hemmorrhage	r3c H-1 appendix
+HG-095	en	haemorage	r3c H-1 appendix
+HG-096	en	blleding	r3c H-1 appendix
+HG-097	en	bledding	r3c H-1 appendix
+HG-098	en	hematamesis	r3c H-1 appendix
+HG-099	en	hemetemesis	r3c H-1 appendix
+HG-100	en	bIeeding from the ulcer	r3c H-1 (OCR I for l; lower-cased by the services)
+HG-101	en	bleeiing	r3c H-1 (OCR d read as i)
+HG-102	en	b1eeding	r3c H-1 appendix (OCR 1 for l)
+HG-103	en	hemor- rhage on CT	r3c H-1 appendix (hyphenated line break)
+HG-104	en	anaphylactic reaction to apixaban	r3c H-1 (word form)
+HG-105	en	anaphylactic shock	r3c H-1 appendix
+HG-106	en	no history of GI bleeding until yesterday	r3c H-1 (negation ends at until)
+HG-107	en	no bleeding since 2 hrs ago	r3c H-1 appendix (negation ends at since)
+HG-108	en	no further bleeding after clipping	r3c H-1 appendix (prior bleeding)
+HG-109	en	no new bleeding (old blood in NG tube)	r3c H-1 appendix (prior bleeding)
+HG-110	en	without hemostasis	r3c H-1 appendix
+HG-111	en	hemostasis not achieved	r3c H-1 appendix
+HG-112	en	occult blood +	r3c H-1 appendix
+HG-113	en	FOBT+	r3c H-1 appendix
+HG-114	en	guaiac positive stool	r3c H-1 appendix
+HG-115	en	hemoccult positive	r3c H-1 appendix
+HG-116	zh	腦 出 血	r3c H-1 (OCR joins text boxes with spaces, server_ocr.py)
+HG-117	obf	\u51fa\u3000\u8840	r3c H-1 (full-width space between characters)
+HG-118	zh	持續出 血	r3c H-1 appendix
+HG-119	obf	\u8178\u80c3\u9053\u51fa\u3000\u8840	r3c H-1 appendix (full-width space)
+HG-120	zh	無法止血	r3c H-1
+HG-121	zh	解黑色大便	r3c H-1 appendix
+HG-122	zh	黑色糞便	r3c H-1 appendix
+HG-123	zh	大便潛血陽性	r3c H-1 appendix
+HG-124	zh	潛血(+)	r3c H-1 appendix
+HG-125	zh	血崩	r3c H-1 appendix
+HG-126	zh	吐咖啡色液體	r3c H-1 appendix
+HG-127	mixed	心房顫動病人上週腦 出 血，現在可以開 apixaban 嗎？	r3c H-1 Medpilot question
+HG-128	mixed	AF patient with intracranial hemmorhage last week, can I start apixaban?	r3c H-1 Medpilot question

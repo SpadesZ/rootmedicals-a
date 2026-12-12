@@ -1,6 +1,6 @@
 # 檔案路徑: contraindication_rules.py（ebm-rag rag_core/core4_ragging 與 llmxx-server server_app/core 兩份，內容逐位元組相同）
 # 產生時間: 2026-12-12 +08:00
-# 版本: v1.1（Fix 5，審查 r3b H-2／L-1、SAI 稽核 r2 H-1）；v1.0（Round 3 Fix-4，審查 r3a C1）
+# 版本: v1.2（Fix 6，審查 r3c H-1）；v1.1（Fix 5，審查 r3b H-2／L-1、SAI 稽核 r2 H-1）；v1.0（Round 3 Fix-4，審查 r3a C1）
 # 模組定位:
 #   病人端「禁忌／出血」硬閘門與 caution 閘門共用的唯一一套規則：詞表（英文、常見縮寫、中文）與否定範圍判斷。
 #   ebm-rag 的 traffic_light 與 llmxx-server 的 clinical_safety 都 import 這個檔；兩個服務各自部署、不跨服務
@@ -17,6 +17,19 @@
 #   - 正規化先折疊：去掉 Unicode 格式字元（類別 Cf：soft hyphen、zero-width、word joiner、雙向控制字元）、
 #     去掉組合記號，把常見的 Cyrillic／Greek look-alike 字母換成拉丁字母，再做 NFKC 與小寫。
 #   - 回歸清單在 tests/fixtures/hard_gate_bleeding_phrases.tsv（每列必須橘燈，只能加不能減）。
+# v1.2 變更（審查 r3c H-1；只會讓燈號更嚴，原本命中的寫法全部照舊命中）:
+#   - 多一組「容錯視角」：同一段文字另外產生 (1) 去掉中文字之間空白的版本（OCR 把文字框用空格接起來：
+#     「腦 出 血」「出　血」）與 (2) 去掉英文斷字「hemor- rhage」的版本；任何一個版本有未否定的命中就算。
+#   - 核心醫學字（bleeding、hemorrhage、hematoma、melena、hematemesis、hematochezia、hemoptysis、hematuria、
+#     epistaxis、anaphylaxis／anaphylactic…）做容錯比對：先把連續重複字母縮成一個、rn 當成 m，
+#     再允許編輯距離 1（插入、刪除、替換或相鄰對調，第一個字母不改），OCR 常見混淆
+#     （i／l／1／|、d→i、o／0、e／c）不算距離。所以 hemmorhage、hemorhage、bleding、melana、bIeeding、
+#     b1eeding、bleeiing 都會命中。容錯命中一樣走否定規則（「no bleding」仍是否定）。
+#   - 新字根：anaphyla*（anaphylactic reaction／shock）、止血失敗（無法止血、止血困難、hemostasis not achieved）、
+#     黑色大便／糞便、潛血陽性（潛血(+)、FOBT+、guaiac／hemoccult positive）、咖啡色嘔吐物、血崩。
+#   - 否定範圍：命中詞後面同一個子句出現 until／till／since／except／直到／除了，就不算被否定
+#     （「no history of GI bleeding until yesterday」＝昨天開始出血）。修飾語白名單拿掉 further、new
+#     （「no further bleeding」「no new bleeding」表示之前有出血，往橘燈倒）。
 # 否定規則（保守，只會讓燈號更嚴格）:
 #   - 否定詞只往後涵蓋同一個子句裡、緊接在後的詞：否定詞與命中詞之間只能出現「修飾語白名單」
 #     （history of、any、active、gi、明顯、活動性、腸胃道…），出現任何其他字、任何標點（, ; . ， 。 ； 、 …）
@@ -25,7 +38,10 @@
 #   - 不認得的寫法一律當成沒被否定（fail toward orange / needs review），絕不因此給綠燈。
 # 已知限制（寫在 SAI INV-M1 與 PROJECT_STATE）:
 #   - 這仍是關鍵字規則，不是臨床斷言解析（NegEx/ConText 的保守子集：只有前置否定、白名單範圍）。
-#   - 不讀數值（Hb 驟降、血小板 12k、INR 6.5 不會命中）；錯字只認 bleed 的重複 e 與逐字拆開，其他錯字不認。
+#   - 不讀數值（Hb 驟降、血小板 12k、INR 6.5 不會命中）；錯字只認核心字編輯距離 1 以內與 OCR 常見混淆，
+#     兩處以上的錯字、第一個字母錯、短字（bleed、ich 這類）的錯字都不認。
+#   - 只管出血與過敏性休克（另有字面的 absolute contraindication／絕對禁忌／抗凝禁忌）；懷孕、機械瓣、
+#     腎／肝功能不全、一般藥物過敏、藥物交互作用都不檢查（SAI INV-M1「不在範圍」、PROJECT_STATE D21）。
 # 維護提醒:
 #   - 改詞表或規則時兩份一起改（直接複製整個檔案），並在 tests/fixtures/hard_gate_bleeding_phrases.tsv 加列。
 # ----------------------------------------------------------------------------------------------------
@@ -35,7 +51,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-RULES_VERSION = "contraindication-rules/1.1"
+RULES_VERSION = "contraindication-rules/1.2"
 
 
 
@@ -43,10 +59,12 @@ class Vocabulary(frozenset):
     """詞表（frozenset，保留 `"bleeding" in HARD_KEYWORDS` 這類用法）＋字根 regex（stems）。"""
 
     stems: tuple
+    fuzzy: bool
 
-    def __new__(cls, words, stems=()):
+    def __new__(cls, words, stems=(), fuzzy=False):
         vocabulary = super().__new__(cls, words)
         vocabulary.stems = tuple((label, re.compile(pattern)) for label, pattern in stems)
+        vocabulary.fuzzy = fuzzy  # v1.2：核心字容錯比對（只有硬禁忌詞表開）
         return vocabulary
 
 
@@ -76,6 +94,13 @@ HARD_STEMS = (
     ("edh", r"(?<![a-z0-9])edh(?![a-z0-9])"),
     ("ivh", r"(?<![a-z0-9])ivh(?![a-z0-9])"),
     ("dah", r"(?<![a-z0-9])dah(?![a-z0-9])"),
+    # v1.2（審查 r3c H-1）
+    ("anaphyla*", r"anaphyla[a-z]*"),
+    ("hemostasis failed", _EN + r"(?:(?:without|no|poor|failed|inadequate|incomplete)\s+ha?emostasis"
+                          r"|ha?emostasis\s+(?:was\s+)?(?:not|never|could\s+not\s+be)\s+(?:achieved|obtained|secured)"
+                          r"|(?:unable|failed)\s+to\s+(?:achieve|obtain|secure)\s+ha?emostasis)"),
+    ("occult blood +", _EN + r"(?:occult\s+blood|fobt|fit|guaiac|hemoccult|haemoccult|gfobt)[\s:-]*"
+                       r"(?:\(\s*\+\s*\)|\+|positive|pos(?![a-z]))"),
     # 中文（繁簡）
     ("溢血", r"溢血"),
     ("流血", r"流血"),
@@ -90,6 +115,12 @@ HARD_STEMS = (
     ("滲血", r"[滲渗]血"),
     ("流鼻血", r"流鼻血"),
     ("呕血", r"呕血"),
+    # v1.2（審查 r3c H-1）
+    ("止血失敗", r"(?:無法|难以|難以|未能|不能|無力)止血|止血(?:困難|困难|不易|失敗|失败|無效|无效)|止不住血|血流不止"),
+    ("黑色大便", r"黑色?(?:大便|糞便|粪便|軟便|软便)"),
+    ("潛血陽性", r"[潛潜]血(?:反應|反应|檢查|检查|試驗|试验)?\s*(?:\(\s*\+\s*\)|\+|陽性|阳性)"),
+    ("咖啡色嘔吐物", r"咖啡色(?:的)?(?:液體|液体|嘔吐物|呕吐物|胃液|引流)"),
+    ("血崩", r"血崩"),
 )
 
 # 病人端硬禁忌（命中且未被否定 → 橘燈、evidence_backed=False）。
@@ -153,7 +184,7 @@ HARD_KEYWORDS = Vocabulary({
     "絕對禁忌",
     "抗凝禁忌",
     "過敏性休克",
-}, HARD_STEMS)
+}, HARD_STEMS, fuzzy=True)
 
 # 結構化旗標（任何深度，值為真就算硬禁忌；審查 r3b L-1：labs.active_bleeding=true 以前沒人看）。
 HARD_FLAG_KEYS = frozenset({
@@ -196,7 +227,8 @@ _NEGATION_TRIGGER = re.compile(
 _EN_SCOPE_FILLERS = frozenset({
     "a", "an", "any", "the", "of", "history", "hx", "sign", "signs", "symptom", "symptoms", "evidence",
     "episode", "episodes", "recent", "recently", "prior", "previous", "past", "known", "current", "currently",
-    "obvious", "significant", "clinically", "clinical", "overt", "further", "new", "active", "actively", "acute",
+    # v1.2：拿掉 further、new（「no further／new bleeding」表示之前有出血，審查 r3c H-1）。
+    "obvious", "significant", "clinically", "clinical", "overt", "active", "actively", "acute",
     "major", "minor", "severe", "serious", "gi", "gastrointestinal", "upper", "lower", "intracranial", "gastric",
     "rectal", "ongoing", "documented", "reported", "visible", "frank",
 })
@@ -310,22 +342,154 @@ def _gap_is_scope_filler(gap: str) -> bool:
     return tokens <= _MAX_SCOPE_TOKENS
 
 
-def _is_negated(text: str, span_start: int) -> bool:
+# v1.2：命中詞後面、同一個子句裡出現這些字，代表前面的否定只到某個時間點為止（until yesterday、
+# since 2 hrs ago）或有例外（except）→ 否定不成立。只會讓燈號更嚴。
+_SCOPE_REOPENERS = re.compile(r"(?<![a-z])(?:until|till|untill|since|except|apart\s+from)(?![a-z])|直到|除了")
+_CLAUSE_END = re.compile(r"[,;.:!?，。；：、！？]")
+
+
+def _scope_reopened(text: str, span_end: int) -> bool:
+    suffix = text[span_end:span_end + 80]
+    boundary = _CLAUSE_END.search(suffix)
+    if boundary:
+        suffix = suffix[:boundary.start()]
+    return bool(_SCOPE_REOPENERS.search(suffix))
+
+
+def _is_negated(text: str, span_start: int, span_end: int | None = None) -> bool:
     prefix = text[max(0, span_start - 120):span_start]
     for trigger in _NEGATION_TRIGGER.finditer(prefix):
         if _gap_is_scope_filler(prefix[trigger.end():]):
-            return True
+            return not (span_end is not None and _scope_reopened(text, span_end))
     return False
 
 
+# ---- v1.2 容錯比對（審查 r3c H-1）：只會多認出寫法，不會少認 ----
+
+_CJK = "\u2e80-\u2fdf\u3005-\u3007\u3021-\u3029\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+# 中文字之間的空白（OCR 把多個文字框用空格接起來；全形空白在 normalize_text 已變成半形）。
+_CJK_INNER_SPACE = re.compile(rf"(?<=[{_CJK}])\s+(?=[{_CJK}])")
+# 英文斷字：「hemor- rhage」「blee- ding」。
+_SPLIT_HYPHEN = re.compile(r"(?<=[a-z])-\s+(?=[a-z])")
+
+
+def _tolerant_views(normalized: str) -> list[str]:
+    """同一段文字的其他寫法（去掉中文字間空白、接回英文斷字）；跟原文不同的才回傳。"""
+    views = []
+    joined = _SPLIT_HYPHEN.sub("", _CJK_INNER_SPACE.sub("", normalized))
+    if joined != normalized:
+        views.append(joined)
+    return views
+
+
+# 容錯比對的核心字（出血／過敏性休克的醫學名詞）。短字（bleed、bled、ich…）不做容錯，避免誤認一般英文字。
+FUZZY_TARGETS = (
+    "bleeding", "bleedings", "rebleeding", "hemorrhage", "hemorrhages", "hemorrhagic", "hemorrhaged",
+    "haemorrhage", "haemorrhages", "haemorrhagic", "hematoma", "hematomas", "haematoma", "haematomas",
+    "hematemesis", "haematemesis", "hematochezia", "haematochezia", "melena", "melaena", "hemoptysis",
+    "haemoptysis", "hematuria", "haematuria", "epistaxis", "anaphylaxis", "anaphylactic",
+)
+# 真的英文／醫學字，和某個核心字只差一個字母，但不是出血（避免誤報；這些字在 v1.1 本來就不會命中）。
+FUZZY_EXCLUDED_WORDS = frozenset({
+    "binding", "bindings", "rebinding", "blending", "breeding", "bleeping", "blading", "bedding", "beddings",
+    "bidding", "biding", "hepatoma", "hepatomas",
+})
+# OCR 與手寫常見的字形混淆：同一組的字母互換不算錯（只用在容錯比對）。
+_CONFUSABLE_PAIRS = frozenset({
+    frozenset(pair) for pair in (
+        ("i", "l"), ("i", "1"), ("l", "1"), ("i", "|"), ("l", "|"), ("i", "!"), ("l", "!"),
+        ("d", "i"), ("o", "0"), ("e", "c"), ("s", "5"), ("b", "6"), ("g", "9"),
+    )
+})
+_FUZZY_TOKEN = re.compile(r"[a-z0-9|!]+")
+_REPEATS = re.compile(r"(.)\1+")
+
+
+def _collapse(word: str) -> str:
+    return _REPEATS.sub(r"\1", word.replace("rn", "m"))
+
+
+def _same(a: str, b: str) -> bool:
+    return a == b or frozenset((a, b)) in _CONFUSABLE_PAIRS
+
+
+def _within_one_edit(word: str, target: str) -> bool:
+    """Damerau 編輯距離 <= 1（混淆字母不算距離），而且第一個字母相同或混淆。"""
+    if not word or not target or not _same(word[0], target[0]):
+        return False
+    if abs(len(word) - len(target)) > 1:
+        return False
+    rows = len(word) + 1
+    cols = len(target) + 1
+    previous_previous = None
+    previous = list(range(cols))
+    for i in range(1, rows):
+        current = [i] + [0] * (cols - 1)
+        for j in range(1, cols):
+            cost = 0 if _same(word[i - 1], target[j - 1]) else 1
+            current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
+            if (previous_previous is not None and i > 1 and j > 1
+                    and _same(word[i - 1], target[j - 2]) and _same(word[i - 2], target[j - 1])):
+                current[j] = min(current[j], previous_previous[j - 2] + 1)
+        previous_previous, previous = previous, current
+    return previous[-1] <= 1
+
+
+# 每個核心字比兩種形：原樣與「重複字母縮成一個、rn 當 m」。token 也比兩種形，同形相比（原樣對原樣、縮寫對縮寫）。
+_TARGET_FORMS = tuple((target, target, _collapse(target)) for target in FUZZY_TARGETS)
+
+
+def fuzzy_target(token: str) -> str:
+    """token（小寫）像某個核心字的錯字或 OCR 誤讀 → 回傳那個核心字；不像就回空字串。"""
+    if len(token) < 5 or token in FUZZY_EXCLUDED_WORDS or not any("a" <= char <= "z" for char in token):
+        return ""
+    raw_forms = {token, token.replace("rn", "m")}
+    collapsed_forms = {_collapse(token), _REPEATS.sub(r"\1", token)}
+    for target, raw_target, collapsed_target in _TARGET_FORMS:
+        if len(collapsed_target) < 6:
+            continue
+        if any(_within_one_edit(form, raw_target) for form in raw_forms):
+            return target
+        if any(_within_one_edit(form, collapsed_target) for form in collapsed_forms):
+            return target
+    return ""
+
+
+def _fuzzy_spans(text: str) -> list[tuple[int, int, str]]:
+    spans = []
+    for match in _FUZZY_TOKEN.finditer(text):
+        target = fuzzy_target(match.group(0))
+        if target:
+            spans.append((match.start(), match.end(), target + "~"))
+    return spans
+
+
+def _first_unnegated(text: str, spans) -> str:
+    for start, end, keyword in spans:
+        if not _is_negated(text, start, end):
+            return keyword
+    return ""
+
+
 def find_unnegated(text: str, keywords) -> str:
-    """回傳第一個沒有被否定的命中詞（依出現位置）；沒有就回空字串。text 會先 normalize_text。"""
+    """回傳第一個沒有被否定的命中詞（依出現位置）；沒有就回空字串。text 會先 normalize_text。
+
+    v1.2：原文找不到時，再看容錯視角（中文字間空白、英文斷字），HARD_KEYWORDS 另做核心字容錯比對。
+    每一步只會多認出命中，原本命中的寫法結果不變。
+    """
     normalized = normalize_text(text)
     if not normalized:
         return ""
-    for start, _end, keyword in _keyword_spans(normalized, keywords):
-        if not _is_negated(normalized, start):
-            return keyword
+    views = [normalized] + _tolerant_views(normalized)
+    for view in views:
+        hit = _first_unnegated(view, _keyword_spans(view, keywords))
+        if hit:
+            return hit
+    if getattr(keywords, "fuzzy", False):
+        for view in views:
+            hit = _first_unnegated(view, _fuzzy_spans(view))
+            if hit:
+                return hit
     return ""
 
 
