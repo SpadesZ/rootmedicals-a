@@ -1,3 +1,5 @@
+> **權威說明（2026-12-12）**：historical（Phase 0～4 自審紀錄）。Round 2、Round 3 的審查歷程與現況在 `PROJECT_STATE.md` 第 7 項；規格看 `docs/SAI.md`（候選，未啟用）。
+
 # Phase 結果與自審紀錄
 
 ## Phase 0（安全漏洞）— 自審通過 2026-12-11 ~08:40Z

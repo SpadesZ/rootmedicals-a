@@ -1,3 +1,5 @@
+> **權威說明（2026-12-12）**：supporting，和 commercial-grade 驗收條件的關係待擁有者決定（`docs/SAI.md` 第 17 節 OC-05）；在那之前不是 Rootmedicals 的唯一完成定義。現況看 `PROJECT_STATE.md`。
+
 <!--
 模組定位: RootMedicals llmebm 從目前狀態到可正式交付的唯一 Master Checklist。
 主要責任: 固定完成定義，逐項區分已完成、部分完成、未完成與外部阻塞。

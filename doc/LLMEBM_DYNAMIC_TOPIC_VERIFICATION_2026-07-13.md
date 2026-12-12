@@ -1,3 +1,5 @@
+> **權威說明（2026-12-12）**：historical，只作紀錄。現行規格看 `docs/SAI.md`（候選，未啟用），現況看 `PROJECT_STATE.md`。
+
 <!--
 模組定位: llmebm 動態 Topic Page P1 的永久 evidence-backed 驗收報告。
 主要責任: 記錄 Phase A-F、§14、header gate、live browser 與剩餘 blocker。

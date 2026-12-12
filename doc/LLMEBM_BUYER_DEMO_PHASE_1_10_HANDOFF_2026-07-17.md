@@ -1,3 +1,5 @@
+> **權威說明（2026-12-12）**：historical，只作紀錄。現行規格看 `docs/SAI.md`（候選，未啟用），現況看 `PROJECT_STATE.md`。
+
 <!--
 模組定位: llmebm Buyer Demo Phase 1–10 的下一位 agent 實作交接。
 主要責任: 鎖定當前 live baseline、驗收證據、重啟方式、未完優先序與禁止錯誤宣稱。

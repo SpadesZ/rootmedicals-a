@@ -1,3 +1,5 @@
+> **權威說明（2026-12-12）**：historical，只作紀錄。現行規格看 `docs/SAI.md`（候選，未啟用），現況看 `PROJECT_STATE.md`。
+
 <!--
 模組定位: llmebm Buyer Demo Phase 1～10 的累積施工與驗收永久紀錄。
 主要責任: 保存每一 Phase 的 observable outcome、獨立 gate、累積 gate、artifact 與未完成事項。

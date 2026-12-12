@@ -1,3 +1,5 @@
+> **權威說明（2026-12-12）**：supporting（外部 audit 提示）。沒有 Round 3 的前端與 UX 條件，評分以 `ACCEPTANCE_CRITERIA.md` 的 Round 3 為準；Rootmedicals 的 repo 位置等擁有者決定（`PROJECT_STATE.md`）。
+
 # 獨立 Audit Prompt（可直接貼給 GPT 或其他審核者）
 
 > 使用方式：把下面整段貼給審核者。四個 repo 裡有三個是私人的（Roothinks 是公開的），審核者需要能讀 GitHub（例如開啟 ChatGPT 的 GitHub 連線），或由你上傳各 repo 分支的 zip 和 diff。

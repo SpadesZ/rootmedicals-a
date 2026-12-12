@@ -1,3 +1,5 @@
+> **權威說明（2026-12-12）**：historical，只作紀錄。現行規格看 `docs/SAI.md`（候選，未啟用），現況看 `PROJECT_STATE.md`。
+
 # 檔案路徑：rootmedicals-a/doc/LLMEBM_MEDPILOT_SINGLE_TURN_HANDOFF_2026-07-18.md
 # 產生時間：2026-07-18（Asia/Taipei）
 # 版本：v1.0－Medpilot 單輪 EBM Beta 驗收交接

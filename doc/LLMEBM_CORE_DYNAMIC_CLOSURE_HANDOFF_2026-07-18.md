@@ -1,3 +1,5 @@
+> **權威說明（2026-12-12）**：historical，只作紀錄。現行規格看 `docs/SAI.md`（候選，未啟用），現況看 `PROJECT_STATE.md`。
+
 <!--
 模組定位: llmebm 核心動態閉環 durable automation 的下一位 agent 交接。
 主要責任: 固定結構/evidence 觸發路徑、人工 gate、live 證據、驗收命令與剩餘產品工作。

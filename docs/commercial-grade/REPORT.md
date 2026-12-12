@@ -1,3 +1,5 @@
+> **權威說明（2026-12-12）**：historical（工作紀錄）。Rootmedicals 的現行規格看 `docs/SAI.md`（候選，未啟用），現況看 `PROJECT_STATE.md`；本文件第 5 節的待決事項仍有效，由 PROJECT_STATE.md 第 8 項引用。
+
 # 四個系統「商用等級」分 phase 優化：總報告
 
 日期：2026-12-11
@@ -202,6 +204,22 @@ Round 2 每個修正的「在凍結點 68bdbcd 上因行為錯誤而失敗」的
 Track 1 E 組基準跑兩次結果一模一樣，數字和 Round 2 相同（燈號準確率 1.0、拒答準確率 1.0、綠燈精確率 1.0、引用支持率 0.8333）。
 改了既有測試的地方（行為本來就是審查要改的）都寫在 commit 12d7c60 的訊息裡。
 
+### Phase 4 Round 3 Fix-3：前端、UX 與剩下的後端問題（Rootmedicals，7ab8487 → 2d28e9c）
+
+以下摘自 fix agent 的報告（`/mnt/project-files/root-phases/fix3-rootmedicals-report.md`，repo 外），由 SAI agent 2026-12-12 帶進來；這一輪**還沒有獨立審查**。
+
+- 審查並完成上一輪留下的 WIP 瀏覽器 e2e（WIP 原有 3 個失敗、1 個不穩定的測試、選擇器寫錯、Chrome 錯誤 hook 太晚裝、axe 沒固定版本、沒有 CI job）。
+  現在 `tests/e2e` 用真的三個服務（假 LLM、假檢索、合成資料）跑瀏覽器測試，是 CI 必要 job「browser e2e (Chrome, py3.12)」（`ROOTMEDICALS_REQUIRE_E2E=1`）。
+- e2e 找到並修好四個產品 bug：登入一個服務會把另一個登出（改成每個服務自己的 cookie `rm_session_<服務>`，53b90d6）；
+  Medpilot 把證據服務停機說成「未設定金鑰」（63c9192）；灰燈沒有說下一步還問採用與否（fc29416）；醫師結果頁的來源卡只顯示內部 paper id（805c6f5）。
+- 關閉審查 NEW-3（Pillow>=13、filelock>=4.3，Dockerfile 改 python:3.12-slim，CI 改 3.11／3.12，87f1b55）與 NEW-6（稽核原因代碼，0a007ce），確認 NEW-4 已在 cddf1ae 修好；Medpilot 不再在每個回答顯示 icd_missing（26ada0f）。
+  NEW-1、NEW-2、NEW-5、NEW-7 在之前的 commit（199b6c3、cddf1ae、379d828）處理。新的單元測試都在凍結點 fe5cf78 上先失敗。
+- 醫療安全規則沒有放寬（燈號讀原始 Hx／Dx／Tx／檢驗；每個主張要有 SUPPORTED 的高等級證據；等級來自檢索 metadata；稽核雜湊鏈；模型輸出白名單）。
+- UX 文件：`docs/commercial-grade/UX_TASKS.md`、`UX_BENCHMARK.md`（e8b7833）。截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/`。
+- CI run 48953597696（2d28e9c）成功；pip-audit `llmebm/requirements-scan.txt` 的 orjson 漏洞只報告，還沒有修好的版本。測試數以 CI 紀錄為準，不抄在這裡。
+- 還沒做：Python 3.12 映像沒有實際建過；上傳五階段沒有在 e2e 跑完；橘燈替代方案與採用率報表等 UX 項目（UX_BENCHMARK 第 4 節）。
+  Track 1 eval 由 SAI agent 在 2d28e9c 重跑一次，數字和 Round 2 相同（見 PROJECT_STATE.md 第 9 項）。
+
 ## 4. 上線前一定要知道的事（部署影響）
 
 1. **ASR、Rootmedicals（ebm-rag、llmxx-server、llmebm）現在沒設金鑰就拒絕所有請求。**
@@ -294,6 +312,7 @@ Track 1 E 組基準跑兩次結果一模一樣，數字和 Round 2 相同（燈�
 38. **套件漏洞（審查 N7）**：CI run 48792130920 的 pip-audit 在 Python 3.10 解析時找到 pillow 12.3.0（42 個，13.0.0 修好；`requirements-ci.txt`、`ebm-rag/requirements.txt`、`llmxx-server/requirements.txt`）
     和 filelock 4.1.0（44 個，4.2.1～4.3.0 修好；`ebm-rag/requirements.txt`、`llmxx-server/requirements.txt`，經由 huggingface_hub／torch 間接安裝）；`llmebm/requirements-scan.txt`（只給掃描器）有 orjson 3.13.0 的 4 個，**目前沒有修好的版本**。
     這次**沒有升級**：pillow 13 和 filelock 4.2 以上已經不支援 Python 3.10，而 Dockerfile 用的是 `python:3.10-slim`，所以在需求檔要求新版本會讓映像建不起來。
+    （2026-12-12 更正：上面是 Round 2 Fix-2 當時的狀態。Round 3 Fix-3 的 87f1b55 已升級：Pillow>=13.0.0、filelock>=4.3.0，Dockerfile 改 `python:3.12-slim`（`roothinx/Dockerfile` 除外，仍 3.10），CI 改 3.11／3.12；CI run 48953597696 的 pip-audit 除 orjson 外都通過。映像還沒有真的建過。）
     本機用 Python 3.12 解析同樣四個需求檔，除了 orjson 都沒有已知漏洞，四組測試在 3.12 也全過；建議把 Dockerfile 和 CI 換成 Python 3.12，但這台機器沒有 Docker daemon，映像沒建過，要你決定。
 
 

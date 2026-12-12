@@ -1,3 +1,5 @@
+> **權威說明（2026-12-12）**：supporting。現行規格看 `docs/SAI.md`（候選，未啟用），現況看 `PROJECT_STATE.md`；衝突時以它們為準並回報。
+
 <!--
 模組定位: llmebm 本機與 VM 的 stop-backup-migrate-verify-restore 維運手冊。
 主要責任: 固定 SQLite 資料安全步驟、失敗停止條件與可稽核 receipt。

@@ -1,3 +1,5 @@
+> **權威說明（2026-12-12）**：historical，只作紀錄。現行規格看 `docs/SAI.md`（候選，未啟用），現況看 `PROJECT_STATE.md`。
+
 # Agent Handoff: One-Click Demo Workflow & Local Start Fixes
 
 This document serves as a transition guide for the next agent to take over the task.

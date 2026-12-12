@@ -1,3 +1,6 @@
+> **權威說明（2026-12-12）**：本文件是 supporting（怎麼跑測試、環境變數）。Rootmedicals 新接手者請先讀 `docs/SAI.md`（v0.1.0-proposed，尚未啟用），再讀 `PROJECT_STATE.md`（現況唯一入口），最後才讀本文件與 `REPORT.md`。
+> 程式碼的新家（擁有者私人 SpadesZ repo）等擁有者決定；擁有者 2026-12-12 起不准再改 LAVA-Cowork 的 repo（見 PROJECT_STATE.md 第 8 項）。
+
 # Handoff：四個系統商用等級優化
 
 更新：2026-12-11。這份給下一個接手的人或 AI。先讀 `REPORT.md`，再讀這份。
@@ -46,7 +49,7 @@ python tests/report_server_smoke.py
 LAVASR_REQUIRE_FLASK_TESTS=1 python -m pytest -q -p no:cacheprovider
 ```
 
-**Rootmedicals**（Python 3.12 與 3.10 都要過，`requirements-ci.txt`；Dockerfile 用 3.10）。四組要分開跑，因為測試檔名會撞：
+**Rootmedicals**（Python 3.11 與 3.12 都要過，`requirements-ci.txt`；Dockerfile 用 `python:3.12-slim`，只有 `roothinx/Dockerfile` 仍是 3.10。2026-12-12 更正：原寫「3.12 與 3.10；Dockerfile 用 3.10」，Round 3 Fix-3 的 87f1b55 已改）。四組要分開跑，因為測試檔名會撞：
 ```
 python -m pytest -q -p no:cacheprovider tests
 python -m pytest -q -p no:cacheprovider llmxx-server/tests
@@ -56,6 +59,7 @@ python -m pytest -q -p no:cacheprovider ebm-rag/tests
 
 Round 2 結束時：tests 31、llmxx-server 54、llmebm 120、ebm-rag 212，共 417 passed（Round 1 是 305）。
 Round 2 Fix-2 結束時：tests 36、llmxx-server 66、llmebm 124、ebm-rag 223，共 449 passed，沒有 skip（本機 Python 3.12）。Round 2 的 bb1af00 在 CI run 48792130920 全綠。
+Round 3 Fix-3 之後的結果不再抄在這裡：看 `PROJECT_STATE.md` 第 7 項（CI run 與報告連結）。瀏覽器 e2e：`xvfb-run -a python -m pytest -q tests/e2e`（CI 用 Chrome，`ROOTMEDICALS_REQUIRE_E2E=1`）。
 
 **Rootmedicals Track 1 E 組基準**（合成資料，不是臨床驗證；Round 2 有 16 題，基準數字見 REPORT 第 3 節）：
 ```
@@ -110,6 +114,7 @@ python tools/rootmedicals_client_keys.py --file <path> revoke <client_id>
   - `ROOTMEDICALS_AUDIT_FAIL_CLOSED`、`ROOTMEDICALS_LOG_HMAC_KEY`、`RAG_RETRIEVAL_LOG_RETENTION_DAYS`、`LLMXX_SESSION_RETENTION_HOURS`。
   - `ROOTMEDICALS_ALLOW_SELF_VERIFICATION`（預設關：生成和驗證同一模型不給綠燈）。
   - `LLMEBM_TOPIC_GENERATION_TOKEN` 現在是 topic generation 的必要條件。
+- Round 3 Fix-3（53b90d6）：瀏覽器 session cookie 名稱從 `rm_session` 改成每個服務一個 `rm_session_<服務>`（例如 `rm_session_ebm_rag`），登入一個服務不會把另一個登出（`env-profiles/README.md`）。
 
 ## 5. 要小心的地方
 
@@ -132,7 +137,7 @@ python tools/rootmedicals_client_keys.py --file <path> revoke <client_id>
 3. **Roothinks**：用真的 provider 跑 EXP-PTSC-T1-001 的 E 組和 A 組，先補齊 prereg 少的兩個指標。
 4. **Rootmedicals**（Round 1 列的三件事 Round 2 已做完：retrieval_logs 不存原文、`evidence_backed` 由正式驗證決定、所有 LLM 呼叫進稽核）：
    - 在 Windows 實跑改過的 PowerShell 控制台與 Start-LLMXX-Server（Round 2 沒有 Windows 機器可跑）；
-   - 決定要不要把 Dockerfile 和 CI 換成 Python 3.12：pillow、filelock 修好漏洞的版本都不支援 3.10（REPORT 第 5 節第 38 項）；換了之後要真的建一次映像；
+   - ~~決定要不要把 Dockerfile 和 CI 換成 Python 3.12~~（2026-12-12 更正：Round 3 Fix-3 的 87f1b55 已換成 CI 3.11／3.12、Dockerfile `python:3.12-slim`，Pillow>=13、filelock>=4.3）；剩下：映像還沒有真的建過一次，`roothinx/Dockerfile` 仍是 3.10；
    - 把稽核雜湊鏈的最後 `record_hash` 定期匯出到別的系統；
    - 用真的供應商與臨床醫師做評估（G11，範圍外）。
 5. **DTM**：如果要做 Track 1 的 Delayed 組，在 job 層加延遲交付。
