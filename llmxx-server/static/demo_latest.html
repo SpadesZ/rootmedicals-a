@@ -1,7 +1,8 @@
 <!--
   檔案路徑: rootmedicals-a/llmxx-server/static/demo_latest.html
   產生時間: 2026-06-17 16:10 +08:00
-  版本: v0.9（2026-12-12 Round 3 Fix-3：app.js 快取版本 0.9，灰燈下一步與來源卡標題）
+  版本: v1.0（2026-12-12 Round 3 Fix-4：結果卡顯示病例時間／工作站／病人代號（審查 r3a H1）；副標說明只顯示這個登入身分的病例；app.js 1.0）
+    v0.9（2026-12-12 Round 3 Fix-3：app.js 快取版本 0.9，灰燈下一步與來源卡標題）
     v0.8（2026-12-11 Round 3 Fix-3：改成醫師可讀的結果頁）
   說明: llmxx-server 的 /demo/latest 頁，顯示最新一筆病例的證據檢查結果。
   交付: 保留於交付包；若未來刪除，需先確認閉環 demo 與對應文件不再依賴。
@@ -31,7 +32,7 @@
   <header class="topbar">
     <div>
       <h1>RootMedicals 證據檢查結果</h1>
-      <p id="subtitle">最新一筆病例。燈號只是提醒，臨床決定由醫師負責。</p>
+      <p id="subtitle">這個登入身分（工作站）送出的最新一筆病例。燈號只是提醒，臨床決定由醫師負責。</p>
     </div>
     <nav class="actions" aria-label="頁面動作">
       <button id="refreshBtn" type="button">重新整理</button>
@@ -51,6 +52,7 @@
         <span id="lightHint" class="rm-muted"></span>
       </div>
       <p id="conclusion" class="rm-conclusion"></p>
+      <p id="caseMeta" class="rm-muted case-meta" hidden></p>
       <div id="reasonBox" hidden>
         <h3>為什麼是這個燈號</h3>
         <ul id="reasons" class="rm-reasons"></ul>
@@ -127,6 +129,6 @@
 
   <script src="/static/js/auth_fetch.js?v=0.4"></script>
   <script src="/static/js/rm_ui.js?v=0.2"></script>
-  <script src="/static/js/app.js?v=0.9"></script>
+  <script src="/static/js/app.js?v=1.0"></script>
 </body>
 </html>

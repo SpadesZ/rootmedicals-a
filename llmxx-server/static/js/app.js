@@ -1,7 +1,9 @@
 /*
  * 檔案路徑: rootmedicals-a/llmxx-server/static/js/app.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.9（2026-12-12 Round 3 Fix-3：來源卡標題／期刊／年份改讀 retrieval chunk 的 payload，不再顯示內部 paper_id）
+ * 版本: v1.0（2026-12-12 Round 3 Fix-4：灰燈分「資料不足」與「系統問題」——缺 ICD 等資料問題說要補什麼、重新送出，
+ *         不叫醫師按重新整理（審查 r3a M1）；結果卡顯示病例時間、工作站與病人代號，讓醫師確認是自己的病例（H1））
+ *   v0.9（2026-12-12 Round 3 Fix-3：來源卡標題／期刊／年份改讀 retrieval chunk 的 payload，不再顯示內部 paper_id）
  *   v0.8（2026-12-12 Round 3 Fix-3：灰燈（系統無法判讀）說明下一步、不問採用／不採用；系統狀態代碼有白話原因）
  *   v0.7（2026-12-11 Round 3 Fix-3：醫師可讀的結果頁）
  * 說明: /demo/latest 頁的資料渲染與醫師回饋。
@@ -28,6 +30,39 @@ const DEGRADED_TEXT = {
   rag_malformed_json: "證據服務回傳的資料無法讀取",
   audit_unavailable: "稽核紀錄暫時無法寫入",
 };
+
+// Fix-4 M1：灰燈不一定是系統壞了。病歷資料不足（缺 ICD、ICD 認不得、找不到文獻段落）時，
+// 說清楚缺什麼、怎麼補，不叫醫師按重新整理（重新整理不會讓缺的資料出現）。
+const INPUT_GRAY_TEXT = {
+  icd_missing: "病歷沒有可對應的 ICD-10 診斷碼，所以這次沒有做證據判讀。請在病歷補上診斷碼後，重新擷取送出。",
+  icd_unknown_family: "系統認不得這個 ICD-10 診斷碼，無法確認診斷。請確認診斷碼後，重新擷取送出。",
+  icd_review_required: "ICD-10 診斷碼需要人工確認，這次沒有做證據判讀。請確認診斷碼後，重新擷取送出。",
+  icd_dx_not_confirmed_by_assessment_text: "ICD-10 診斷碼和評估（A）的內容對不上。請確認診斷後，重新擷取送出。",
+  sources_missing: "本地文獻沒有找到可以引用的段落，所以這次無法判讀。可以改用其他資料來源查詢，或請管理員補上相關指引。",
+  retrieval_not_ready_or_empty: "本地文獻沒有找到可以引用的段落，所以這次無法判讀。可以改用其他資料來源查詢，或請管理員補上相關指引。",
+};
+
+function grayConclusion(result) {
+  const codes = (result.final_gate || {}).reason_codes || [];
+  if (!DEGRADED_TEXT[result.error_code]) {
+    const input = codes.find((code) => INPUT_GRAY_TEXT[code]);
+    if (input) return "無法判讀：" + INPUT_GRAY_TEXT[input] + "這不是臨床判讀，不代表有或沒有證據。";
+  }
+  const why = DEGRADED_TEXT[result.error_code] || "系統這次無法完成證據檢查";
+  return "無法判讀：" + why + "。這不是臨床判讀，不代表有或沒有證據。請稍後按「重新整理」再試；持續發生請聯絡系統管理員。";
+}
+
+function caseMeta(session) {
+  const parts = [];
+  const when = session.created_at ? new Date(session.created_at) : null;
+  if (when && !Number.isNaN(when.getTime())) {
+    parts.push("病例時間 " + when.toLocaleString("zh-TW", { hour12: false }));
+  }
+  if (session.owner_client_id) parts.push("送出的工作站 " + session.owner_client_id);
+  const ref = String(session.patient_uid_ref || "");
+  if (ref) parts.push("病人代號 …" + ref.slice(-6));
+  return parts.length ? parts.join(" · ") + "。請確認這是你的病人。" : "";
+}
 
 function byId(id) {
   return document.getElementById(id);
@@ -89,8 +124,7 @@ function conclusionFor(light, result, reasons) {
   if (light === "green") return "有高等級證據支持這個處置。";
   if (light === "orange") return "先覆核：" + (reasons[0] || "系統偵測到高風險。") + "這個處置暫不當成有證據支持的建議。";
   if (light === "yellow") return "需確認：目前沒有足夠且經過驗證的高等級證據支持這個處置，請依臨床判斷。";
-  const why = DEGRADED_TEXT[result.error_code] || "系統這次無法完成證據檢查";
-  return "無法判讀：" + why + "。這不是臨床判讀，不代表有或沒有證據。請稍後按「重新整理」再試；持續發生請聯絡系統管理員。";
+  return grayConclusion(result);
 }
 
 function renderClaims(light, result) {
@@ -192,6 +226,9 @@ function render(payload) {
   text("lightHint", spec.hint);
   byId("resultCard").className = "panel result-panel rm-panel rm-panel--" + light;
   text("conclusion", conclusionFor(light, result, reasons));
+  const meta = caseMeta(payload.session || {});
+  byId("caseMeta").textContent = meta;
+  byId("caseMeta").hidden = !meta;
   const reasonList = byId("reasons");
   reasonList.textContent = "";
   reasons.forEach((reason) => reasonList.appendChild(RM.el("li", { text: reason })));
@@ -230,7 +267,9 @@ async function loadLatest() {
   const payload = await response.json();
   if (!payload.ok) {
     ["resultCard", "inputCard", "engineering"].forEach((id) => { byId(id).hidden = true; });
-    setPageState("empty", "還沒有病例。醫師端擷取病歷後，結果會出現在這裡；按「重新整理」更新。");
+    // Fix-4 H1：只顯示「這個登入身分（工作站金鑰）」送出的病例。
+    setPageState("empty", "這個登入身分還沒有病例。這台工作站擷取病歷後，結果會出現在這裡；按「重新整理」更新。"
+      + "若病例是用別的工作站金鑰送出的，請用那把金鑰登入。");
     return;
   }
   render(payload);
