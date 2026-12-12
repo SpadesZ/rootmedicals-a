@@ -21,12 +21,12 @@
 [![PyTorch](https://img.shields.io/badge/PyTorch-AI Engine-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
 
-*端到端臨床醫師輔助、LocalOCR 螢幕感知、循證醫學 RAG 檢索與動態主題知識庫系統*
+*端到端臨床醫師輔助、螢幕擷取與伺服器端 OCR、循證醫學 RAG 檢索與動態主題知識庫系統*
 
 [✨ 核心亮點](#-核心亮點-key-highlights) •
 [🏛️ 系統架構](#-系統架構圖-architecture) •
 [🧩 模組矩陣](#-模組架構-module-matrix) •
-[📖 專題與驗證](#-動態-llmebm-專題與臨床驗證) •
+[📖 專題與驗證](#-動態-llmebm-專題與工程驗證) •
 [🚀 快速開始](#-快速開始指南-quick-start)
 
 </div>
@@ -35,7 +35,7 @@
 
 ## 📖 專案簡介 (Project Overview)
 
-**RootMedicals** 是一套專為臨床醫療場景打造的**端到端循證醫學 (Evidence-Based Medicine, EBM) 閉環系統**。系統結合醫師端 **ClinicalGuard Mock HIS**、**LocalOCR 螢幕智能感知**、**Server 端 ICD/EBM 臨床合規閥門**，以及 **EBM-RAG 向量檢索與 LAVA 多 LLM 引擎**，能在不破壞現有醫院 HIS 流程的前提下，即時為醫師提供符合最新臨床指南的實證醫學決策支援。
+**RootMedicals** 是一套專為臨床醫療場景打造的**端到端循證醫學 (Evidence-Based Medicine, EBM) 閉環系統**。系統結合醫師端 **ClinicalGuard Mock HIS**、**醫師端螢幕擷取（OCR 在伺服器端執行）**、**Server 端 ICD/EBM 臨床合規閥門**，以及 **EBM-RAG 向量檢索與 LAVA 多 LLM 引擎**，能在不破壞現有醫院 HIS 流程的前提下，即時為醫師提供符合最新臨床指南的實證醫學決策支援。
 
 > 💡 **病人資料怎麼處理**（2026-12-12 SAI 稽核 r1 更正；舊句「不記錄敏感患者隱私資料 (PHI)」與程式不符）：
 > llmxx-server 會暫存送來的病歷內容（診斷、處置、病史與系統回應）給醫師結果頁用，預設 **72 小時**後刪除
@@ -49,8 +49,8 @@
 
 | 功能模組 | 功能描述 | 核心技術與優勢 |
 | :--- | :--- | :--- |
-| 🩺 **ClinicalGuard 醫師端輔助** | 輕量化 LocalOCR 螢幕擷取與警示 Widget | PySide6 / Qt6 輕量化客戶端，零侵入擷取門診病歷畫面並發送即時警示 |
-| 🛡️ **ICD/EBM 臨床合規閥門** | 診斷編碼標準化與證據品質驗證 | 整合 ICD-10-CM 國際標準代碼，通過 21-slot 交易控制防止虛假醫學幻覺 |
+| 🩺 **ClinicalGuard 醫師端輔助** | 輕量化螢幕擷取（只截圖，OCR 在 llmxx-server）與警示 Widget | PySide6 / Qt6 輕量化客戶端，零侵入擷取門診病歷畫面並發送即時警示 |
+| 🛡️ **ICD/EBM 臨床合規閥門** | 診斷編碼標準化與證據品質驗證 | 整合 ICD-10-CM 國際標準代碼，以 21-slot 交易控制與證據閘門降低沒有證據的回答（不能保證完全沒有） |
 | 📚 **EBM-RAG 檢索生成引擎** | 臨床指南向量檢索與實證答案生成 | 結合 LAVA 多模型調度、臨床文獻分塊 (Chunking) 與語意對齊 |
 | 🌐 **Dynamic LLMEBM Topic 知識庫** | 動態熱點專題與實證文獻展示 | 自建獨立網頁 (如心房顫動 Atrial Fibrillation)，動態填入最新檢索臨床證據 |
 | 🎛️ **一鍵式整合控制台** | 完整整合測試與示範控制中心 | 提供 PowerShell / CMD 統一控制介面，快速切換 RAG/LAVA 多種運行模式 |
@@ -63,7 +63,7 @@
 flowchart TD
     subgraph Doctor_Side ["醫師臨床端 (Client Side - Port 33300/Widget)"]
         HIS["Mock HIS 門診系統"]
-        OCR["LocalOCR 螢幕截圖感知器"]
+        OCR["螢幕截圖擷取（只截圖，OCR 在伺服器）"]
         Widget["ClinicalGuard 醫師提示浮動視窗"]
     end
 
@@ -101,7 +101,7 @@ flowchart TD
 ```
 rootmedicals-a/
 ├── llmxx-client/                   # 🖥️ 臨床醫師端客戶端
-│   ├── apps/thin-capture-client/  # LocalOCR 畫面擷取與 Alert Widget
+│   ├── apps/thin-capture-client/  # 畫面擷取（只截圖，不做 OCR）與 Alert Widget
 │   └── mock-his/                   # ClinicalGuard 門診系統模擬介面
 ├── llmxx-server/                   # ⚙️ 伺服器接收與合規中樞 (Port 8017)
 │   └── intake API, OCR 橋接, ICD/EBM Gate & Demo 檢視器
@@ -115,7 +115,7 @@ rootmedicals-a/
 
 ---
 
-## 📖 動態 LLMEBM 專題與臨床驗證
+## 📖 動態 LLMEBM 專題與工程驗證
 
 系統支援動態自載 Topic Page（例如心房顫動 Atrial Fibrillation 臨床專頁）：
 - **專頁網址**：`http://127.0.0.1:33300/topic/atrial-fibrillation`
@@ -123,7 +123,7 @@ rootmedicals-a/
   - Manifest 端點：`/api/v1/topic/{topic_name}/manifest`
   - 內容生成與狀態：`/content/{slot_id}`、`/content/generate`
   - RAG 準備度校驗：`/api/v1/rag/topic-content/readiness`
-- **臨床驗證狀態**：目前已完成 21-slot 交易校驗與 112 個診斷指南切片 (Guideline Chunks) 的嚴格審計對齊。
+- **驗證狀態**（2026-12-12 SAI 稽核 r4 M-2 更正；舊句寫「臨床驗證狀態：已完成」）：21-slot 交易校驗與 112 個診斷指南切片 (Guideline Chunks) 的審計對齊是合成資料的工程驗證，不是臨床驗證；臨床醫師參與的評估（G11）還沒做，在那之前不對外宣稱臨床效果（docs/SAI.md PB-07）。
 
 ---
 

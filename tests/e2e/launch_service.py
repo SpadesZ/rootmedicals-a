@@ -10,7 +10,7 @@
 輸入契約: python launch_service.py <ebm-rag|llmebm|llmxx-server> <port> <data_dir>；金鑰從環境變數讀（測試給合成值）。
 安全邊界: 只用合成病例與合成文獻；不呼叫真實 LLM；資料庫、稽核與歷史目錄都在暫存資料夾。例外（審查 r3d L-5）：上傳 PDF 後
          ebm-rag 的文獻擷取流程（lit_pipeline 各步驟寫死路徑）仍寫 repo 的 ebm-rag/data/working/process/<id>/（已 gitignore），
-         狀態 API 讀的卻是暫存資料夾，所以 e2e 看不到擷取失敗或完成（PROJECT_STATE B-33）。
+         狀態 API 讀的卻是暫存資料夾，所以 e2e 看不到擷取失敗或完成（PROJECT_STATE B-27）。
 維護提醒: llmebm 的 ebm_knowledge.db / specialty.db 路徑在 import 時固定（llmebm/data/system，已 gitignore），
          這兩個是科別樹種子資料，測試只讀不寫。
 版本: v0.4（2026-12-12 Round 3 Fix-4，審查 r3a M6：假驗證器不再永遠說 supported——病例或問題含

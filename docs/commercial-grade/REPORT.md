@@ -279,6 +279,22 @@ Round 3 review c（78/100，有 open High，上限 80）與 SAI 稽核 r3（80/1
 沒修（PROJECT_STATE 第 10 項 B-23～B-25）：出血以外的禁忌規則（要醫師定規則、擁有者核准，P14）；Medpilot 只在描述病人時才算（P4）；r3c L-1 admin Query Tester 參數、L-3 390 上傳清單、L-4 Medpilot 橘燈第一句、L-5 英文頁面。
 本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e 31 個（WebKitGTK）全過；Track 1 E 組數字不變。CI：最後一個改程式或 SAI 的 commit 67009ce，run 48991784804 success（pip-audit orjson 照舊只報告）。最後 HEAD 看 PROJECT_STATE 第 2、7 項。截圖與 axe-core 4.14.1 結果在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix6/`（1280 與 390，0 個違規）。
 
+### Phase 4 Round 3 Fix 7：依 Round 3 review d 與 SAI 稽核 r4 修正（Rootmedicals，7565e53 之後）
+
+Round 3 review d（78/100，有 open High，上限 80）與 SAI 稽核 r4（92/100，沒有 Critical／High）的分數照錄自審查報告（reported）。通過門檻仍是 OD-16 的 > 95。每個行為修正都先寫出在修正前的程式（7565e53）上會失敗的測試，紅燈結果寫在 commit 訊息與 PROJECT_STATE 第 7 項。
+
+| 審查編號 | 等級 | 修了什麼 | 測試 | commit |
+|---|---|---|---|---|
+| r3d H-1 | High | 共用禁忌規則 `contraindication-rules/1.3`：1.2 找不到時再跑第二輪，認得血字共現（vomiting／coughing up blood、blood in stool、bright red blood、bloody emesis、dark stools）、中文部位字＋血、下血、血痰、黑色便、鮮血、鼻血、日韓與歐洲語言的出血詞、字中空白（blee ding）、8 當 b；1.2 的結果不變；片語表 224 列 | `ebm-rag/tests/test_fix7_bleeding_wordings.py`、`tests/test_fix5_hard_gate_phrase_table.py`、e2e test_26 | e18fbfe |
+| r3d H-1、SAI r4 M-1 | High／Medium | 綠燈說明改成分開出血事件與出血風險，拿掉「只認得常見寫法」；SAI A-14 寫出 caution 閘門（要文獻也提到出血風險才把綠燈降黃）與出血風險狀態不在硬閘門範圍（沒有新增規則） | `tests/test_fix6_green_scope_and_ui.py::GreenScopeNoteTests`、`ebm-rag/tests/test_fix6_known_green_scope.py::BleedingRiskScopeRecordTests` | e18fbfe、SAI commit |
+| r3d M-1 | Medium | 首頁搜尋打字時不再跳出登入框，改成「搜尋要先登入。」＋「登入後搜尋」按鈕；按 Enter 或按鈕才開登入框 | e2e test_27 | e18fbfe |
+| SAI r4 M-2 | Medium | README 不再寫「臨床驗證狀態：已完成」、醫師端 LocalOCR、防止幻覺；SAI OC-07 | `tests/test_fix7_readme_claims.py` | SAI commit |
+| r3d L-1、L-2、L-3、L-7 | Low | Medpilot 回答捲到開頭、再登入後清掉「已登出。」、浮窗標題不顯示燈號代碼、改變決定後沒有「-」 | e2e test_28～30、浮窗 W5 | e18fbfe |
+| SAI r4 L-1～L-5；r3d L-4、L-5（文件） | Low | SAI v0.1.5-proposed（A-14）：第 8 節只留順序規則、完整詞表與混淆字母、第 1 節分開標狀態、PB-07 改 proposed；PROJECT_STATE：D9 寫明刪尾端驗不出、D23、B-23、RJ 標記、本機測試數標成本機紀錄；launch_service.py 開頭寫實情 | — | SAI commit |
+
+沒修（PROJECT_STATE 第 10 項 B-20、B-26～B-28）：r3d M-2 輸血／Hb 急降（臨床門檻要擁有者與醫師定）、L-4 雜湊鏈 head hash 定期記到別處、L-5 e2e 上傳擷取路徑與失敗測試、L-6 英文頁面。
+本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e（WebKitGTK，含 test_26～30）全過；Track 1 E 組數字不變。CI 與最後 HEAD 看 PROJECT_STATE 第 2、7 項。截圖與 axe-core 4.14.1 結果在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix7/`（1280 與 390，0 個 critical／serious）。
+
 ## 4. 上線前一定要知道的事（部署影響）
 
 1. **ASR、Rootmedicals（ebm-rag、llmxx-server、llmebm）現在沒設金鑰就拒絕所有請求。**
