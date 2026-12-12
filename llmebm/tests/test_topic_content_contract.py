@@ -97,6 +97,7 @@ class SidebarSlotContractTests(unittest.TestCase):
             "001_condition_hierarchy_template.sql",
             "002_atrial_fibrillation_hierarchy.sql",
             "003_reviewed_heading_corrections.sql",
+            "004_topic_specialties.sql",
         ])
         for path in migrations:
             header = path.read_text(encoding="utf-8").splitlines()[:7]
@@ -1301,8 +1302,13 @@ class RendererContractTests(unittest.TestCase):
     def test_home_has_direct_af_demo_entry_and_topic_defaults_to_overview(self):
         index = (LLMEBM_ROOT / "app" / "templates" / "index.html").read_text(encoding="utf-8")
         renderer = (LLMEBM_ROOT / "app" / "static" / "js" / "topic_content.js").read_text(encoding="utf-8")
-        self.assertIn('id="featured-buyer-demo"', index)
-        self.assertIn('href="/topic/atrial-fibrillation"', index)
+        # Round 3 Fix-4 (r3a M3): the home entry lists only topics with published content (rendered from
+        # featured_topics); the static "Featured buyer demo" banner is gone. Behaviour is tested in
+        # test_r3_fix4_topic_tree.py.
+        self.assertIn('id="featured-topics"', index)
+        self.assertIn("{% if featured_topics %}", index)
+        self.assertIn('href="/topic/{{ topic.topic_slug }}"', index)
+        self.assertNotIn("buyer demo", index.lower())
         self.assertIn("if (!selectDeepLinkedSlot()", renderer)
         self.assertIn("topicSlots[0]", renderer)
 

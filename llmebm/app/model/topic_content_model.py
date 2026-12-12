@@ -5,6 +5,7 @@
 # 輸出契約: SQLite 中可追溯、單一 current 的內容版本及 empty/ready/stale/failed 狀態摘要。
 # 安全邊界: 截圖只可從 allowlisted scan root 讀取；內容只接受 allowlisted component JSON。
 # 維護提醒: 結構/evidence 正常路徑逐 slot 比對；缺 legacy metadata 時才接受整頁 fail-safe。
+#   Round 3 Fix-4（2026-12-12，審查 r3a M3）：has_published_content() 讓首頁只在主題真的有已發布內容時才推薦它。
 # ----------------------------------------------------------------------------------------------------
 
 import hashlib
@@ -1020,6 +1021,15 @@ class TopicContentDatabase:
         result["content"] = json.loads(result.pop("content_json")) if result.get("content_json") else None
         result["paper_ids"] = content_paper_ids(result["content"]) if result["content"] else []
         return result
+
+    def has_published_content(self, topic_uid):
+        """True when at least one slot of the topic has a published version (Fix-4 M3: no empty showcase)."""
+        with self.get_connection() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM topic_content_versions WHERE topic_uid=? AND workflow_status='published' LIMIT 1",
+                (topic_uid,),
+            ).fetchone()
+        return row is not None
 
     def get_published_content(self, topic_uid, slot_id):
         with self.get_connection() as conn:

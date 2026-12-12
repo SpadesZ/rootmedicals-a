@@ -8,6 +8,7 @@
   維護提醒: Medpilot 目前是單輪 Beta；病人 context 或 conversation memory 必須另立受審 contract。
   版本: Round 3 Fix-3（2026-12-11）：inline script 移到 static/js/home_page.js（CSP）；拿掉停用的導覽項目與沒有作用的 Follow；
         科別與樹狀節點改用 button / a；Medpilot 文字改中文並說明證據不足時的行為；載入共用 rm_ui。
+        Round 3 Fix-4（2026-12-12，審查 r3a M3）：原本的展示橫幅換成「已有實證內容的主題」，只在主題真的有已發布內容時顯示。
   ----------------------------------------------------------------------------------------------------
 -->
 
@@ -115,11 +116,15 @@
             </div>
 
             <div class="panel-inner-content">
-                <section id="featured-buyer-demo" class="featured-demo-card" aria-labelledby="featured-demo-title">
-                    <h2 id="featured-demo-title">Featured buyer demo</h2>
-                    <p>Open the evidence-backed Atrial Fibrillation topic. Its live version, review state and source details are shown on the page.</p>
-                    <a href="/topic/atrial-fibrillation">Open Atrial Fibrillation topic</a>
+                {% if featured_topics %}
+                <section id="featured-topics" class="featured-demo-card" aria-labelledby="featured-topics-title">
+                    <h2 id="featured-topics-title">已有實證內容的主題</h2>
+                    <p>這些主題已經有通過審查並發布的內容；頁面上會寫出版本、審查狀態與來源。</p>
+                    {% for topic in featured_topics %}
+                    <a href="/topic/{{ topic.topic_slug }}">打開 {{ topic.display_name }}</a>
+                    {% endfor %}
                 </section>
+                {% endif %}
 
                 <div id="specialties-dashboard" class="specialties-dashboard">
                     <h2 style="font-size: 24px; color: #333; margin-top: 5px; margin-bottom: 15px;">Specialties</h2>
@@ -179,7 +184,7 @@
     <script src="/static/js/rm_ui.js?v=0.2"></script>
     <script src="/static/js/panels_split.js?v=20261212-r3b"></script>
     <script src="/static/js/app.js?v=20260717-about-1"></script>
-    <script src="/static/js/home_page.js?v=0.1"></script>
+    <script src="/static/js/home_page.js?v=0.2"></script>
 
 </body>
 </html>

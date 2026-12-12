@@ -8,6 +8,8 @@
 #   Round 2 M5-5（2026-12-11）：`python main_ebm.py` 只綁 127.0.0.1 且不開 reload。
 #   Round 2 M5-6（2026-12-11）：POST/DELETE /auth/session 換發 HttpOnly session cookie（app/endpoint_auth.py）。
 #   Round 3 Fix-3（2026-12-11）：CSP 等安全標頭（app/security_headers.py）；500 不回例外內容；首頁/Topic 頁 inline script 移到 static/js。
+#   Round 3 Fix-4（2026-12-12，審查 r3a M3）：科別樹加上主題索引裡屬於該科別的主題（和搜尋同一份索引）；
+#     首頁推薦卡只列「已有發布內容」的主題，沒有就不顯示（拿掉 buyer demo 字樣）。
 # 維護提醒: scoped revision 查詢失敗才可退回 global fail-safe；本機 job 多 instance 前換 durable queue。
 # ----------------------------------------------------------------------------------------------------
 
@@ -285,10 +287,15 @@ async def render_ebm_workspace(request: Request):
     if not os.path.exists(template_file):
         return {"message": "主模板尚未建立，請至 app/templates/index.html 進行開發。"}
     
+    # Fix-4 M3：推薦卡只放真的有已發布內容的主題；種子環境沒有內容時不顯示，避免首頁說有、點進去是空的。
+    featured_topics = [
+        topic for topic in sidebar_db.topics_for_specialty()
+        if topic_content_db.has_published_content(topic["topic_uid"])
+    ]
     return templates.TemplateResponse(
         request=request, 
         name="index.html", 
-        context={"request": request}
+        context={"request": request, "featured_topics": featured_topics}
     )
 
 @app.get("/admin")
@@ -1236,6 +1243,30 @@ async def get_specialty_tree(specialty_name: str):
     [v1.2 疊加] 切換為 admin_db 以讀取 5 層無限遞迴架構。
     """
     tree = admin_db.get_specialty_tree_for_frontend(specialty_name)
+    # Fix-4 M3：科別樹也列出主題索引（搜尋用的同一份 sidebar heading 索引）裡屬於這個科別的主題，
+    # 不再出現「Cardiology 沒有主題」但 AF 主題頁其實存在的情況。已在 Admin taxonomy 裡的同名主題不重複列。
+    existing = set()
+
+    def _collect(nodes):
+        for node in nodes:
+            try:
+                existing.add(canonical_topic_slug(node.get("name", "")))
+            except ValueError:
+                pass
+            _collect(node.get("children") or [])
+
+    _collect(tree)
+    for topic in sidebar_db.topics_for_specialty(str(specialty_name)):
+        if topic["topic_slug"] in existing:
+            continue
+        tree.append({
+            "id": f"topic-{topic['topic_slug']}",
+            "name": topic["display_name"],
+            "slug": topic["topic_slug"],
+            "layer": 2,
+            "uid": topic["topic_uid"],
+            "children": [],
+        })
     
     # [v1.3 修復] 移除 404 報錯防呆。允許回傳空陣列 []，
     # 交由前端 index.html 進行優雅的無資料渲染，避免觸發 catch 導致紅字系統警告脫鉤。

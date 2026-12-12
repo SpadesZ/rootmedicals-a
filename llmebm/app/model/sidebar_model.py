@@ -5,6 +5,7 @@
 # 輸出契約: universal/custom tree 與不改 hierarchy 的 reference import audit receipt。
 # 安全邊界: SQL 全部參數化；canonicalization 不執行路徑或 HTML 解譯。
 # 維護提醒: topic 名稱 aliases 必須先經 canonical_topic_slug，避免重複 manifest 與分裂內容版本。
+#   Round 3 Fix-4（2026-12-12，審查 r3a M3）：topics_for_specialty() 讓首頁科別樹讀同一份主題索引（004 migration）。
 # ----------------------------------------------------------------------------------------------------
 
 import sqlite3
@@ -343,6 +344,22 @@ class SidebarDatabase:
                 for node in custom_tree
             ],
         }
+
+    def topics_for_specialty(self, specialty_name=None):
+        """Indexed topics of one specialty (all specialties when None): only topics with published headings."""
+        with self.get_connection() as conn:
+            rows = conn.execute(
+                """SELECT DISTINCT ts.topic_uid, ts.topic_slug, ts.display_name
+                   FROM topic_specialties ts
+                   WHERE (? IS NULL OR ts.specialty_name = ?)
+                     AND (EXISTS (SELECT 1 FROM sidebar_topic_seed_nodes s
+                                  WHERE s.topic_uid = ts.topic_uid AND s.status = 'published')
+                          OR EXISTS (SELECT 1 FROM sidebar_nodes n
+                                     WHERE n.topic_uid = ts.topic_uid AND n.status = 'published'))
+                   ORDER BY ts.display_name""",
+                (specialty_name, specialty_name),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def search_topics_and_sections(self, query: str, limit: int = 20):
         """Search only llmebm-owned topic/heading rows and return stable deep-link targets."""

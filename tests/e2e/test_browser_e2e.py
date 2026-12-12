@@ -12,7 +12,7 @@
 維護提醒: 畫面 id 改了要同步 capture_screens.py 與這裡。每個流程測試自己登入需要的服務（不依賴前一個測試的 cookie），
          結束時檢查這個頁面沒有 JS 錯誤。
 版本: v0.4（2026-12-12 Round 3 Fix-4：test_12 出血寫法（C1）、test_13 驗證器說不支持（M6）、test_14 缺 ICD（M1）、
-      test_15 別的工作站看不到病例（H1）、test_16 上傳頁中文且閒置時不顯示停止（M4）、test_17 管理查詢結果白話且 390 不撐寬（M5））
+      test_15 別的工作站看不到病例（H1）、test_05 改成首頁→Cardiology→AF（M3）、test_16 上傳頁中文且閒置時不顯示停止（M4）、test_17 管理查詢結果白話且 390 不撐寬（M5））
       v0.3（2026-12-12：來源卡要顯示指引名稱；test_11 只放行自己造成的 Medpilot 503）
       v0.2（2026-12-12 Round 3 Fix-3：審查 WIP 後修正——等待「預期文字」而不是任何文字（避免讀到「儲存中…」）、
       回饋 API 用伺服器配的 session id、Medpilot 用實際的 class（medpilot-evidence_answer / medpilot-insufficient_evidence）、
@@ -294,12 +294,26 @@ def test_04_medpilot_answer_with_source_and_insufficient_evidence(stack, driver)
 
 
 def test_05_home_specialty_tree_and_topic_page(stack, driver):
+    """r3a M3 (extended in Fix 4): home -> Cardiology -> the tree lists AF -> its link opens the AF topic page.
+    The seeded build has no published content, so home shows no showcase card and no "buyer demo" text."""
     open_signed_in(driver, stack, "llmebm", "/", settle=1.5)
-    first = wait(driver).until(lambda d: (d.find_elements(
-        By.CSS_SELECTOR, "#specialties-grid-container button, #specialties-grid-container a") or [None])[0])
-    first.click()
-    wait(driver).until(lambda d: d.find_element(By.ID, "specialty-tree-container").text.strip() != "")
-    open_page(driver, stack, "llmebm", "/topic/atrial-fibrillation", settle=2.0)
+    body = driver.find_element(By.TAG_NAME, "body").text
+    assert "buyer demo" not in body.lower(), "home still advertises a demo topic that has no published content"
+    assert not driver.find_elements(By.ID, "featured-topics"), "showcase card shown without published content"
+    cardiology = wait(driver).until(lambda d: next(
+        (b for b in d.find_elements(By.CSS_SELECTOR, "#specialties-grid-container button") if b.text == "Cardiology"),
+        None))
+    cardiology.click()
+    tree = wait(driver).until(lambda d: d.find_element(By.ID, "specialty-tree-container")
+                              if d.find_element(By.ID, "specialty-tree-container").text.strip() else None)
+    assert "還沒有主題" not in tree.text, tree.text
+    af_link = wait(driver).until(lambda d: next(
+        (a for a in d.find_elements(By.CSS_SELECTOR, "#specialty-tree-container a") if a.text == "Atrial Fibrillation"),
+        None))
+    assert af_link.get_attribute("href").endswith("/topic/atrial-fibrillation")
+    af_link.click()
+    wait(driver).until(lambda d: d.current_url.endswith("/topic/atrial-fibrillation"))
+    time.sleep(1.5)
     assert "Atrial" in driver.find_element(By.TAG_NAME, "body").text
     assert_no_js_errors(driver)
 

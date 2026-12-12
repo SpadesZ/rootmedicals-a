@@ -6,6 +6,7 @@
  *   3. 載入中／沒有資料／錯誤（含「再試一次」）三種狀態。
  * 安全邊界: 科別與節點名稱來自管理員維護的 taxonomy，一律用 textContent 顯示（舊版用 innerHTML 拼字串）。
  * 維護提醒: 舊版 group/topics 兩層格式仍支援（renderLegacyTree）。
+ * Round 3 Fix-4 v0.2（2026-12-12，審查 r3a M3）：樹裡來自主題索引的主題帶 slug，連結直接用 slug（不靠名稱轉址）。
  */
 (function () {
   "use strict";
@@ -137,7 +138,7 @@
           wrapper.appendChild(children);
         } else {
           var link = el("a", "tree-node-title tree-item-link", node.name);
-          link.href = "/topic/" + encodeURIComponent(node.name);
+          link.href = "/topic/" + encodeURIComponent(node.slug || node.name);
           wrapper.appendChild(link);
         }
         container.appendChild(wrapper);
