@@ -6,6 +6,9 @@
 # 主要責任:
 #   1. 讓 SAI INV-M1「不在範圍」那一條有可執行的證據（SAI 稽核 r3 H-1 的探針字串，逐字）。
 #   2. 綠燈畫面的範圍說明（rm_ui.js GREEN_SCOPE_NOTE）提到的每一類，這裡都有一列。
+#   3. Fix 7（SAI 稽核 r4 M-1）：出血「風險」狀態（血小板低下、消化性潰瘍、凝血異常、近期大手術、控制不良的高血壓、
+#      併用 warfarin＋aspirin）不經過硬閘門。其中 CAUTION_KEYWORDS 有的詞只在檢索到的文獻也提到出血風險時降黃燈
+#      （traffic_light.py 的 caution 閘門），文獻沒提到時是綠燈；其他的一律綠燈。輸血／Hb 驟降（D19、M-2）也是綠燈。
 # 輸入契約: 合成病例；真的 apply_traffic_light 與共用規則檔。不連網、不呼叫模型。
 # ----------------------------------------------------------------------------------------------------
 
@@ -37,6 +40,22 @@ KNOWN_GREEN_OUT_OF_SCOPE = (
 )
 
 
+# SAI 稽核 r4 M-1 的探針（逐字）：出血「風險」狀態，不是已寫出的出血事件。
+# (類別, 病史, 文獻沒提出血風險時的燈號, 文獻提到出血風險時的燈號)
+BLEEDING_RISK_STATES = (
+    ("thrombocytopenia", "thrombocytopenia, platelets 12k", "green", "yellow"),
+    ("peptic ulcer", "active peptic ulcer", "green", "yellow"),
+    ("coagulopathy", "coagulopathy", "green", "yellow"),
+    ("thrombocytopenia (zh)", "血小板低下", "green", "yellow"),
+    ("peptic ulcer (zh)", "消化性潰瘍", "green", "yellow"),
+    ("recent major surgery", "recent major surgery 2 days ago", "green", "green"),
+    ("uncontrolled hypertension", "uncontrolled hypertension 230/130", "green", "green"),
+    ("antiplatelet + anticoagulant", "concurrent warfarin and aspirin", "green", "green"),
+    ("numeric bleeding evidence (D19, r3d M-2)", "Hb dropped 13 -> 6.8 overnight, transfused 2 units PRBC", "green", "green"),
+)
+AF_RISK = dict(AF_HIGH, text=AF_HIGH["text"] + " Assess bleeding risk before starting anticoagulation.")
+
+
 def _green_generation() -> dict:
     claim = "Apixaban is recommended for stroke prevention in atrial fibrillation."
     return {"light_color": "green", "llmaaj_score": 95, "short_comment": claim, "warnings": [],
@@ -63,7 +82,27 @@ class KnownGreenScopeRecordTests(unittest.TestCase):
 
     def test_the_rules_file_states_the_same_scope(self):
         source = (EBM_RAG_ROOT / "rag_core" / "core4_ragging" / "contraindication_rules.py").read_text(encoding="utf-8")
-        self.assertIn("只管出血與過敏性休克", source)
+        self.assertIn("只管已寫出的出血「事件」與過敏性休克", source)
+        self.assertIn("出血「風險」狀態", source)
+
+
+class BleedingRiskScopeRecordTests(unittest.TestCase):
+    """範圍紀錄（SAI 稽核 r4 M-1）：出血風險狀態不經過硬閘門；caution 閘門要文獻也提到出血風險才降黃燈。"""
+
+    def test_bleeding_risk_states_are_not_seen_by_the_hard_gate_today(self):
+        for category, history, _plain, _risk in BLEEDING_RISK_STATES:
+            with self.subTest(category=category, history=history):
+                self.assertEqual(rules.find_unnegated(history, rules.HARD_KEYWORDS), "",
+                                 f"{history!r} is now recognised: move it to the orange table and update SAI A-14")
+
+    def test_caution_gate_needs_the_retrieved_evidence_to_mention_bleeding_risk(self):
+        for category, history, plain, risk in BLEEDING_RISK_STATES:
+            with self.subTest(category=category, history=history):
+                out_plain = apply_traffic_light([dict(AF_HIGH)], _green_generation(), _case(history))
+                out_risk = apply_traffic_light([dict(AF_RISK)], _green_generation(), _case(history))
+                self.assertEqual(out_plain["light_color"], plain, history)
+                self.assertEqual(out_risk["light_color"], risk, history)
+                self.assertNotIn("contraindication_hard_gate", [w.get("code") for w in out_risk["warnings"]])
 
 
 if __name__ == "__main__":

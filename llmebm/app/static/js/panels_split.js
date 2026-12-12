@@ -334,7 +334,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 message.appendChild(queryMeta);
             }
             historyFloat.appendChild(message);
-            scrollHistory();
+            // Fix 7（審查 r3d L-1）：捲到這一則回答的開頭（燈號與第一句結論），不是捲到最底。
+            historyFloat.scrollTop += message.getBoundingClientRect().top - historyFloat.getBoundingClientRect().top;
         };
 
         const appendRetryableError = (text, query, action) => {

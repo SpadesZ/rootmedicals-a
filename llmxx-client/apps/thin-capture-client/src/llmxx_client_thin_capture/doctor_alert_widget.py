@@ -512,11 +512,15 @@ def _has_active_bleeding_anticoagulation(clinical: Dict[str, Any]) -> bool:
 
 # Fix 6（審查 r3c H-1、SAI 稽核 r3 H-1）：綠燈展開區第一行固定的範圍說明，與網頁 rm_ui.js GREEN_SCOPE_NOTE 同義。
 GREEN_SCOPE_NOTE = {
-    "zh": "綠燈不代表沒有禁忌。系統的禁忌檢查只認得常見寫法，而且只檢查出血與過敏性休克；"
+    # Fix 7（審查 r3d H-1、SAI 稽核 r4 M-1）：分開「已寫出的出血事件」與「出血風險」，不再說「只認得常見寫法」。
+    "zh": "綠燈不代表沒有禁忌。系統的禁忌檢查只認得詞表裡的出血寫法，只看病歷已寫出的出血事件與過敏性休克；"
+          "出血風險（潰瘍、血小板低、凝血異常、近期手術、併用抗血小板或抗凝劑）、檢驗數值（Hb、血小板、INR）、"
           "懷孕、機械瓣膜、腎或肝功能不全、一般藥物過敏與藥物交互作用都沒有檢查。請醫師自己核對病史。",
-    "en": "Green does not mean there is no contraindication. The check only recognises common wording and only looks "
-          "for bleeding and anaphylaxis; pregnancy, mechanical valves, kidney or liver failure, other drug allergies "
-          "and drug interactions are not checked. Check the history yourself.",
+    "en": "Green does not mean there is no contraindication. The check only recognises the bleeding wordings in its "
+          "list and only looks for bleeding events already written in the record and anaphylaxis; bleeding risk "
+          "(ulcer, low platelets, coagulopathy, recent surgery, antiplatelet or anticoagulant co-use), lab values "
+          "(Hb, platelets, INR), pregnancy, mechanical valves, kidney or liver failure, other drug allergies and "
+          "drug interactions are not checked. Check the history yourself.",
 }
 
 
@@ -1182,7 +1186,8 @@ class DoctorAlertWidget:
         # 圖示＋文字＋顏色三者一起表達燈號（不只靠顏色）。
         self.status_label.setText(f"{label}  {suffix}")
         self.status_label.setStyleSheet(f"font-weight: 700; color: {color};")
-        self.title_label.setText(f"{TEXT[self.language]['title']} · {code}")
+        # Fix 7（審查 r3d L-3）：標題列不再接英文大寫燈號代碼（ORANGE／GREEN…），燈號只用狀態列的圖示＋白話字。
+        self.title_label.setText(TEXT[self.language]["title"])
 
     def _toggle_language(self) -> None:
         self.language = "en" if self.language == "zh" else "zh"

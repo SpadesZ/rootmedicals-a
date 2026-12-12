@@ -211,6 +211,8 @@ class DesktopWidgetAcceptanceTests(unittest.TestCase):
                     self.assertNotIn(code, text)
                 self.assertNotIn("srv-secret-77", text)
                 self.assertNotRegex(text, r"(?i)\bscore\b|llmaaj|分數")
+                # Fix 7（審查 r3d L-3）：標題列以前是「RootMedicals EBM 提醒 · ORANGE」，英文大寫燈號代碼也是內部代碼。
+                self.assertNotRegex(text, r"\b(?:GREEN|YELLOW|ORANGE|RED|CANNOT ASSESS|PENDING)\b")
 
     # W6 / F8
     def test_w6_light_is_icon_word_and_colour_and_gray_matches_the_web_page(self):

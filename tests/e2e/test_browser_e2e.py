@@ -844,14 +844,14 @@ def test_24_green_result_says_the_contraindication_check_only_knows_common_wordi
     open_signed_in(driver, stack, "llmxx-server", "/demo/latest", settle=1.5)
     assert doctor_light(driver) == "green"
     note = visible(driver, By.ID, "greenScopeNote").text
-    for words in ("只認得常見寫法", "出血與過敏性休克", "懷孕", "請醫師自己核對病史"):
+    for words in ("只認得詞表裡的出血寫法", "出血事件與過敏性休克", "出血風險", "懷孕", "請醫師自己核對病史"):
         assert words in note, (words, note)
     problems = _quality_problems(driver, axe, "doctor green with scope note")
     open_page(driver, stack, "llmebm", "/")
     answer = ask_medpilot(driver, "allergic rhinitis maintenance therapy")
     assert answer.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light") == "green"
     medpilot_note = answer.find_element(By.CSS_SELECTOR, ".rm-scope-note").text
-    assert "只認得常見寫法" in medpilot_note and "出血與過敏性休克" in medpilot_note, medpilot_note
+    assert "只認得詞表裡的出血寫法" in medpilot_note and "出血事件與過敏性休克" in medpilot_note, medpilot_note
     problems += _quality_problems(driver, axe, "medpilot green answer with scope note")
     assert not problems, "\n".join(problems)
     assert_no_js_errors(driver)
@@ -877,4 +877,117 @@ def test_25_admin_query_result_passes_axe_after_a_query(stack, driver, axe):
     assert output.get_attribute("tabindex") == "0" and output.get_attribute("aria-label"), "JSON box needs keyboard focus"
     problems = _quality_problems(driver, axe, "ebm-rag admin after Run Query")
     assert not problems, "\n".join(problems)
+    assert_no_js_errors(driver)
+
+
+# ---------------------------------------------------------------------------------------------
+# Fix 7 (review r3d H-1, M-1, L-1, L-2, L-7)
+
+R3D_DOCTOR_HISTORIES = (
+    "Palpitations. Vomiting blood this morning, 2 episodes.",
+    "Palpitations. Coughing up blood since yesterday.",
+    "Bright red blood from rectum today.",
+    "Dark stools for 3 days, dizzy.",
+    "心悸，今天喀血兩次。",
+    "心悸。昨日下血。",
+    "解黑色便三天。",
+    "s/p intracerebral hemor rhage",
+    "上週腦出-血住院",
+    "active GI 8leeding",
+    "뇌출혈 2주 전",
+)
+
+
+def test_26_common_bleeding_wordings_are_orange_on_the_doctor_page_and_in_medpilot(stack, driver):
+    """r3d H-1: 「blood + site/action」 wordings, OCR noise and other-language bleeding words reach 「先覆核」 on the
+    doctor page (both services) and in Medpilot; the green scope note is not shown."""
+    for index, history in enumerate(R3D_DOCTOR_HISTORIES):
+        case = dict(H.AF_BLEEDING_CASE, s=history)
+        gate = stack.seed_intake(H.synthetic_intake(f"e2e-r3d-{index}", **case))["final_gate"]
+        assert gate["light_color"] == "orange" and gate["evidence_backed"] is False, (history, gate)
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest")
+    assert doctor_light(driver) == "orange"
+    assert "先覆核" in text_present(driver, "conclusion")
+    assert driver.find_element(By.ID, "greenScopeNote").is_displayed() is False
+    open_page(driver, stack, "llmebm", "/")
+    for question in ("AF patient who was vomiting blood this morning, can I start apixaban?",
+                     "AF patient coughing up blood, start apixaban?",
+                     "心房顫動病人今天喀血，可以開 apixaban 嗎？"):
+        answer = ask_medpilot(driver, question)
+        light = answer.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light")
+        assert light == "orange", (question, light, answer.text[:200])
+        assert not answer.find_elements(By.CSS_SELECTOR, ".rm-scope-note")
+    assert_no_js_errors(driver)
+
+
+def test_27_home_search_never_opens_sign_in_while_typing(stack, driver, axe):
+    """r3d M-1: a first-time (signed-out) user types into the home search at a normal speed. The sign-in form must
+    not open mid-typing (it used to take the focus after 2 characters, so the rest went into the API-key field and
+    Enter sent it as a key). The search says it needs sign-in; Enter or the button opens the form on purpose."""
+    open_page(driver, stack, "llmebm", "/")
+    driver.delete_all_cookies()
+    open_page(driver, stack, "llmebm", "/")
+    box = visible(driver, By.ID, "global-search-input")
+    box.click()
+    for char in "atrial":
+        box.send_keys(char)
+        time.sleep(0.25)
+    time.sleep(1.5)
+    assert not driver.find_elements(By.ID, "rm-signin-dialog"), "sign-in opened while the user was typing"
+    assert box.get_attribute("value") == "atrial", box.get_attribute("value")
+    assert driver.execute_script("return document.activeElement && document.activeElement.id") == "global-search-input"
+    prompt = visible(driver, By.ID, "search-signin-btn")
+    assert "登入" in prompt.text
+    problems = _quality_problems(driver, axe, "home search asks for sign-in")
+    box.send_keys(Keys.ENTER)
+    key_field = visible(driver, By.ID, "rm-signin-key")
+    assert key_field.get_attribute("value") == "", "the search text must never reach the key field"
+    sign_in(driver, "llmebm")
+    wait(driver).until(lambda d: d.find_elements(By.CSS_SELECTOR, "#goto-list li button")
+                       or "No matching" in d.find_element(By.ID, "searchfor-list").text)
+    assert not driver.find_elements(By.ID, "search-signin-btn")
+    assert box.get_attribute("value") == "atrial"
+    assert not problems, "\n".join(problems)
+    assert_no_js_errors(driver)
+
+
+def test_28_medpilot_answer_opens_at_its_light_and_first_sentence(stack, driver):
+    """r3d L-1: after an answer arrives the panel shows the start of that answer (light + conclusion), not its end."""
+    open_page(driver, stack, "llmebm", "/")
+    for width, height in WIDTHS:
+        H.set_viewport(driver, width, height)
+        time.sleep(0.4)
+        answer = None
+        for _ in range(2):
+            answer = ask_medpilot(driver, "Apixaban for stroke prevention in atrial fibrillation")
+        inside = driver.execute_script(
+            "var b = arguments[0].querySelector('[data-light]'); var h = document.getElementById('chat-history-float');"
+            "var r = b.getBoundingClientRect(), p = h.getBoundingClientRect();"
+            "return [r.top >= p.top - 1 && r.bottom <= p.bottom + 1, r.top, r.bottom, p.top, p.bottom];", answer)
+        assert inside[0], f"@{width}: the light badge is scrolled out of view {inside}"
+    H.set_viewport(driver, *WIDTHS[0])
+    assert_no_js_errors(driver)
+
+
+def test_29_change_decision_leaves_no_stray_dash(stack, driver):
+    """r3d L-7: 「改變決定」 leaves no stray 「-」 under the 採用／不採用 buttons."""
+    stack.seed_intake(H.synthetic_intake("e2e-r3d-l7", **H.AR_CASE))
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest", settle=1.5)
+    visible(driver, By.ID, "fbAccept").click()
+    visible(driver, By.ID, "fbChange").click()
+    status = driver.find_element(By.ID, "feedbackStatus").text.strip()
+    assert status == "", f"stray text under the feedback buttons: {status!r}"
+    assert_no_js_errors(driver)
+
+
+def test_30_signing_back_in_clears_the_signed_out_notice(stack, driver):
+    """r3d L-2: after 登出 and signing in again, the 「已登出。」 notice is gone at once."""
+    stack.seed_intake(H.synthetic_intake("e2e-r3d-l2", **H.AR_CASE))
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest", settle=1.5)
+    driver.find_element(By.ID, "signOutBtn").click()
+    sign_in(driver, "llmxx-server")
+    time.sleep(0.5)
+    toasts = " ".join(t.text for t in driver.find_elements(By.CSS_SELECTOR, "#rm-toast-region .rm-toast"))
+    assert "已登出" not in toasts, toasts
+    assert doctor_light(driver) == "green"
     assert_no_js_errors(driver)

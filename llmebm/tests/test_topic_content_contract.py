@@ -1276,8 +1276,8 @@ class RendererContractTests(unittest.TestCase):
         self.assertIn("global-search-btn", source)
         self.assertIn("searchResultUrl", source)
         self.assertNotIn("${query} fibrillation", source)
-        self.assertIn('/static/js/app.js?v=20261212-fix4', index)
-        self.assertIn('/static/js/app.js?v=20261212-fix4', topic)
+        self.assertIn('/static/js/app.js?v=20261212-fix7', index)
+        self.assertIn('/static/js/app.js?v=20261212-fix7', topic)
 
     def test_shared_about_button_opens_native_accessible_dialog(self):
         header = (LLMEBM_ROOT / "app" / "templates" / "_header.html").read_text(encoding="utf-8")
@@ -1285,7 +1285,7 @@ class RendererContractTests(unittest.TestCase):
         css = (LLMEBM_ROOT / "app" / "static" / "css" / "style.css").read_text(encoding="utf-8")
         for template_name in ("index.html", "specialty.html", "admin.html"):
             template = (LLMEBM_ROOT / "app" / "templates" / template_name).read_text(encoding="utf-8")
-            self.assertIn('/static/js/app.js?v=20261212-fix4', template)
+            self.assertIn('/static/js/app.js?v=20261212-fix7', template)
             self.assertIn('/static/css/style.css?v=', template)
         self.assertIn('id="btn-about"', header)
         self.assertIn('aria-haspopup="dialog"', header)

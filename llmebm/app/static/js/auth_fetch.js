@@ -11,7 +11,9 @@
  * 安全邊界: 建議操作者使用具名 client key（ROOTMEDICALS_CLIENT_KEYS_FILE），不要在瀏覽器輸入服務主金鑰。
  * 維護提醒: 本檔在 ebm-rag、llmxx-server、llmebm 各一份，內容必須相同。
  *   操作者按「取消」後，本分頁不再自動跳出表單（避免搜尋框每個字都跳出）；頁面可呼叫 window.rootmedicalsSignIn() 再開。
- * 版本: v0.4（2026-12-11, Round 3 Fix-3 / U4、F5、WCAG 3.3.8）：window.prompt 改成頁內登入表單（label、遮蔽輸入、
+ * 版本: v0.5（2026-12-12, Fix 7，審查 r3d M-1）：fetch(url, { rmSignIn: false }) 收到 401 時不開登入表單，直接把
+ *   401 交回呼叫端（打字中的即時搜尋用；使用者按 Enter／按鈕時才明確要求登入），避免打字中途搶走焦點。
+ *   v0.4（2026-12-11, Round 3 Fix-3 / U4、F5、WCAG 3.3.8）：window.prompt 改成頁內登入表單（label、遮蔽輸入、
  *   密碼管理器可填、錯誤顯示在欄位旁、Esc 取消、焦點留在表單內）；新增 rootmedicalsSignIn()。
  *   v0.3：window.rootmedicalsSignOut() 送 DELETE /auth/session，伺服器端撤銷這個 session 並清掉 cookie。
  */
@@ -157,6 +159,7 @@
 
   function withSessionHeader(init) {
     var next = Object.assign({}, init || {});
+    delete next.rmSignIn;
     var headers = new Headers((init && init.headers) || {});
     headers.set("X-RM-Session", "1");
     next.headers = headers;
@@ -168,6 +171,7 @@
     if (!isSameOrigin(input)) return originalFetch(input, init);
     return originalFetch(input, withSessionHeader(init)).then(function (response) {
       if (response.status !== 401) return response;
+      if (init && init.rmSignIn === false) return response;
       return openSession(false).then(function (ok) {
         if (!ok) return response;
         return originalFetch(input, withSessionHeader(init));

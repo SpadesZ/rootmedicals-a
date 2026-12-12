@@ -86,7 +86,7 @@ class FailTowardOrangeTests(unittest.TestCase):
 
     def test_rules_version_is_pinned(self):
         # 改規則要改版本號，SAI A-01 與兩個服務的表測試一起更新。
-        self.assertEqual(rules.RULES_VERSION, "contraindication-rules/1.2")
+        self.assertEqual(rules.RULES_VERSION, "contraindication-rules/1.3")
 
 
 if __name__ == "__main__":

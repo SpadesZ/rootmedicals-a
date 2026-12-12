@@ -78,7 +78,9 @@
   };
   var UNKNOWN_REASON = "其他系統檢查未通過（代碼見工程細節）。";
   // Fix 6（審查 r3c H-1、SAI 稽核 r3 H-1）：綠燈一定附上這段固定文字。禁忌閘門是詞表規則，只查出血與過敏性休克。
-  var GREEN_SCOPE_NOTE = "綠燈不代表沒有禁忌。系統的禁忌檢查只認得常見寫法，而且只檢查出血與過敏性休克；" +
+  // Fix 7（審查 r3d H-1、SAI 稽核 r4 M-1）：不再說「只認得常見寫法」；分開「已寫出的出血事件」與「出血風險」。
+  var GREEN_SCOPE_NOTE = "綠燈不代表沒有禁忌。系統的禁忌檢查只認得詞表裡的出血寫法，只看病歷已寫出的出血事件與過敏性休克；" +
+    "出血風險（潰瘍、血小板低、凝血異常、近期手術、併用抗血小板或抗凝劑）、檢驗數值（Hb、血小板、INR）、" +
     "懷孕、機械瓣膜、腎或肝功能不全、一般藥物過敏與藥物交互作用都沒有檢查。請醫師自己核對病史。";
   var REASON_ORDER = Object.keys(REASONS);
 
@@ -305,6 +307,7 @@
     var toast = el("div", { className: "rm-toast" + (tone ? " rm-toast--" + tone : ""), text: String(message || "") });
     region.appendChild(toast);
     window.setTimeout(function () { if (toast.parentNode) toast.parentNode.removeChild(toast); }, tone === "error" ? 9000 : 5000);
+    return toast;  // Fix 7（審查 r3d L-2）：呼叫端可以提早拿掉過時的提示
   }
 
   // Citation buttons: <button class="rm-cite" data-cite="KEY">[n]</button>; pages register the data per key.

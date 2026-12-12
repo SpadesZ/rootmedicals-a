@@ -329,7 +329,7 @@ function showRecorded(decision) {
 function changeDecision() {
   byId("fbChange").hidden = true;
   byId("feedbackButtons").hidden = false;
-  text("feedbackStatus", "");
+  byId("feedbackStatus").textContent = "";  // Fix 7（審查 r3d L-7）：text() 會把空字串顯示成「-」
   byId("fbAccept").focus();
 }
 
@@ -387,8 +387,10 @@ document.addEventListener("DOMContentLoaded", () => {
   byId("refreshBtn").addEventListener("click", loadLatest);
   byId("signOutBtn").addEventListener("click", async () => {
     await window.rootmedicalsSignOut();
-    RM.notify("已登出。");
-    loadLatest();
+    const signedOut = RM.notify("已登出。");
+    await loadLatest();
+    // Fix 7（審查 r3d L-2）：重新登入、結果載入後，「已登出。」提示立刻拿掉。
+    if (signedOut && signedOut.parentNode && byId("lightBadge").querySelector("[data-light]")) signedOut.remove();
   });
   byId("fbAccept").addEventListener("click", () => sendFeedback({ outcome: "accepted" }));
   byId("fbOverride").addEventListener("click", () => {

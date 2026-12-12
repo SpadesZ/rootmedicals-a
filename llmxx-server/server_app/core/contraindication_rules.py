@@ -1,6 +1,6 @@
 # 檔案路徑: contraindication_rules.py（ebm-rag rag_core/core4_ragging 與 llmxx-server server_app/core 兩份，內容逐位元組相同）
 # 產生時間: 2026-12-12 +08:00
-# 版本: v1.2（Fix 6，審查 r3c H-1）；v1.1（Fix 5，審查 r3b H-2／L-1、SAI 稽核 r2 H-1）；v1.0（Round 3 Fix-4，審查 r3a C1）
+# 版本: v1.3（Fix 7，審查 r3d H-1）；v1.2（Fix 6，審查 r3c H-1）；v1.1（Fix 5，審查 r3b H-2／L-1、SAI 稽核 r2 H-1）；v1.0（Round 3 Fix-4，審查 r3a C1）
 # 模組定位:
 #   病人端「禁忌／出血」硬閘門與 caution 閘門共用的唯一一套規則：詞表（英文、常見縮寫、中文）與否定範圍判斷。
 #   ebm-rag 的 traffic_light 與 llmxx-server 的 clinical_safety 都 import 這個檔；兩個服務各自部署、不跨服務
@@ -30,6 +30,24 @@
 #   - 否定範圍：命中詞後面同一個子句出現 until／till／since／except／直到／除了，就不算被否定
 #     （「no history of GI bleeding until yesterday」＝昨天開始出血）。修飾語白名單拿掉 further、new
 #     （「no further bleeding」「no new bleeding」表示之前有出血，往橘燈倒）。
+# v1.3 變更（審查 r3d H-1；只會讓燈號更嚴：新規則放在「第二輪」，第一輪＝v1.2 的結果完全不變，第一輪沒命中才看第二輪）:
+#   - 「血＋部位／動作」組合規則（EXTRA_STEMS）：vomiting／coughing up／spitting／passing／peeing… blood、
+#     blood in／from／per／with／on＋部位（stool、vomit、emesis、sputum、urine、rectum、nose、mouth、NG…）、
+#     部位＋with／containing／has／positive for…＋blood、bloody＋部位、blood-tinged／-streaked／-stained、
+#     bright red／frank／fresh blood、dark／black／maroon／tarry stool（兩種語序）。blood 後面接 pressure、glucose、
+#     test、culture、count、work… 不算（量測與檢驗用語）。
+#   - 中文「血」與 吐 嘔 呕 咳 喀 咯 便 尿 痰 糞 相鄰（中間可夾 物／液、中／裡、有／帶／混有…）、下血（排除「以下血液」
+#     「下血壓」這類）、血痰、黑色?的?便（含日文 黒）、鮮血、鼻血。
+#   - 更寬的 OCR 容錯：中文字之間的符號（- . _ 、 · ・ / ~ * | 等）視角；英文核心字被空白或符號切成 2～3 段時，
+#     接起來「完全等於」核心字（含混淆字母與重複字母）才算；混淆字母加 b／8、g／q；8leed*。
+#   - 常見外語出血詞：韓文（출혈、토혈、객혈、각혈、혈변、흑색변、하혈、혈뇨、코피、혈종）、日文（下血、黒色便、
+#     タール便、アナフィラキシー）、西班牙文（sangrado、hemorragia、rectorragia、hemoptisis、hematoquecia、
+#     sangre en las heces、vómitos con sangre、heces negras）、德文（Blutung、blutet、Nasenbluten、Teerstuhl、
+#     Blut im Stuhl、Bluterbrechen、Hämatemesis、Hämorrhagie、Hämoptyse、Hämatom）、法文（saignement、hémorragie、
+#     hématémèse、hémoptysie、rectorragie、sang dans les selles、selles noires、vomissements de sang）、
+#     義大利文與葡萄牙文（sanguinamento、emorragia、sangramento）。外語的否定詞不認得 → 一律往橘燈倒。
+#   - 回歸清單 tests/fixtures/hard_gate_bleeding_phrases.tsv 加到 224 列；性質測試在
+#     ebm-rag/tests/test_fix7_bleeding_wordings.py。
 # 否定規則（保守，只會讓燈號更嚴格）:
 #   - 否定詞只往後涵蓋同一個子句裡、緊接在後的詞：否定詞與命中詞之間只能出現「修飾語白名單」
 #     （history of、any、active、gi、明顯、活動性、腸胃道…），出現任何其他字、任何標點（, ; . ， 。 ； 、 …）
@@ -40,8 +58,13 @@
 #   - 這仍是關鍵字規則，不是臨床斷言解析（NegEx/ConText 的保守子集：只有前置否定、白名單範圍）。
 #   - 不讀數值（Hb 驟降、血小板 12k、INR 6.5 不會命中）；錯字只認核心字編輯距離 1 以內與 OCR 常見混淆，
 #     兩處以上的錯字、第一個字母錯、短字（bleed、ich 這類）的錯字都不認。
-#   - 只管出血與過敏性休克（另有字面的 absolute contraindication／絕對禁忌／抗凝禁忌）；懷孕、機械瓣、
-#     腎／肝功能不全、一般藥物過敏、藥物交互作用都不檢查（SAI INV-M1「不在範圍」、PROJECT_STATE D21）。
+#   - 只管已寫出的出血「事件」與過敏性休克（另有字面的 absolute contraindication／絕對禁忌／抗凝禁忌、
+#     contraindication to／contraindicated for anticoagulation、fatal interaction 與 HARD_FLAG_KEYS 旗標）；
+#     懷孕、機械瓣、腎／肝功能不全、一般藥物過敏、一般藥物交互作用都不檢查（SAI INV-M1「不在範圍」、PROJECT_STATE D21）。
+#   - 出血「風險」狀態（消化性潰瘍、血小板低下、凝血異常、近期大手術、控制不良的高血壓、併用抗血小板劑或抗凝劑）
+#     不經過硬閘門；其中 CAUTION_KEYWORDS 有的詞（coagulopathy、thrombocytopenia、peptic ulcer…）只在 ebm-rag
+#     檢索到的文獻也提到禁忌或出血風險時把綠燈降黃（traffic_light.py 的 caution 閘門），其他的不檢查（PROJECT_STATE D19、D23）。
+#   - 外語只認列出的常見出血詞，否定詞只認英文與中文。
 # 維護提醒:
 #   - 改詞表或規則時兩份一起改（直接複製整個檔案），並在 tests/fixtures/hard_gate_bleeding_phrases.tsv 加列。
 # ----------------------------------------------------------------------------------------------------
@@ -51,7 +74,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-RULES_VERSION = "contraindication-rules/1.2"
+RULES_VERSION = "contraindication-rules/1.3"
 
 
 
@@ -60,11 +83,14 @@ class Vocabulary(frozenset):
 
     stems: tuple
     fuzzy: bool
+    extra_stems: tuple
 
-    def __new__(cls, words, stems=(), fuzzy=False):
+    def __new__(cls, words, stems=(), fuzzy=False, extra_stems=()):
         vocabulary = super().__new__(cls, words)
         vocabulary.stems = tuple((label, re.compile(pattern)) for label, pattern in stems)
         vocabulary.fuzzy = fuzzy  # v1.2：核心字容錯比對（只有硬禁忌詞表開）
+        # v1.3：第二輪規則（只在第一輪沒命中時才看，所以不會改變第一輪的任何結果）。
+        vocabulary.extra_stems = tuple((label, re.compile(pattern)) for label, pattern in extra_stems)
         return vocabulary
 
 
@@ -121,6 +147,78 @@ HARD_STEMS = (
     ("潛血陽性", r"[潛潜]血(?:反應|反应|檢查|检查|試驗|试验)?\s*(?:\(\s*\+\s*\)|\+|陽性|阳性)"),
     ("咖啡色嘔吐物", r"咖啡色(?:的)?(?:液體|液体|嘔吐物|呕吐物|胃液|引流)"),
     ("血崩", r"血崩"),
+)
+
+# ---- v1.3 第二輪規則（審查 r3d H-1）：「血＋部位／動作」、外語、OCR 8→b。只會多認出寫法。 ----
+# blood 後面接這些字是量測或檢驗用語，不算出血（blood pressure、blood glucose、blood cultures…）。
+_BLOOD = (r"[b8]lood(?!\s*(?:pressure|sugar|glucose|tests?|testing|work|work-?up|cultures?|cx|counts?|draws?|drawn|"
+          r"levels?|type|typing|group|gas|gases|bank|panel|chemistry|smear|film|lactate|alcohol|urea|cells?|vessels?|"
+          r"flow|supply|donor|donation|thinners?|bp|samples?|specimens?)(?![a-z]))")
+_QUAL = (r"(?:(?:some|fresh|bright|red|dark|frank|old|clotted|copious|gross|a\s+lot\s+of|lots\s+of|"
+         r"(?:small|large|moderate)\s+amounts?\s+of|a\s+little|a\s+bit\s+of|streaks?\s+of|specks?\s+of|clots?\s+of|"
+         r"traces?\s+of)\s+)*")
+_SITE = (r"(?:stools?|feces|faeces|fecal|faecal|vomit[a-z]*|emesis|vomitus|sputum|phlegm|spit[a-z]*|saliva|"
+         r"urine|rectum|rectal|anus|anal|nose|nostrils?|mouth|gums?|bowel[a-z]*|bms?|ng(?:\s+tube|\s+aspirate)?|"
+         r"nasogastric(?:\s+tube|\s+aspirate)?|toilet|tissue|diaper|nappy|underwear|pad|catheter|foley|drain|"
+         r"wip(?:e|es|ed|ing)|cough[a-z]*|chest\s+tube|airway|ett)")
+_STOOL = r"(?:stools?|feces|faeces|bowel\s+movements?|bms?|motions?|poo[a-z]*|poop[a-z]*)"
+_DARK = (r"(?:jet[\s-]*black|coal[\s-]*black|black|dark(?!\s*(?:brown|green|yellow|orange))|maroon|bloody|tarry|"
+         r"tar[\s-]*like|currant[\s-]*jelly)")
+EXTRA_STEMS = (
+    ("verb+blood", _EN + r"(?:vomit[a-z]*|cough[a-z]*|spit[a-z]*|spat|pass[a-z]*|pee[a-z]*|urinat[a-z]*|puk[a-z]*|"
+                   r"hack[a-z]*|(?:threw|throw[a-z]*|brought|bring[a-z]*)\s+up)\s+(?:up\s+)?(?:out\s+)?" + _QUAL + _BLOOD),
+    ("blood+site", _EN + _QUAL + _BLOOD + r"\s+(?:(?:noted|seen|found|present|visible|observed|coming|came|oozing|"
+                   r"dripping|mixed|streaked|clots?)\s+)?(?:in|from|per|with|on|out\s+of|through|via|within|into)\s+"
+                   r"(?:(?:the|his|her|their|a|an|some|my)\s+)?" + _SITE + r"(?![a-z])"),
+    ("site+blood", _EN + _SITE + r"\s+(?:(?:was|is|were|are|has|had|have|showed|shows|show|with|containing|contains|"
+                   r"contained|mixed|streaked|tinged|stained|positive|for|of|that|looked|looks|like|full)\s+){1,3}"
+                   + _QUAL + _BLOOD),
+    ("bloody+site", _EN + r"bloody\s+(?:[a-z]+\s+)?(?:" + _SITE[3:-1] + r"|diarrh[a-z]*|discharge|mucus|secretions?|"
+                    r"drainage|output|aspirate|effusion|tap|tears)(?![a-z])"),
+    ("site+bloody", _EN + _SITE + r"\s*(?:(?:was|is|were|are|looked|looks|appeared|appears|became|turned|very|:|-)\s*)*"
+                    r"bloody"),
+    ("blood-tinged", _EN + r"[b8]lood[\s-]*(?:stained|streaked|tinged|stains?|streaks?)"),
+    ("bright red blood", _EN + r"(?:bright|frank|fresh)\s+(?:red\s+)?" + _BLOOD),
+    ("dark stool", _EN + _DARK + r"\s+(?:(?:tarry|colou?red|looking|loose|sticky|watery|foul|smelling|red)\s+)*" + _STOOL
+                   + r"(?![a-z])"),
+    ("stool dark", _EN + _STOOL + r"\s*(?:(?:are|is|was|were|have|has|been|look(?:ed|s)?|appear(?:ed|s)?|turned|became|"
+                   r"very|now|:|-)\s*)*" + _DARK + r"(?![a-z])"),
+    ("menorrhagia", r"(?:meno|metro|menometro)rr?h?agi"),
+    ("8leed*", r"8[\s.\-_]?l[\s.\-_]?e[\s.\-_]?e+[\s.\-_]?d[a-z]*"),
+    # 中文（繁簡）與日文漢字
+    ("site+血", r"[吐嘔呕咳喀咯便尿痰糞粪](?:物|液|嗽)?[中裡里内內]?(?:有|帶|带|夾|夹|見|见|混有|混|含|出)?"
+               r"(?:少量|大量|些許|些许|一些|少許|少许)?[鮮鲜]?(?:[紅红]色?)?血(?![壓压管糖脂液清球型氧庫库]|小板|[紅红]素|色素)"),
+    ("下血", r"(?<![以如之上一])下血(?![壓压管糖脂液清球型氧庫库]|小板|[紅红]素)"),
+    ("血痰", r"血痰"),
+    ("黑色便", r"[黑黒]色?的?(?:大便|稀便|水便|軟便|软便|便|糞|粪)(?![祕秘利當当宜])"),
+    ("鮮血", r"[鮮鲜]血(?![管])"),
+    ("鼻血", r"鼻血"),
+    # 日文
+    ("タール便", r"タール(?:様|状)?便"),
+    ("アナフィラキシー", r"アナフィラキシ"),
+    # 韓文
+    ("출혈", r"출혈|토혈|객혈|각혈|혈변|흑색\s*변|하혈|혈뇨|코피|혈종|피를\s*토|피\s*섞인|아나필락시스"),
+    # 西班牙文、義大利文、葡萄牙文、法文、德文（重音在 normalize_text 已去掉；ä→a）
+    ("hemorragia", r"(?:h|(?<![a-z]))(?:a|ae|e)morr?h?agi"),
+    ("sangrado", _EN + r"(?:sangr(?:ado|ados|ando|ante|antes|amento|a|o)|sanguinament[oi])(?![a-z])"),
+    ("sangre en", _EN + r"sangre\s+(?:en|por)\s+(?:(?:las?|los?|el)\s+)?(?:heces|orina|vomitos?|esputo|recto|nariz|boca|"
+                  r"deposiciones|evacuaciones|materia\s+fecal)"),
+    ("vomitos con sangre", _EN + r"(?:vomitos?|esputo|heces|orina|deposiciones|evacuaciones)\s+(?:con|de)\s+sangre"),
+    ("heces negras", _EN + r"(?:heces|deposiciones|evacuaciones)\s+(?:negras|alquitranadas|sanguinolentas|con\s+sangre)"),
+    ("rectorragia", r"rectorragi"),
+    ("hematoquecia", r"h(?:a|ae|e)mato(?:quec|chez)"),
+    ("hemoptisis", r"h(?:a|ae|e)mopt[iy]s"),
+    ("hematemese", r"h(?:a|ae|e)matemes"),
+    ("hamatom", _EN + r"h(?:a|ae)matom"),
+    ("saignement", _EN + r"saign(?:ement|ements|e|ent|ait|er|ant|ants)(?![a-z])"),
+    ("sang dans", _EN + r"sang\s+dans\s+(?:(?:les?|la)\s+)?(?:selles|urines?|crachats?|vomissements?|nez)"),
+    ("vomissements de sang", _EN + r"(?:vomissements?|crachats?|selles|urines?)\s+(?:(?:de|avec|du|contenant)\s+)+sang"
+                             r"(?![a-z])"),
+    ("selles noires", _EN + r"(?:selles|crachats?|urines?|vomissements?)\s+(?:noires|sanglant[a-z]*|goudronneuses)"),
+    ("blutung", r"blutung|blutet|blutend|bluten(?![a-z])|bluterbrechen|bluthusten|teerstuhl"),
+    ("blut im stuhl", _EN + r"blut\s+im\s+(?:stuhl|urin|sputum|erbrochenen|auswurf)"),
+    ("blutiger stuhl", _EN + r"blutig[a-z]*\s+(?:stuhl[a-z]*|urin|sputum|erbrochen[a-z]*|auswurf|durchfall|diarrho[a-z]*)"),
+    ("schwarzer stuhl", _EN + r"schwarz[a-z]*\s+stuhl"),
 )
 
 # 病人端硬禁忌（命中且未被否定 → 橘燈、evidence_backed=False）。
@@ -184,7 +282,7 @@ HARD_KEYWORDS = Vocabulary({
     "絕對禁忌",
     "抗凝禁忌",
     "過敏性休克",
-}, HARD_STEMS, fuzzy=True)
+}, HARD_STEMS, fuzzy=True, extra_stems=EXTRA_STEMS)
 
 # 結構化旗標（任何深度，值為真就算硬禁忌；審查 r3b L-1：labs.active_bleeding=true 以前沒人看）。
 HARD_FLAG_KEYS = frozenset({
@@ -399,6 +497,7 @@ _CONFUSABLE_PAIRS = frozenset({
     frozenset(pair) for pair in (
         ("i", "l"), ("i", "1"), ("l", "1"), ("i", "|"), ("l", "|"), ("i", "!"), ("l", "!"),
         ("d", "i"), ("o", "0"), ("e", "c"), ("s", "5"), ("b", "6"), ("g", "9"),
+        ("b", "8"), ("g", "q"),  # v1.3（審查 r3d H-1：「8leeding」）
     )
 })
 _FUZZY_TOKEN = re.compile(r"[a-z0-9|!]+")
@@ -464,6 +563,70 @@ def _fuzzy_spans(text: str) -> list[tuple[int, int, str]]:
     return spans
 
 
+# ---- v1.3 更寬的 OCR 容錯（審查 r3d H-1）----
+# 中文字之間的 OCR 雜訊符號（「腦出-血」「出.血」「出、血」）。不含 ，。；：（子句標點），避免把兩個子句接成一個詞。
+_CJK_INNER_SYMBOLS = re.compile(rf"(?<=[{_CJK}])[\s\-_.·・、/\\|~*'`^\"‧•]+(?=[{_CJK}])")
+# 英文字被空白或符號切開（「hemor rhage」「blee ding」）：相鄰的 2～3 段。
+_FRAGMENT_SEPARATOR = re.compile(r"^[\s.\-_]{1,2}$")
+
+
+def _wider_views(normalized: str) -> list[str]:
+    views = []
+    joined = _SPLIT_HYPHEN.sub("", _CJK_INNER_SYMBOLS.sub("", normalized))
+    if joined != normalized:
+        views.append(joined)
+    return views
+
+
+def _same_letters(word: str, target: str) -> bool:
+    return len(word) == len(target) and all(_same(a, b) for a, b in zip(word, target))
+
+
+def _exact_target(word: str) -> str:
+    """接起來的片段「完全等於」某個核心字（混淆字母、重複字母、rn→m 不算差）→ 回傳核心字。"""
+    if len(word) < 6:
+        return ""
+    forms = {word, word.replace("rn", "m"), _collapse(word), _REPEATS.sub(r"\1", word)}
+    for target, raw_target, collapsed_target in _TARGET_FORMS:
+        if any(_same_letters(form, raw_target) or _same_letters(form, collapsed_target) for form in forms):
+            return target
+    return ""
+
+
+def _joined_fragment_spans(text: str) -> list[tuple[int, int, str]]:
+    tokens = list(_FUZZY_TOKEN.finditer(text))
+    spans = []
+    for index in range(len(tokens)):
+        for size in (2, 3):
+            group = tokens[index:index + size]
+            if len(group) < size:
+                break
+            if not all(_FRAGMENT_SEPARATOR.match(text[a.end():b.start()]) for a, b in zip(group, group[1:])):
+                break
+            target = _exact_target("".join(match.group(0) for match in group))
+            if target:
+                spans.append((group[0].start(), group[-1].end(), target + "~joined"))
+                break
+    return spans
+
+
+def _extra_spans(text: str, keywords) -> list[tuple[int, int, str]]:
+    raw = list(_keyword_spans(text, keywords))
+    for label, pattern in getattr(keywords, "extra_stems", ()):
+        for match in pattern.finditer(text):
+            raw.append((match.start(), match.end(), label))
+    raw.sort(key=lambda item: (item[0], -(item[1] - item[0])))
+    merged: list[tuple[int, int, str]] = []
+    for start, end, keyword in raw:
+        if merged and start < merged[-1][1]:
+            prev_start, prev_end, prev_keyword = merged[-1]
+            if end > prev_end:
+                merged[-1] = (prev_start, end, prev_keyword)
+            continue
+        merged.append((start, end, keyword))
+    return merged
+
+
 def _first_unnegated(text: str, spans) -> str:
     for start, end, keyword in spans:
         if not _is_negated(text, start, end):
@@ -475,7 +638,8 @@ def find_unnegated(text: str, keywords) -> str:
     """回傳第一個沒有被否定的命中詞（依出現位置）；沒有就回空字串。text 會先 normalize_text。
 
     v1.2：原文找不到時，再看容錯視角（中文字間空白、英文斷字），HARD_KEYWORDS 另做核心字容錯比對。
-    每一步只會多認出命中，原本命中的寫法結果不變。
+    v1.3：前面都沒命中時，第二輪看 extra_stems（血＋部位／動作、外語、8leed）、中文字間 OCR 符號視角與
+    被切開的英文核心字。每一步只會多認出命中，原本命中的寫法結果不變。
     """
     normalized = normalize_text(text)
     if not normalized:
@@ -488,6 +652,18 @@ def find_unnegated(text: str, keywords) -> str:
     if getattr(keywords, "fuzzy", False):
         for view in views:
             hit = _first_unnegated(view, _fuzzy_spans(view))
+            if hit:
+                return hit
+    if getattr(keywords, "extra_stems", ()):
+        # v1.3 第二輪：第一輪（v1.2）沒命中才到這裡，所以 v1.2 的任何結果都不會改變。
+        wider = views + [view for view in _wider_views(normalized) if view not in views]
+        for view in wider:
+            hit = _first_unnegated(view, _extra_spans(view, keywords))
+            if hit:
+                return hit
+        for view in wider:
+            hit = (_first_unnegated(view, _fuzzy_spans(view))
+                   or _first_unnegated(view, _joined_fragment_spans(view)))
             if hit:
                 return hit
     return ""

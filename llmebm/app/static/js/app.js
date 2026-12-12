@@ -6,7 +6,8 @@
  * 輸出契約: About 使用原生 modal dialog；搜尋結果只導向 canonical Topic deep link；未完成入口不得偽裝成可用連結。
  * 安全邊界: 搜尋結果只以 textContent 建立；不得把 query 或 API 文字拼成可執行 HTML。
  * 維護提醒: 共用檔變更須驗 index/topic/admin 三個載入面，並同步 asset cache key。
- * 版本: Round 3 Fix-4（2026-12-12，審查 r3a L3）：頁內搜尋高亮改用文字節點＋<mark>，不再用 innerHTML。
+ * 版本: Fix 7（2026-12-12，審查 r3d M-1）：首頁即時搜尋沒登入時不在打字中途開登入表單，改在下拉選單給「登入後搜尋」。
+ *       Round 3 Fix-4（2026-12-12，審查 r3a L3）：頁內搜尋高亮改用文字節點＋<mark>，不再用 innerHTML。
  *       Round 3 Fix-3（2026-12-11）：taxonomy 管理的 prompt/confirm 改用頁內 RMUI 對話框；節點名稱放進 innerHTML 前跳脫。
  * ----------------------------------------------------------------------------------------------------
  */
@@ -274,7 +275,30 @@ document.addEventListener("DOMContentLoaded", () => {
             dropdown.classList.remove("hidden");
         }
 
-        async function runGlobalSearch() {
+        // Fix 7（審查 r3d M-1）：打字中的即時搜尋不開登入表單（以前打到第 2 個字就跳出來，後面的字打進金鑰欄）。
+        // 還沒登入時在下拉選單說「搜尋要先登入」並給一個按鈕；按 Enter、Search 或這個按鈕才明確開登入表單。
+        let needsSignIn = false;
+
+        function renderSignInPrompt() {
+            currentSearchResults = [];
+            gotoList.replaceChildren();
+            searchforList.replaceChildren();
+            const item = document.createElement("li");
+            item.className = "search-signin";
+            const note = document.createElement("span");
+            note.textContent = "搜尋要先登入。";
+            const button = document.createElement("button");
+            button.type = "button";
+            button.id = "search-signin-btn";
+            button.className = "rm-btn rm-btn--secondary";
+            button.textContent = "登入後搜尋";
+            button.addEventListener("click", () => runGlobalSearch(true));
+            item.append(note, " ", button);
+            searchforList.appendChild(item);
+            dropdown.classList.remove("hidden");
+        }
+
+        async function runGlobalSearch(explicit) {
             const query = globalInput.value.trim();
             const thisRequest = ++searchRequest;
             if (query.length < 2) {
@@ -284,8 +308,20 @@ document.addEventListener("DOMContentLoaded", () => {
                 dropdown.classList.add("hidden");
                 return;
             }
+            if (explicit === true && needsSignIn && typeof window.rootmedicalsSignIn === "function") {
+                // 使用者明確要搜尋（Enter／按鈕）：就算之前按過「取消」也重新開登入表單。
+                if (!(await window.rootmedicalsSignIn())) return;
+                if (thisRequest !== searchRequest) return;
+            }
             try {
-                const response = await fetch(`/api/v1/search?q=${encodeURIComponent(query)}&limit=8`);
+                const response = await fetch(`/api/v1/search?q=${encodeURIComponent(query)}&limit=8`,
+                    { rmSignIn: explicit === true });
+                if (thisRequest !== searchRequest) return;
+                needsSignIn = response.status === 401;
+                if (needsSignIn) {
+                    renderSignInPrompt();
+                    return;
+                }
                 const payload = await response.json();
                 if (thisRequest !== searchRequest) return;
                 currentSearchResults = response.ok && Array.isArray(payload.results) ? payload.results : [];
@@ -302,17 +338,20 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         }
 
-        globalInput.addEventListener("input", runGlobalSearch);
+        globalInput.addEventListener("input", () => runGlobalSearch(false));
         globalInput.addEventListener("keydown", (event) => {
             if (event.key === "Escape") dropdown.classList.add("hidden");
             if (event.key === "Enter" && currentSearchResults.length) {
                 event.preventDefault();
                 window.location.href = searchResultUrl(currentSearchResults[0]);
+            } else if (event.key === "Enter" && needsSignIn) {
+                event.preventDefault();
+                runGlobalSearch(true);
             }
         });
         if (globalSearchButton) globalSearchButton.addEventListener("click", () => {
             if (currentSearchResults.length) window.location.href = searchResultUrl(currentSearchResults[0]);
-            else runGlobalSearch();
+            else runGlobalSearch(true);
         });
         document.addEventListener("click", (e) => {
             if (!e.target.closest('.search-box-container')) dropdown.classList.add("hidden");

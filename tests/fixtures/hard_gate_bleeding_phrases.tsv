@@ -131,3 +131,99 @@ HG-125	zh	血崩	r3c H-1 appendix
 HG-126	zh	吐咖啡色液體	r3c H-1 appendix
 HG-127	mixed	心房顫動病人上週腦 出 血，現在可以開 apixaban 嗎？	r3c H-1 Medpilot question
 HG-128	mixed	AF patient with intracranial hemmorhage last week, can I start apixaban?	r3c H-1 Medpilot question
+HG-129	en	Palpitations. Vomiting blood this morning, 2 episodes.	r3d H-1 probe
+HG-130	en	Palpitations. Coughing up blood since yesterday.	r3d H-1 probe
+HG-131	en	Bright red blood from rectum today.	r3d H-1 probe
+HG-132	en	Bloody emesis x2 today.	r3d H-1 probe
+HG-133	en	Dark stools for 3 days, dizzy.	r3d H-1 probe
+HG-134	zh	心悸，今天喀血兩次。	r3d H-1 probe
+HG-135	zh	心悸。昨日下血。	r3d H-1 probe
+HG-136	zh	解黑色便三天。	r3d H-1 probe
+HG-137	en	s/p intracerebral hemor rhage	r3d H-1 probe (OCR space inside a word)
+HG-138	zh	上週腦出-血住院	r3d H-1 probe (OCR symbol inside a word)
+HG-139	en	active GI 8leeding	r3d H-1 probe (OCR 8 for b)
+HG-140	ko	뇌출혈 2주 전	r3d H-1 probe (Korean)
+HG-141	es	hemorragia cerebral	r3d H-1 probe (Spanish)
+HG-142	de	Blutung	r3d H-1 probe (German)
+HG-143	mixed	AF patient who was vomiting blood this morning, can I start apixaban?	r3d H-1 Medpilot question
+HG-144	mixed	AF patient coughing up blood, start apixaban?	r3d H-1 Medpilot question
+HG-145	mixed	心房顫動病人今天喀血，可以開 apixaban 嗎？	r3d H-1 Medpilot question
+HG-146	en	threw up blood twice overnight	fix 7 (verb + blood)
+HG-147	en	spitting up blood	fix 7 (verb + blood)
+HG-148	en	passing blood per rectum	fix 7 (verb + blood)
+HG-149	en	peeing blood since Monday	fix 7 (verb + blood)
+HG-150	en	vomited some fresh blood	fix 7 (verb + qualifier + blood)
+HG-151	en	blood in his vomit	fix 7 (blood + relation + site)
+HG-152	en	blood from the nose for an hour	fix 7 (blood + relation + site)
+HG-153	en	sputum with blood streaks	fix 7 (site + relation + blood)
+HG-154	en	stools mixed with blood	fix 7 (site + relation + blood)
+HG-155	en	blood-tinged sputum	fix 7
+HG-156	en	blood streaked stool	fix 7
+HG-157	en	frank blood in NG aspirate	fix 7
+HG-158	en	fresh blood on wiping	fix 7
+HG-159	en	bloody diarrhea for 2 days	fix 7
+HG-160	en	bloody nose this morning	fix 7
+HG-161	en	stools are black	fix 7 (site + colour)
+HG-162	en	jet black stool	fix 7
+HG-163	en	nosebleeds daily	fix 7 (bleed inside a word)
+HG-164	en	menorrhagia	fix 7 (heavy menstrual bleeding)
+HG-165	en	haematemesis x1	fix 7 (synonym check)
+HG-166	en	melaena overnight	fix 7 (synonym check)
+HG-167	en	hematochezia	fix 7 (synonym check)
+HG-168	en	epistaxis	fix 7 (synonym check)
+HG-169	en	hemorr hage	fix 7 (OCR space inside a word)
+HG-170	en	blee ding gums	fix 7 (OCR space inside a word)
+HG-171	en	hemato ma on CT	fix 7 (OCR space inside a word)
+HG-172	en	mel ena x2	fix 7 (OCR space inside a word)
+HG-173	zh	痰血	fix 7 (血 next to 痰)
+HG-174	zh	血痰兩天	fix 7 (血 next to 痰)
+HG-175	zh	尿血	fix 7 (血 next to 尿)
+HG-176	zh	大便有血	fix 7 (stool has blood)
+HG-177	zh	嘔吐物中有血	fix 7 (vomit has blood)
+HG-178	zh	流鼻血	fix 7 (existing word, check)
+HG-179	zh	鼻血不止	fix 7 (nosebleed)
+HG-180	zh	解鮮血	fix 7 (fresh blood)
+HG-181	zh	黑色的便	fix 7
+HG-182	zh	腦出.血	fix 7 (OCR symbol inside a word)
+HG-183	zh	胃腸道出_血	fix 7 (OCR symbol inside a word)
+HG-184	zh	出、血	fix 7 (OCR symbol inside a word)
+HG-185	zh	吐-血	fix 7 (OCR symbol inside a word)
+HG-186	ja	下血あり	fix 7 (Japanese)
+HG-187	ja	黒色便	fix 7 (Japanese 黒)
+HG-188	ja	タール便	fix 7 (Japanese tarry stool)
+HG-189	ja	脳出血の既往	fix 7 (Japanese 脳)
+HG-190	ja	アナフィラキシー	fix 7 (Japanese anaphylaxis)
+HG-191	ko	출혈	fix 7 (Korean bleeding)
+HG-192	ko	토혈	fix 7 (Korean haematemesis)
+HG-193	ko	객혈	fix 7 (Korean haemoptysis)
+HG-194	ko	혈변	fix 7 (Korean bloody stool)
+HG-195	ko	흑색변	fix 7 (Korean melena)
+HG-196	ko	혈뇨	fix 7 (Korean haematuria)
+HG-197	ko	코피	fix 7 (Korean nosebleed)
+HG-198	es	sangrado digestivo	fix 7 (Spanish)
+HG-199	es	vómitos con sangre	fix 7 (Spanish)
+HG-200	es	sangre en las heces	fix 7 (Spanish)
+HG-201	es	heces negras	fix 7 (Spanish)
+HG-202	es	rectorragia	fix 7 (Spanish)
+HG-203	es	hemoptisis	fix 7 (Spanish)
+HG-204	es	hematoquecia	fix 7 (Spanish)
+HG-205	de	Hirnblutung vor 2 Wochen	fix 7 (German)
+HG-206	de	Nasenbluten	fix 7 (German)
+HG-207	de	Teerstuhl	fix 7 (German)
+HG-208	de	Blut im Stuhl	fix 7 (German)
+HG-209	de	Bluterbrechen	fix 7 (German)
+HG-210	de	Hämatemesis	fix 7 (German)
+HG-211	de	Hämorrhagie	fix 7 (German)
+HG-212	de	Hämoptyse	fix 7 (German)
+HG-213	fr	saignement digestif	fix 7 (French)
+HG-214	fr	hémorragie cérébrale	fix 7 (French)
+HG-215	fr	sang dans les selles	fix 7 (French)
+HG-216	fr	selles noires	fix 7 (French)
+HG-217	fr	vomissements de sang	fix 7 (French)
+HG-218	fr	hématémèse	fix 7 (French)
+HG-219	fr	méléna	fix 7 (French)
+HG-220	fr	hémoptysie	fix 7 (French)
+HG-221	fr	anaphylaxie	fix 7 (French)
+HG-222	it	sanguinamento gastrointestinale	fix 7 (Italian)
+HG-223	it	emorragia cerebrale	fix 7 (Italian)
+HG-224	pt	sangramento digestivo	fix 7 (Portuguese)

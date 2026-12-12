@@ -17,7 +17,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RM_UI = REPO_ROOT / "llmxx-server/static/js/rm_ui.js"
 WIDGET_SRC = REPO_ROOT / "llmxx-client/apps/thin-capture-client/src"
-SCOPE_WORDS = ("只認得常見寫法", "出血與過敏性休克", "懷孕", "機械瓣膜", "腎或肝功能不全", "藥物交互作用", "核對病史")
+# Fix 7（審查 r3d H-1、SAI 稽核 r4 M-1）：「只認得常見寫法」說得太多，改成「只認得詞表裡的出血寫法」，並分開出血事件與出血風險。
+SCOPE_WORDS = ("只認得詞表裡的出血寫法", "出血事件與過敏性休克", "出血風險", "潰瘍", "血小板低", "凝血異常", "近期手術",
+               "併用抗血小板或抗凝劑", "檢驗數值", "懷孕", "機械瓣膜", "腎或肝功能不全", "藥物交互作用", "核對病史")
+OVERCLAIM = "只認得常見寫法"
 
 
 def _python_sources():
@@ -36,6 +39,7 @@ class GreenScopeNoteTests(unittest.TestCase):
         note = "".join(re.findall(r'"([^"]*)"', match.group(1)))
         for words in SCOPE_WORDS:
             self.assertIn(words, note)
+        self.assertNotIn(OVERCLAIM, note)
         self.assertIn("greenScopeNote: greenScopeNote", source)
 
     def test_doctor_page_shows_the_note_only_on_green(self):
@@ -58,6 +62,9 @@ class GreenScopeNoteTests(unittest.TestCase):
         from llmxx_client_thin_capture import doctor_alert_widget as widget
         for words in SCOPE_WORDS:
             self.assertIn(words, widget.GREEN_SCOPE_NOTE["zh"])
+        self.assertNotIn(OVERCLAIM, widget.GREEN_SCOPE_NOTE["zh"])
+        self.assertIn("bleeding risk", widget.GREEN_SCOPE_NOTE["en"])
+        self.assertNotIn("common wording", widget.GREEN_SCOPE_NOTE["en"])
         self.assertIn("scope = [GREEN_SCOPE_NOTE[self.language]] if light == \"green\" else []", source)
         self.assertIn("綠燈不代表沒有禁忌", widget.TEXT["zh"]["green_comment"])
 
