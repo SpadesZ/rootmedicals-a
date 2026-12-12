@@ -11,7 +11,8 @@
 安全邊界: 只用 harness 產生的合成金鑰與合成病例；不連真實 LLM provider。
 維護提醒: 畫面 id 改了要同步 capture_screens.py 與這裡。每個流程測試自己登入需要的服務（不依賴前一個測試的 cookie），
          結束時檢查這個頁面沒有 JS 錯誤。
-版本: v0.2（2026-12-12 Round 3 Fix-3：審查 WIP 後修正——等待「預期文字」而不是任何文字（避免讀到「儲存中…」）、
+版本: v0.3（2026-12-12：來源卡要顯示指引名稱；test_11 只放行自己造成的 Medpilot 503）
+      v0.2（2026-12-12 Round 3 Fix-3：審查 WIP 後修正——等待「預期文字」而不是任何文字（避免讀到「儲存中…」）、
       回饋 API 用伺服器配的 session id、Medpilot 用實際的 class（medpilot-evidence_answer / medpilot-insufficient_evidence）、
       流程測試各自登入、流程結束檢查 JS 錯誤、失敗時把服務 log 與截圖存到 ROOTMEDICALS_E2E_ARTIFACTS）
   v0.1（2026-12-11 建立，WIP 未審查）
@@ -122,8 +123,11 @@ def last_element(driver, css: str, timeout: float = 30):
     return wait(driver, timeout).until(lambda d: (d.find_elements(By.CSS_SELECTOR, css) or [None])[-1])
 
 
-def assert_no_js_errors(driver) -> None:
-    errors = H.collected_errors(driver)
+def assert_no_js_errors(driver, expected_failed_requests: tuple[str, ...] = ()) -> None:
+    """Fail on any JS error. A test that stops a service on purpose names the request it expects to fail
+    (Chrome logs that 503 as a network error even though the page handles it); nothing else is excused."""
+    errors = [error for error in H.collected_errors(driver)
+              if not (error.startswith("network: ") and any(path in error for path in expected_failed_requests))]
     assert not errors, "JS errors on the page:\n" + "\n".join(errors)
 
 
@@ -446,4 +450,6 @@ def test_11_evidence_service_down_reads_as_not_evaluable_not_as_a_clinical_light
     # Back up: the retry button now gets an answer.
     error.find_element(By.CSS_SELECTOR, "button.chat-retry").click()
     last_element(driver, "#chat-history-float .medpilot-evidence_answer")
-    assert_no_js_errors(driver)
+    # The 503 from the Medpilot query while ebm-rag was stopped is the failure this test causes on purpose.
+    assert_no_js_errors(driver, expected_failed_requests=("/api/v1/medpilot/query - Failed to load resource: "
+                                                          "the server responded with a status of 503",))
