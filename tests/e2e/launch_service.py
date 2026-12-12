@@ -11,11 +11,13 @@
 安全邊界: 只用合成病例與合成文獻；不呼叫真實 LLM；不寫 repo 內的 ebm-rag/llmxx-server 資料夾。
 維護提醒: llmebm 的 ebm_knowledge.db / specialty.db 路徑在 import 時固定（llmebm/data/system，已 gitignore），
          這兩個是科別樹種子資料，測試只讀不寫。
-版本: v0.1（2026-12-11 Round 3 Fix-3 建立）
+版本: v0.2（2026-12-12：檢索遇到 slow-demo 會等 8 秒，讓截圖抓得到進度／取消狀態）
+  v0.1（2026-12-11 Round 3 Fix-3 建立）
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import pathlib
@@ -127,6 +129,8 @@ def _ebm_rag_app(data_dir: pathlib.Path):
 
     async def fake_retrieve(dx_summary, case_context=None, filters=None, top_k=10):
         text = " ".join([dx_summary or "", json.dumps(case_context or {}, ensure_ascii=False)])
+        if "slow-demo" in text:  # lets the screenshot script catch the progress / cancel state
+            await asyncio.sleep(8)
         return {"status": "ok", "hits": [dict(c) for c in CHUNKS[scenario_for(text)]]}
 
     class FakeAdapter:

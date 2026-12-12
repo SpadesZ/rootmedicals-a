@@ -164,6 +164,28 @@ def open_signed_in(driver, stack, service: str, path: str, settle: float = 1.0) 
     H.clear_errors(driver)
 
 
+MEDPILOT_DONE = ("#chat-history-float .medpilot-evidence_answer, #chat-history-float .medpilot-insufficient_evidence, "
+                 "#chat-history-float .chat-error")
+
+
+def ask_medpilot(driver, question: str):
+    """Type a question and send it; if the page asks for sign-in first (Medpilot needs a session), sign in.
+    Returns the newest finished message (answer, insufficient evidence or error)."""
+    if not driver.find_element(By.ID, "llm-chat-input-float").is_displayed():
+        driver.find_element(By.ID, "medpilot-fab").click()
+    before = len(driver.find_elements(By.CSS_SELECTOR, MEDPILOT_DONE))
+    box = visible(driver, By.ID, "llm-chat-input-float")
+    box.clear()
+    box.send_keys(question)
+    driver.find_element(By.ID, "btn-send-chat-float").click()
+    wait(driver, 30).until(lambda d: d.find_elements(By.ID, "rm-signin-dialog")
+                           or len(d.find_elements(By.CSS_SELECTOR, MEDPILOT_DONE)) > before)
+    if driver.find_elements(By.ID, "rm-signin-dialog"):
+        sign_in(driver, "llmebm")
+        wait(driver, 30).until(lambda d: len(d.find_elements(By.CSS_SELECTOR, MEDPILOT_DONE)) > before)
+    return driver.find_elements(By.CSS_SELECTOR, MEDPILOT_DONE)[-1]
+
+
 def doctor_light(driver) -> str:
     return wait(driver).until(
         lambda d: (d.find_elements(By.CSS_SELECTOR, "#lightBadge [data-light]") or [None])[0]
@@ -241,27 +263,17 @@ def test_03_backend_rejects_bad_feedback_with_field_errors(stack):
 
 def test_04_medpilot_answer_with_source_and_insufficient_evidence(stack, driver):
     open_page(driver, stack, "llmebm", "/")
-    driver.find_element(By.ID, "medpilot-fab").click()
-    box = visible(driver, By.ID, "llm-chat-input-float")
-    box.send_keys("allergic rhinitis maintenance therapy")
-    driver.find_element(By.ID, "btn-send-chat-float").click()
     # The question needs a session: the in-page form opens (once per browser), then the question is retried.
-    wait(driver).until(lambda d: d.find_elements(By.ID, "rm-signin-dialog")
-                       or d.find_elements(By.CSS_SELECTOR, "#chat-history-float .medpilot-evidence_answer"))
-    if driver.find_elements(By.ID, "rm-signin-dialog"):
-        sign_in(driver, "llmebm")
-    answer = last_element(driver, "#chat-history-float .medpilot-evidence_answer")
+    answer = ask_medpilot(driver, "allergic rhinitis maintenance therapy")
+    assert "medpilot-evidence_answer" in answer.get_attribute("class")
     assert answer.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light") == "green"
     assert "corticosteroid" in answer.find_element(By.CSS_SELECTOR, ".medpilot-conclusion").text
     answer.find_element(By.CSS_SELECTOR, "[data-cite]").click()
     assert visible(driver, By.ID, "rm-cite-dialog").find_element(By.TAG_NAME, "blockquote").text.strip()
     driver.find_element(By.ID, "rm-cite-close").click()
 
-    box = driver.find_element(By.ID, "llm-chat-input-float")
-    box.clear()
-    box.send_keys("rare unknown syndrome treatment")
-    driver.find_element(By.ID, "btn-send-chat-float").click()
-    insufficient = last_element(driver, "#chat-history-float .medpilot-insufficient_evidence")
+    insufficient = ask_medpilot(driver, "rare unknown syndrome treatment")
+    assert "medpilot-insufficient_evidence" in insufficient.get_attribute("class")
     assert "你可以這樣做" in insufficient.text
     assert insufficient.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light") == "gray"
     assert not insufficient.find_elements(By.CSS_SELECTOR, "[data-cite]"), "insufficient evidence must not cite sources"
@@ -332,11 +344,7 @@ def test_10_patient_and_query_text_is_never_run_as_html(stack, driver):
     open_signed_in(driver, stack, "llmxx-server", "/demo/latest", settle=1.5)
     text_contains(driver, "txValue", "onerror")  # shown literally
     open_signed_in(driver, stack, "llmebm", "/")
-    driver.find_element(By.ID, "medpilot-fab").click()
-    box = visible(driver, By.ID, "llm-chat-input-float")
-    box.send_keys("allergic rhinitis " + XSS)
-    driver.find_element(By.ID, "btn-send-chat-float").click()
-    last_element(driver, "#chat-history-float .medpilot-evidence_answer, #chat-history-float .medpilot-insufficient_evidence")
+    ask_medpilot(driver, "allergic rhinitis " + XSS)
     assert "onerror" in driver.find_element(By.ID, "chat-history-float").text
     assert driver.execute_script("return window.__rmXss === undefined && !document.querySelector('img[src=\"x\"]')")
     assert_no_js_errors(driver)
@@ -401,3 +409,29 @@ def test_09_dialog_states_quality(stack, driver, axe):
     visible(driver, By.ID, "llm-chat-input-float")
     problems += _quality_problems(driver, axe, "medpilot panel")
     assert not problems, "\n".join(problems)
+
+
+def test_11_evidence_service_down_reads_as_not_evaluable_not_as_a_clinical_light(stack, driver):
+    """U4/U5 and benchmark P0 #1: a system failure shows gray 「無法判讀」 with what to do next, never a clinical light."""
+    stack.stop_service("ebm-rag")
+    try:
+        stack.seed_intake(H.synthetic_intake("e2e-rag-down", **H.AR_CASE))
+        open_signed_in(driver, stack, "llmxx-server", "/demo/latest")
+        assert doctor_light(driver) == "gray"
+        conclusion = text_contains(driver, "conclusion", "無法判讀")
+        assert "不是臨床判讀" in conclusion
+        assert not driver.find_elements(By.CSS_SELECTOR, "#claims [data-cite]")
+
+        open_signed_in(driver, stack, "llmebm", "/")
+        error = ask_medpilot(driver, "allergic rhinitis maintenance therapy")
+        assert "chat-error" in error.get_attribute("class")
+        assert "暫時無法使用" in error.text
+        assert error.find_element(By.CSS_SELECTOR, "button.chat-retry").text.strip() == "再試一次"
+        body = driver.find_element(By.TAG_NAME, "body").text
+        assert "Traceback" not in body and '{"' not in body, "raw error details shown to the user"
+    finally:
+        stack.start_service("ebm-rag")
+    # Back up: the retry button now gets an answer.
+    error.find_element(By.CSS_SELECTOR, "button.chat-retry").click()
+    last_element(driver, "#chat-history-float .medpilot-evidence_answer")
+    assert_no_js_errors(driver)

@@ -1,7 +1,9 @@
 /*
  * 檔案路徑: rootmedicals-a/llmebm/app/static/js/panels_split.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.3（2026-12-11 Round 3 Fix-3）：結論先行、共用燈號、[n] 引用開來源卡（原文段落）、證據強度白話、
+ * 版本: v0.4（2026-12-12 Round 3 Fix-3）：證據服務停機時回 503 不再被說成「伺服器尚未設定金鑰」；
+ *   只有 error_code=auth_not_configured 的 503 才是金鑰問題，其他 503 顯示「證據服務暫時無法使用」＋再試一次。
+ * 前版 v0.3（2026-12-11 Round 3 Fix-3）：結論先行、共用燈號、[n] 引用開來源卡（原文段落）、證據強度白話、
  *   證據不足獨立狀態＋下一步、分階段等待＋取消、中文錯誤訊息與登入重試。
  * 前版: v0.2-Medpilot 顯示檢索端證據等級與低等級證據標示（Round 2 Fix-2 / 審查 N4）
  * 說明: llmebm 分欄互動與 Medpilot 唯讀單輪 EBM 問答 UI。
@@ -385,7 +387,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     signal: controller.signal,
                 });
                 const payload = await response.json().catch(() => ({}));
-                if (response.status === 401 || response.status === 503) {
+                // 503 means two different things: the server has no key configured (auth body, error_code
+                // auth_not_configured) or the evidence service behind Medpilot is down. Only the first is an auth problem.
+                const authNotConfigured = response.status === 503 && payload.error_code === 'auth_not_configured';
+                if (response.status === 401 || authNotConfigured) {
                     // M4-6: Medpilot needs a RootMedicals session (auth_fetch.js opens the sign-in form).
                     const authError = new Error('auth');
                     authError.authStatus = response.status;

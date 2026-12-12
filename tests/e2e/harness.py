@@ -81,12 +81,9 @@ class Stack:
             "LLMXX_PATIENT_HMAC_KEY": "synthetic-e2e-hmac-key-0000000000",
             "PYTHONUNBUFFERED": "1",
         })
+        self._env = env
         for name in SERVICES:
-            log = open(self.root / f"{name}.log", "w", encoding="utf-8")
-            self.procs[name] = subprocess.Popen(
-                [sys.executable, str(LAUNCHER), name, str(self.ports[name]), str(self.root / name)],
-                env=env, stdout=log, stderr=subprocess.STDOUT,
-            )
+            self._spawn(name)
         try:
             for name in SERVICES:
                 _wait(self.url(name, HEALTH[name]), self.procs[name])
@@ -94,6 +91,26 @@ class Stack:
             self.stop()
             raise RuntimeError(f"{exc}\n{self.logs()}") from exc
         return self
+
+    def _spawn(self, name: str) -> None:
+        log = open(self.root / f"{name}.log", "a", encoding="utf-8")
+        self.procs[name] = subprocess.Popen(
+            [sys.executable, str(LAUNCHER), name, str(self.ports[name]), str(self.root / name)],
+            env=self._env, stdout=log, stderr=subprocess.STDOUT,
+        )
+
+    def stop_service(self, name: str) -> None:
+        """Take one service down (to show the 'service unavailable' states); start_service() brings it back."""
+        proc = self.procs[name]
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+    def start_service(self, name: str) -> None:
+        self._spawn(name)
+        _wait(self.url(name, HEALTH[name]), self.procs[name])
 
     def logs(self, tail: int = 60) -> str:
         parts = []
