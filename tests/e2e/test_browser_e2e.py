@@ -12,7 +12,7 @@
 維護提醒: 畫面 id 改了要同步 capture_screens.py 與這裡。每個流程測試自己登入需要的服務（不依賴前一個測試的 cookie），
          結束時檢查這個頁面沒有 JS 錯誤。
 版本: v0.4（2026-12-12 Round 3 Fix-4：test_12 出血寫法（C1）、test_13 驗證器說不支持（M6）、test_14 缺 ICD（M1）、
-      test_15 別的工作站看不到病例（H1）、test_05 改成首頁→Cardiology→AF（M3）、test_16 上傳頁中文且閒置時不顯示停止（M4）、test_17 管理查詢結果白話且 390 不撐寬（M5））
+      test_15 別的工作站看不到病例（H1）、test_05 改成首頁→Cardiology→AF（M3）、test_16 上傳頁中文且閒置時不顯示停止（M4）、test_17 管理查詢結果白話且 390 不撐寬（M5）、test_18 頁內高亮不把文字當 HTML（L3）、test_19 Medpilot 鍵盤入口與空白問題文字（L1/L2））
       v0.3（2026-12-12：來源卡要顯示指引名稱；test_11 只放行自己造成的 Medpilot 503）
       v0.2（2026-12-12 Round 3 Fix-3：審查 WIP 後修正——等待「預期文字」而不是任何文字（避免讀到「儲存中…」）、
       回饋 API 用伺服器配的 session id、Medpilot 用實際的 class（medpilot-evidence_answer / medpilot-insufficient_evidence）、
@@ -631,3 +631,49 @@ def test_17_admin_query_result_is_plain_words_and_fits_390(stack, driver):
         assert_no_js_errors(driver)
     finally:
         H.set_viewport(driver, *WIDTHS[0])
+
+
+def test_18_in_page_highlight_never_turns_page_text_into_html(stack, driver):
+    """r3a L3: the in-page "search within text" highlighter builds <mark> elements from text nodes; text that looks
+    like HTML stays text. (No current template wires this search, so the test mounts its three elements and loads
+    the shared app.js again on the llmebm home page.)"""
+    open_page(driver, stack, "llmebm", "/", settle=1.0)
+    driver.execute_script("""
+        const area = document.createElement('div'); area.id = 'content-area';
+        area.appendChild(document.createTextNode('Synthetic note <img src=x id=rm-l3-probe> about warfarin.'));
+        const controls = document.createElement('div'); controls.id = 'local-search-controls'; controls.className = 'hidden';
+        const count = document.createElement('span'); count.id = 'match-count'; controls.appendChild(count);
+        const input = document.createElement('input'); input.id = 'local-search-input-l3';
+        document.body.append(area, controls, input);
+        const old = document.getElementById('local-search-input'); if (old) old.id = 'local-search-input-old';
+        input.id = 'local-search-input';
+        const script = document.createElement('script');
+        script.src = '/static/js/app.js?l3=' + Date.now();
+        script.onload = () => document.dispatchEvent(new Event('DOMContentLoaded'));
+        document.body.appendChild(script);
+    """)
+    time.sleep(1.0)
+    field = driver.find_element(By.ID, "local-search-input")
+    driver.execute_script("arguments[0].value = 'warfarin'; arguments[0].dispatchEvent(new Event('input'));", field)
+    time.sleep(0.3)
+    assert driver.find_elements(By.CSS_SELECTOR, "#content-area mark.highlight"), "no highlight was made"
+    assert not driver.find_elements(By.ID, "rm-l3-probe"), "page text was parsed as HTML by the highlighter"
+    assert "<img src=x id=rm-l3-probe>" in driver.find_element(By.ID, "content-area").text
+
+
+def test_19_medpilot_keyboard_entry_and_empty_question_message(stack, driver):
+    """r3a L1/L2: the first Tab stop is "跳到 Medpilot"; it opens Medpilot with focus in the question box; an empty
+    question gets a written message linked to the box (not only a red border)."""
+    open_page(driver, stack, "llmebm", "/", settle=1.0)
+    driver.find_element(By.TAG_NAME, "body").send_keys(Keys.TAB)
+    active = driver.switch_to.active_element
+    assert active.get_attribute("id") == "skip-to-medpilot", active.get_attribute("outerHTML")[:120]
+    active.send_keys(Keys.ENTER)
+    wait(driver).until(lambda d: d.switch_to.active_element.get_attribute("id") == "llm-chat-input-float")
+    driver.find_element(By.ID, "btn-send-chat-float").click()
+    message = text_contains(driver, "medpilot-question-error", "請先輸入問題")
+    assert message
+    box = driver.find_element(By.ID, "llm-chat-input-float")
+    assert "medpilot-question-error" in (box.get_attribute("aria-describedby") or "")
+    assert box.get_attribute("aria-invalid") == "true"
+    assert_no_js_errors(driver)

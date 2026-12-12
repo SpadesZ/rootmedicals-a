@@ -6,7 +6,8 @@
  * 輸出契約: About 使用原生 modal dialog；搜尋結果只導向 canonical Topic deep link；未完成入口不得偽裝成可用連結。
  * 安全邊界: 搜尋結果只以 textContent 建立；不得把 query 或 API 文字拼成可執行 HTML。
  * 維護提醒: 共用檔變更須驗 index/topic/admin 三個載入面，並同步 asset cache key。
- * 版本: Round 3 Fix-3（2026-12-11）：taxonomy 管理的 prompt/confirm 改用頁內 RMUI 對話框；節點名稱放進 innerHTML 前跳脫。
+ * 版本: Round 3 Fix-4（2026-12-12，審查 r3a L3）：頁內搜尋高亮改用文字節點＋<mark>，不再用 innerHTML。
+ *       Round 3 Fix-3（2026-12-11）：taxonomy 管理的 prompt/confirm 改用頁內 RMUI 對話框；節點名稱放進 innerHTML 前跳脫。
  * ----------------------------------------------------------------------------------------------------
  */
 
@@ -381,10 +382,27 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         function highlightTextNodes(node, regex) {
             if (node.nodeType === 3) { 
-                const match = node.nodeValue.match(regex);
-                if (match) {
+                // Fix-4 L3：用文字節點＋<mark> 組出高亮，不再把頁面文字丟進 innerHTML（DOM XSS sink）。
+                const value = node.nodeValue;
+                const pattern = new RegExp(regex.source, regex.flags.includes('g') ? regex.flags : regex.flags + 'g');
+                let last = 0;
+                let found = false;
+                const fragment = document.createDocumentFragment();
+                value.replace(pattern, (whole, _group, offset) => {
+                    if (!whole) return whole;
+                    found = true;
+                    if (offset > last) fragment.appendChild(document.createTextNode(value.slice(last, offset)));
+                    const mark = document.createElement('mark');
+                    mark.className = 'highlight';
+                    mark.textContent = whole;
+                    fragment.appendChild(mark);
+                    last = offset + whole.length;
+                    return whole;
+                });
+                if (found) {
+                    if (last < value.length) fragment.appendChild(document.createTextNode(value.slice(last)));
                     const span = document.createElement('span');
-                    span.innerHTML = node.nodeValue.replace(regex, `<mark class="highlight">$1</mark>`);
+                    span.appendChild(fragment);
                     node.parentNode.replaceChild(span, node);
                 }
             } else if (node.nodeType === 1 && node.nodeName !== 'SCRIPT' && node.nodeName !== 'STYLE' && node.nodeName !== 'MARK') {

@@ -8,6 +8,7 @@
   維護提醒: Medpilot 目前是單輪 Beta；病人 context 或 conversation memory 必須另立受審 contract。
   版本: Round 3 Fix-3（2026-12-11）：inline script 移到 static/js/home_page.js（CSP）；拿掉停用的導覽項目與沒有作用的 Follow；
         科別與樹狀節點改用 button / a；Medpilot 文字改中文並說明證據不足時的行為；載入共用 rm_ui。
+        Round 3 Fix-4（2026-12-12，審查 r3a L1/L2）：空白問題在輸入框下寫出錯誤（aria-describedby）；頁首第一個 Tab 是「跳到 Medpilot」。
         Round 3 Fix-4（2026-12-12，審查 r3a M3）：原本的展示橫幅換成「已有實證內容的主題」，只在主題真的有已發布內容時顯示。
   ----------------------------------------------------------------------------------------------------
 -->
@@ -55,6 +56,8 @@
             opacity: 0.85;
         }
         .global-nav-disabled { opacity: 0.55; cursor: not-allowed; }
+        .skip-link { position: absolute; left: 8px; top: -60px; z-index: 1000; padding: 8px 12px; background: #006e82; color: #fff; font-weight: bold; border-radius: 4px; }
+        .skip-link:focus { top: 8px; }
         .bread-link { border: 0; padding: 0; background: transparent; color: #006e82; cursor: pointer; font: inherit; }
         .featured-demo-card { margin: 14px 0 22px; padding: 18px 20px; border-left: 5px solid #f39c12; background: #f6fafb; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
         .featured-demo-card h2 { margin: 0 0 7px; font-size: 20px; color: #263a44; }
@@ -73,7 +76,7 @@
     </style>
 </head>
 <body>
-    
+    <a href="#llm-chat-input-float" id="skip-to-medpilot" class="skip-link">跳到 Medpilot 證據問答</a>
     {% include '_header.html' %}
     {% include 'search.html' %}
 
@@ -164,7 +167,7 @@
         <p>Copyright © 2026 RootMedicals-EBMDx. All Rights Reserved.</p>
     </footer>
 
-    <button id="medpilot-fab" class="btn-fab" type="button" aria-haspopup="dialog" aria-controls="llm_qa_window"><span aria-hidden="true">💬</span> Medpilot 證據問答</button>
+    <button id="medpilot-fab" class="btn-fab" type="button" aria-haspopup="dialog" aria-controls="llm_qa_window" aria-expanded="false"><span aria-hidden="true">💬</span> Medpilot 證據問答</button>
     <div id="llm_qa_window" class="floating-widget" role="dialog" aria-labelledby="medpilot-title">
         <div class="chat-header drag-handle" id="chat-widget-header">
             <h3 id="medpilot-title" style="margin: 0; font-size: var(--font-base); white-space: nowrap;">Medpilot 證據問答（Beta）</h3>
@@ -175,15 +178,16 @@
         </div>
         <div class="chat-input-area" style="padding: 11px; background-color: #eee; border-top: 1px solid #ddd;">
             <label for="llm-chat-input-float" class="visually-hidden">臨床證據問題</label>
-            <textarea id="llm-chat-input-float" rows="2" maxlength="2000" placeholder="例如：allergic rhinitis maintenance therapy（Enter 送出，Shift+Enter 換行）" style="width: 100%; box-sizing: border-box; font-size: var(--font-md); padding: 8px; resize: none;"></textarea>
+            <textarea id="llm-chat-input-float" aria-describedby="medpilot-question-error" rows="2" maxlength="2000" placeholder="例如：allergic rhinitis maintenance therapy（Enter 送出，Shift+Enter 換行）" style="width: 100%; box-sizing: border-box; font-size: var(--font-md); padding: 8px; resize: none;"></textarea>
+            <span id="medpilot-question-error" class="rm-field__error" role="alert"></span>
             <button id="btn-send-chat-float" type="button" style="width: 100%; margin-top: 8px; padding: 6px 11px; font-size: var(--font-md); background-color: #006e82; color: white; border: none; border-radius: 4px; cursor: pointer;">送出問題</button>
         </div>
     </div>
 
     <script src="/static/js/auth_fetch.js?v=0.4"></script>
     <script src="/static/js/rm_ui.js?v=0.2"></script>
-    <script src="/static/js/panels_split.js?v=20261212-r3b"></script>
-    <script src="/static/js/app.js?v=20260717-about-1"></script>
+    <script src="/static/js/panels_split.js?v=20261212-fix4"></script>
+    <script src="/static/js/app.js?v=20261212-fix4"></script>
     <script src="/static/js/home_page.js?v=0.2"></script>
 
 </body>

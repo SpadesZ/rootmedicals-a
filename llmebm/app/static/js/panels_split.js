@@ -1,7 +1,9 @@
 /*
  * 檔案路徑: rootmedicals-a/llmebm/app/static/js/panels_split.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.4（2026-12-12 Round 3 Fix-3）：證據服務停機時回 503 不再被說成「伺服器尚未設定金鑰」；
+ * 版本: v0.5（2026-12-12 Round 3 Fix-4，審查 r3a L1/L2）：空白問題在輸入框下寫「請先輸入問題。」並用 aria-describedby 連到輸入框；
+ *   打開 Medpilot 時焦點移到輸入框、關閉時回到按鈕；頁首「跳到 Medpilot」連結直接打開並聚焦。
+ * 前版 v0.4（2026-12-12 Round 3 Fix-3）：證據服務停機時回 503 不再被說成「伺服器尚未設定金鑰」；
  *   只有 error_code=auth_not_configured 的 503 才是金鑰問題，其他 503 顯示「證據服務暫時無法使用」＋再試一次。
  * 前版 v0.3（2026-12-11 Round 3 Fix-3）：結論先行、共用燈號、[n] 引用開來源卡（原文段落）、證據強度白話、
  *   證據不足獨立狀態＋下一步、分階段等待＋取消、中文錯誤訊息與登入重試。
@@ -125,14 +127,28 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // 1. 顯示 / 隱藏切換
     if (fab && widget && btnClose) {
-        fab.addEventListener('click', () => {
+        // Fix-4 L2：打開時焦點直接進輸入框（鍵盤使用者不用再 Tab 一輪）；關閉時回到 FAB。
+        const openMedpilot = () => {
             widget.style.display = 'flex';
             fab.style.display = 'none'; // 開啟視窗時隱藏 FAB
-        });
+            fab.setAttribute('aria-expanded', 'true');
+            const input = document.getElementById('llm-chat-input-float');
+            if (input) input.focus();
+        };
+        fab.addEventListener('click', openMedpilot);
+        const skip = document.getElementById('skip-to-medpilot');
+        if (skip) {
+            skip.addEventListener('click', (event) => {
+                event.preventDefault();
+                openMedpilot();
+            });
+        }
 
         btnClose.addEventListener('click', () => {
             widget.style.display = 'none';
             fab.style.display = 'block'; // 關閉視窗時恢復 FAB
+            fab.setAttribute('aria-expanded', 'false');
+            fab.focus();
         });
     }
 
@@ -362,12 +378,16 @@ document.addEventListener('DOMContentLoaded', function() {
         const submitQuery = async () => {
             const text = inputFloat.value.trim();
             if (btnSendFloat.disabled) return;
+            const questionError = document.getElementById('medpilot-question-error');
             if (!text) {
+                // Fix-4 L1：除了紅框，也用文字說清楚（螢幕閱讀器經 aria-describedby 讀到）。
                 inputFloat.setAttribute('aria-invalid', 'true');
+                if (questionError) questionError.textContent = '請先輸入問題。';
                 inputFloat.focus();
                 return;
             }
             inputFloat.removeAttribute('aria-invalid');
+            if (questionError) questionError.textContent = '';
 
             appendMessage('你', text, 'user-msg');
             inputFloat.value = '';
