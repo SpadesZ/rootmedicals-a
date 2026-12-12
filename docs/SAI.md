@@ -4,7 +4,7 @@
 > 本文件是 Rootmedicals 的 SAI 候選版。擁有者核准並在下方登錄表啟用之前，它**不改變任何現行約束**：
 > 現行有約束力的是 `docs/commercial-grade/ACCEPTANCE_CRITERIA.md`（Round 1～3）與擁有者決定（第 12 節）。
 > 動態現況（分支、SHA、測試、審查分數、阻礙）一律看 repo 根目錄的 `PROJECT_STATE.md`，本文件不放會變動的數字。
-> 程式碼的新家（擁有者私人的 SpadesZ repo）**等擁有者決定（見 PROJECT_STATE.md）**。
+> 程式碼的家：擁有者 2026-12-12 已決定為 **SpadesZ/rootmedicals-a**（見 PROJECT_STATE.md 第 2 項與 OC-01）。〔2026-12-12 Round 3 Fix 4 更正事實，原句說「等擁有者決定」〕
 
 ## 0. 啟用登錄表（本 repo 唯一的版本機制）
 
@@ -58,7 +58,7 @@
 
 在範圍內（程式碼裡有、且有測試或 e2e）：
 1. 醫師端：thin-capture client 擷取 HIS 畫面 → llmxx-server OCR、SOAP 整理、ICD 對應 → 燈號（綠「可參考」／黃「需確認」／橘「先覆核」／灰「無法判讀」）＋結論＋引用來源 → 醫師記錄採用或不採用（含原因）。
-2. 醫師結果網頁：llmxx-server `/demo/latest`。
+2. 醫師結果網頁：llmxx-server `/demo/latest`（路由名稱沿用；它顯示的是**呼叫者這把具名 client key（工作站）自己送出**的最新病例，看不到別的 client 的病例。c5a9670 以前它顯示任何 client 的最新病例，審查 r3a H1，Fix 4 修正，事實更正）。
 3. Medpilot：llmebm 的單輪證據問答，回答的每段都要命中本次檢索。
 4. 主題知識頁：llmebm 首頁、科別樹、主題頁（例如 AF），含醫學審核與發佈。
 5. 文獻管理：ebm-rag 上傳指引 PDF、解析、切段、向量化、索引，管理端查「為什麼是這個燈號」。
@@ -115,15 +115,15 @@
 
 | ID | 不變量 | 測試（證據） | 來源 | 狀態 |
 |---|---|---|---|---|
-| INV-M1 | 燈號、禁忌硬閘門、ICD 閘門、計算器讀**醫師原文** Hx／Dx／Tx／labs（與 LLM 改寫版取聯集），LLM 改寫不能移除硬閘門；llmxx-server 自己再用原文判一次。ICD／處置硬閘門同時看改寫的 `tx` 與 P 欄原文 | `ebm-rag/tests/test_r3_gate_context.py`、`tests/test_r3_clinician_source_gates.py`、`llmxx-server/tests/test_r3_clinician_source.py`、`llmxx-server/tests/test_r2_clinical_parse_injection.py` | 審查 r2 NEW-1；Fix-2 同類問題 | activated executable（Round 3 尚未審查） |
-| INV-M2 | 每一個主張（評論內文、標題 topic、摘要 `short_comment`）都必須被**高等級證據支持**：supporting chunk 與高等級 chunk 的交集不為空，只「引用」不算；ebm-rag 與 llmxx-server 各自獨立檢查；空摘要不綠燈 | `ebm-rag/tests/test_r3_claim_high_grade_support.py`、`tests/test_r3_high_grade_support.py`、`ebm-rag/tests/test_m5_claim_scope.py`、`llmxx-server/tests/test_r2_evidence_backed_independent.py`、`llmxx-server/tests/test_final_gate_claim_support.py` | M4-2、M4-3、M5-2、M5-3、審查 F7、NEW-2 | activated executable（Round 3 尚未審查） |
+| INV-M1 | 燈號、禁忌硬閘門、ICD 閘門、計算器讀**醫師原文** Hx／Dx／Tx／labs（與 LLM 改寫版取聯集），LLM 改寫不能移除硬閘門；llmxx-server 自己再用原文判一次。ICD／處置硬閘門同時看改寫的 `tx` 與 P 欄原文 | `ebm-rag/tests/test_r3_gate_context.py`、`tests/test_r3_clinician_source_gates.py`、`llmxx-server/tests/test_r3_clinician_source.py`、`llmxx-server/tests/test_r2_clinical_parse_injection.py`、`ebm-rag/tests/test_r3_fix4_contraindication_scope.py`、`llmxx-server/tests/test_r3_fix4_clinical_safety_scope.py`、`tests/test_r3_fix4_contraindication_cross_service.py`、e2e `test_12` | 審查 r2 NEW-1；Fix-2 同類問題；審查 r3a C1 | activated executable（事實更正：c5a9670 以前禁忌硬閘門本身可被繞過，否定詞範圍跨過子句、沒有中文與縮寫，例如「Denies chest pain and reports active GI bleeding」得綠燈，審查 r3a C1；Fix 4 改成兩個服務共用同一份規則，待 Round 3 review b） |
+| INV-M2 | 每一個主張（評論內文、標題 topic、摘要 `short_comment`）都必須被**高等級證據支持**：supporting chunk 與高等級 chunk 的交集不為空，只「引用」不算；ebm-rag 與 llmxx-server 各自獨立檢查；空摘要不綠燈 | `ebm-rag/tests/test_r3_claim_high_grade_support.py`、`tests/test_r3_high_grade_support.py`、`ebm-rag/tests/test_m5_claim_scope.py`、`llmxx-server/tests/test_r2_evidence_backed_independent.py`、`llmxx-server/tests/test_final_gate_claim_support.py`、e2e `test_13`（假驗證器可回 unsupported／contradicted） | M4-2、M4-3、M5-2、M5-3、審查 F7、NEW-2、審查 r3a M6 | activated executable（事實更正：審查 r3a 在 c5a9670 用 C1 的句子得到綠燈且 `evidence_backed=true`，原因是 INV-M1 的硬閘門被繞過；Fix 4 修正，待 Round 3 review b） |
 | INV-M3 | 證據等級只來自檢索 metadata，**不能由模型自報**；Medpilot 也一樣，低等級要標示 | `ebm-rag/tests/test_r2_model_output_injection.py`、`llmebm/tests/test_r2_medpilot_retrieval_grade.py` | M4-2、審查 N4 | activated executable |
 | INV-M4 | 生成模型輸出先經白名單（`model_output.py`）放進新 dict；閘門狀態只在流程區域變數；模型 warning 改成 `model_reported_warning`，不能冒充流程代碼，也不顯示給使用者 | `ebm-rag/tests/test_r2_model_output_injection.py`、`tests/test_r2_injection_end_to_end.py`、`tests/test_r3_high_grade_support.py::test_model_warning_text_never_reaches_users`、`::test_five_model_warnings_do_not_hide_safety_warning_in_medpilot` | 審查 N1、N2、N3、NEW-4 | activated executable |
 | INV-M5 | demo 旗標**不能繞過主張驗證**：demo 只在 `ROOTMEDICALS_ENV=dev`；請求旗標在正式環境無效；demo 只能標記、不能升燈；正式閘門在 demo 也照跑；dev 以外的 demo 內容不能綠燈 | `ebm-rag/tests/test_m5_demo_mode_gate.py`、`ebm-rag/tests/test_demo_claim_verifier.py`、`llmxx-server/tests/test_m5_production_evidence_backed.py` | M5-1、M5-4、審查 F1、F11 | activated executable |
 | INV-M6 | 驗證 fail closed：驗證器出錯、沒有 claim_verify、同一模型自我驗證（預設）、沒有 `evidence_sufficiency`、超過 12 個主張 → 不綠燈；驗證器只看被引用的 chunk；拒答以結構化欄位為主、regex 只當備援 | `ebm-rag/tests/test_m5_claim_scope.py`、`ebm-rag/tests/test_m5_refusal_detection.py`、`ebm-rag/tests/test_cited_evidence_gate.py`、`llmebm/tests/test_medpilot_round2_gates.py` | M4-3、M5-3、M5-7、審查 F6、F8 | activated executable |
 | INV-M7 | 稽核：每次查詢一筆 append-only 紀錄；SHA-256 雜湊鏈；每個拒答／降級都有 `SYSTEM_REASON_CODES` 裡的原因代碼；沒有病歷原文，病人只用 HMAC 參照；正式環境寫入失敗就不交出臨床結果；用量算不到時 `token_usage.complete=false` | `ebm-rag/tests/test_query_audit.py`、`ebm-rag/tests/test_m5_query_audit_integrity.py`、`ebm-rag/tests/test_r3_audit_reason_codes.py`、`llmxx-server/tests/test_intake_audit.py`、`llmxx-server/tests/test_m5_intake_audit_integrity.py`；檢查工具 `python ebm-rag/rag_core/common/audit_chain.py verify <file>` | M4-4、M5-8、審查 F9、NEW-6 | activated executable |
 | INV-M8 | **測試與 repo 不放真實病人資料**：測試、e2e、截圖只用合成病例與假 LLM；稽核與檢索紀錄不存病歷原文；交付包重新檢查不夾帶執行期病歷 | 部分：`ebm-rag/tests/test_query_audit.py::test_no_clinical_text_or_identifiers_leak_into_audit_or_response_summary`、`ebm-rag/tests/test_m5_retrieval_log_privacy.py`、`tests/test_client_delivery.py::test_runtime_phi_and_secrets_are_rechecked`、`tests/test_deployment_hardening.py::test_secret_files_are_gitignored`；**缺**：沒有掃描整個 repo 的測試 | reviewer-rules「No real patient data」、UX_TASKS 量測方法 | 規則 activated；整庫掃描測試 proposed（待補） |
-| INV-M9 | 系統錯誤、服務停機、未知燈號一律顯示「無法判讀」（灰），不能用臨床燈號顏色，也不問採用與否 | `llmxx-server/tests/test_r3_doctor_ui.py::test_system_error_and_unknown_lights_are_gray_cannot_assess`、e2e `test_11_evidence_service_down_reads_as_not_evaluable_not_as_a_clinical_light` | Round 3 U4／U5 | proposed（桌面浮窗語意不一致，見 OC-03） |
+| INV-M9 | 系統錯誤、服務停機、未知燈號一律顯示「無法判讀」（灰），不能用臨床燈號顏色，也不問採用與否 | `llmxx-server/tests/test_r3_doctor_ui.py::test_system_error_and_unknown_lights_are_gray_cannot_assess`、e2e `test_11_evidence_service_down_reads_as_not_evaluable_not_as_a_clinical_light` | Round 3 U4／U5 | proposed（OC-03 的不一致已在 Fix 4 修正：浮窗 gray 也是「無法判讀」，處理中另用 pending；待審查） |
 
 ## 7. 安全、隱私、授權
 
@@ -266,12 +266,12 @@ UX 的做法清單（`docs/commercial-grade/UX_BENCHMARK.md` 第 3 節，做法 
 | U7 | 不需終端機完成主要任務 | 9 | activated | UX_TASKS；上傳五階段未在 e2e 跑完（PROJECT_STATE 第 6 項） |
 | F1 | 端對端可用 | 9 | activated | `tests/e2e/test_browser_e2e.py` |
 | F2 | 瀏覽器 e2e 且 CI 跑 | 9 | activated | CI job「browser e2e (Chrome, py3.12)」 |
-| F3 | 前後端表單驗證 | 9 | activated | e2e test_03、test_06、test_07；`llmxx-server/tests/test_r3_doctor_ui.py` |
-| F4 | 1280／390 響應式 | 9 | activated | e2e test_08、test_09 |
+| F3 | 前後端表單驗證 | 9 | activated | e2e test_03、test_06、test_07、test_19；`llmxx-server/tests/test_r3_doctor_ui.py`（事實更正：c5a9670 的 Medpilot 空問題沒有文字訊息，審查 r3a L1；Fix 4 加上，test_19） |
+| F4 | 1280／390 響應式 | 9 | activated | e2e test_08、test_09、test_17（事實更正：c5a9670 的管理端查詢結果在 390 寬是 481 px，e2e 沒有在查詢後量，審查 r3a M5；Fix 4 修正，test_17 在查詢後量） |
 | F5 | 基本無障礙、axe 無 critical／serious | 9 | activated | e2e test_08、test_09（axe-core 4.14.1） |
 | F6 | 無 console error | 9 | activated | e2e（Chrome CDP 收集） |
 | F7 | 前端安全（XSS、CSP、token） | 7 | activated | e2e test_10、`tests/test_r3_shared_ui_kit.py` |
-| F8 | 視覺一致 | 9 | activated | `tests/test_r3_shared_ui_kit.py`；燈號語意不一致見 OC-03 |
+| F8 | 視覺一致 | 9 | activated | `tests/test_r3_shared_ui_kit.py`；燈號語意見 OC-03（Fix 4 已統一 gray） |
 | 審查 F1～F12（audit） | 見 audit-work/rootmedicals.md | 6、7 | activated（F12 confused deputy：deferred） | REPORT 第 3 節表格；審查 r2 第 3 節 |
 | 審查 N1～N8（r1） | 模型輸出當流程狀態等 | 6 INV-M4 | activated | REPORT 第 3 節 Fix-2 表格 |
 | NEW-1 | 原文 Hx 閘門 | 6 INV-M1 | activated | 見 INV-M1 |
@@ -317,8 +317,8 @@ UX 的做法清單（`docs/commercial-grade/UX_BENCHMARK.md` 第 3 節，做法 
 | ID | 衝突 | 涉及 | 誰決定 |
 |---|---|---|---|
 | OC-01 | ~~程式碼的家~~：**已解決**（2026-12-12 09:12Z），擁有者選 SpadesZ/rootmedicals-a 並同意維持公開 | HANDOFF、REPORT、AUDIT_PROMPT、README | 擁有者（已決定） |
-| OC-02 | `UX_TASKS.md` 說桌面浮窗（thin-capture client）在另一個 repo，但它就在本 repo `llmxx-client/apps/thin-capture-client`；Round 3 的 UI 範圍包含「client 交付流程」 | UX_TASKS、ACCEPTANCE_CRITERIA Round 3 | 擁有者／下一位審查者 |
-| OC-03 | 燈號值 `gray` 的意思不一致：網頁（`rm_ui.js`）是「無法判讀」，桌面浮窗（`doctor_alert_widget.py`）是「處理中」，浮窗的 `red` 才是「無法判讀」；REPORT 第 5 節第 11 項也寫客戶端灰燈是「處理中」 | INV-M9、F8 | 擁有者 |
+| OC-02 | 〔Fix 4 已更正 UX_TASKS：浮窗在本 repo，T9 是浮窗任務〕`UX_TASKS.md` 說桌面浮窗（thin-capture client）在另一個 repo，但它就在本 repo `llmxx-client/apps/thin-capture-client`；Round 3 的 UI 範圍包含「client 交付流程」 | UX_TASKS、ACCEPTANCE_CRITERIA Round 3 | 擁有者／下一位審查者 |
+| OC-03 | 燈號值 `gray` 的意思不一致：網頁（`rm_ui.js`）是「無法判讀」，桌面浮窗（`doctor_alert_widget.py`）是「處理中」，浮窗的 `red` 才是「無法判讀」；REPORT 第 5 節第 11 項也寫客戶端灰燈是「處理中」。〔事實更正：Fix 4（0bf1cd6）起浮窗 gray 也是「無法判讀」，處理中改用另一個狀態 pending；REPORT 第 11 項已註記。擁有者仍可推翻〕 | INV-M9、F8 | 擁有者 |
 | OC-04 | README 寫「不記錄敏感患者隱私資料 (PHI)」，但 llmxx-server session 會保存 dx／tx／hx 72 小時（REPORT 第 5 節第 21 項） | README、第 5 節 | 下一個修文件的 agent（G9） |
 | OC-05 | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 自稱 llmebm 的「唯一完成定義」（2026-07-15 使用者指定），和 commercial-grade 的驗收條件是兩套；本 SAI 沒有把它的 P0～P8 收進來 | Master Checklist、ACCEPTANCE_CRITERIA | 擁有者 |
 | OC-06 | agent 規則說 Fix-3 收尾「進行中」，fix agent 報告說已完成（HEAD 2d28e9c、CI 綠）；以報告與 CI 為準記錄，但沒有獨立審查 | PROJECT_STATE 第 4 項 | 協調者 |

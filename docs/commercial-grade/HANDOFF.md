@@ -120,6 +120,8 @@ python tools/rootmedicals_client_keys.py --file <path> revoke <client_id>
 
 - Rootmedicals 的生成模型輸出只能經過 `ebm-rag/rag_core/core4_ragging/model_output.py` 的白名單進流程；**不要再從結果 dict 的 key 判斷要不要跑閘門**，閘門狀態只放在流程的區域變數。新增模型欄位時，要同時加進白名單和 `ebm-rag/tests/test_r2_model_output_injection.py`。
 - Rootmedicals 的 `service_auth.py`、`auth_fetch.js`、`body_limit.py` 各有三份（ebm-rag、llmxx-server、llmebm），`audit_chain.py` 有兩份（ebm-rag、llmxx-server），**內容必須一模一樣**，改一份要全部一起改（有測試檢查）。
+  Round 3 Fix 4 起，禁忌與出血規則 `contraindication_rules.py` 也有兩份（`ebm-rag/rag_core/core4_ragging/`、`llmxx-server/server_app/core/`），同樣必須一模一樣（`tests/test_r3_fix4_contraindication_cross_service.py` 比對 sha256）；改詞表或否定範圍時兩份一起改，並用審查者的原句加測試。
+- Rootmedicals llmxx-server 的病例屬於送出它的 client（Fix 4）：新讀取端點一定要用 `get_owned_session`／依 `owner_client_id` 過濾，別人的回 404。
 - Rootmedicals 的 venv 沒有 jinja2，llmebm 的 `main_ebm.py` 只能用原始碼和 AST 檢查。這表示作者沒有實際跑過 llmebm 真正 app 的授權；
   獨立審查者把 ML import 換成替身後實跑過，授權成立。Round 2 的 llmebm 行為（topic 授權、Medpilot 閘門、endpoint_auth）用直接呼叫的單元測試驗證，接線仍是 AST 檢查。
 - ASR 的 norm_v1 要保持一個位元組都不變，舊分數才能比較。新規則只能加在 norm_v2。

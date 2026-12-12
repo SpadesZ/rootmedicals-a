@@ -206,7 +206,7 @@ Track 1 E 組基準跑兩次結果一模一樣，數字和 Round 2 相同（燈�
 
 ### Phase 4 Round 3 Fix-3：前端、UX 與剩下的後端問題（Rootmedicals，7ab8487 → 2d28e9c）
 
-以下摘自 fix agent 的報告（`/mnt/project-files/root-phases/fix3-rootmedicals-report.md`，repo 外），由 SAI agent 2026-12-12 帶進來；這一輪**還沒有獨立審查**。
+以下摘自 fix agent 的報告（`/mnt/project-files/root-phases/fix3-rootmedicals-report.md`，repo 外），由 SAI agent 2026-12-12 帶進來；寫的時候這一輪**還沒有獨立審查**（2026-12-12 更正：之後 Round 3 review a 已審 c5a9670，結果與修正見下一段 Fix 4）。
 
 - 審查並完成上一輪留下的 WIP 瀏覽器 e2e（WIP 原有 3 個失敗、1 個不穩定的測試、選擇器寫錯、Chrome 錯誤 hook 太晚裝、axe 沒固定版本、沒有 CI job）。
   現在 `tests/e2e` 用真的三個服務（假 LLM、假檢索、合成資料）跑瀏覽器測試，是 CI 必要 job「browser e2e (Chrome, py3.12)」（`ROOTMEDICALS_REQUIRE_E2E=1`）。
@@ -219,6 +219,30 @@ Track 1 E 組基準跑兩次結果一模一樣，數字和 Round 2 相同（燈�
 - CI run 48953597696（2d28e9c）成功；pip-audit `llmebm/requirements-scan.txt` 的 orjson 漏洞只報告，還沒有修好的版本。測試數以 CI 紀錄為準，不抄在這裡。
 - 還沒做：Python 3.12 映像沒有實際建過；上傳五階段沒有在 e2e 跑完；橘燈替代方案與採用率報表等 UX 項目（UX_BENCHMARK 第 4 節）。
   Track 1 eval 由 SAI agent 在 2d28e9c 重跑一次，數字和 Round 2 相同（見 PROJECT_STATE.md 第 9 項）。
+
+### Phase 4 Round 3 Fix 4：依 Round 3 review a 修正（Rootmedicals，c5a9670 之後）
+
+Round 3 review a done; findings addressed in Fix 4; next: fresh review b。每個行為修正都先在凍結點 c5a9670 上寫出會失敗的測試，再修到通過。
+
+| 審查編號 | 等級 | 修了什麼 | 測試 | commit |
+|---|---|---|---|---|
+| C1 | Critical | 禁忌硬閘門：ebm-rag `traffic_light.py` 與 llmxx-server `clinical_safety.py` 改用同一份 `contraindication_rules.py`（兩份內容必須一模一樣）；否定詞只蓋到同一子句（遇到 and／but／with／逗號／分號／。／，就停）；加中文（出血、解黑便、吐血…）與縮寫（GIB、UGIB、ICH…）；「無法排除」「r/o」「疑似」不算否定；不確定時偏向橘燈 | `ebm-rag/tests/test_r3_fix4_contraindication_scope.py`、`llmxx-server/tests/test_r3_fix4_clinical_safety_scope.py`、`tests/test_r3_fix4_contraindication_cross_service.py`（用審查者原句）、e2e test_12 | d3a7462、7a196cd |
+| H1、L9 | High、Low | llmxx-server 每筆 session 記錄送出它的 client（`owner_client_id`）；`/demo/latest`、`/api/demo/latest`、讀 session、回饋都只看自己的 client，別人的回 404；回饋記錄 client_id | `llmxx-server/tests/test_r3_fix4_session_client_scope.py`、e2e test_15 | 3088086 |
+| M1 | Medium | 缺 ICD 的病例說要補什麼，不叫醫師「重新整理」；結果頁顯示病例時間、工作站與病人參照 | e2e test_14 | 301fbca |
+| M6 | Medium | e2e 的假驗證器可以回 unsupported／contradicted | e2e test_13 | 7a196cd |
+| M4 | Medium | ebm-rag 上傳頁改繁體中文、`lang="zh-Hant"`；「停止處理」只在處理中出現；只留一個管理連結（管理頁表單仍是英文） | e2e test_16 | df12fb3 |
+| M5 | Medium | 管理端查詢結果改白話；表格在自己的捲動框裡，390 寬不再撐破頁面；工程欄位收進「技術細節」 | e2e test_17 | 3449211 |
+| M3 | Medium | llmebm 科別樹讀主題索引（心臟科列出 AF）；首頁的「buyer demo」橫幅拿掉，只在有已發佈內容時列出主題 | `llmebm/tests/test_r3_fix4_topic_tree.py`、e2e test_05 | d55ba31 |
+| M2 | Medium | 桌面浮窗：採用／不採用（含原因）回饋、可點的來源連結、只有橘燈置頂、gray＝「無法判讀」、處理中另用 pending | `llmxx-server/tests/test_r3_fix4_desktop_widget.py`（Qt 視窗測試在沒有 PySide6 的 CI 會 skip） | 0bf1cd6 |
+| L1、L2、L3 | Low | Medpilot 空問題有文字訊息（aria-describedby）、跳到 Medpilot 的連結、開啟時聚焦輸入框；頁內標示改用文字節點與 `<mark>`，不再用 innerHTML | e2e test_18、test_19 | 4579da3 |
+| L4 | Low | `verify_chain` 拒絕有重複 JSON key 的紀錄（兩份 `audit_chain.py`） | `llmxx-server/tests/test_r3_fix4_audit_duplicate_key.py` | 5b8d3b2 |
+| L5 | Low | `POST /auth/session` 同一個位址 5 分鐘內錯 10 次就回 429（`Retry-After`），成功後清掉（三份 `service_auth.py`） | `llmxx-server/tests/test_r3_fix4_signin_backoff.py` | dbbf2c0 |
+| L7 | Low | 本機 WebKitGTK 的 e2e `set_viewport` 重試 | e2e test_08 | 7a196cd |
+| L8 | Low | `UX_TASKS.md` 對齊畫面、拿掉不實的說法 | — | 291fddf |
+| L6 | Low | orjson 沒有修好的版本，**延後**（只在掃描用需求檔，pip-audit 只報告） | — | — |
+
+截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix4/`（1280 與 390，外加 5 張桌面浮窗）。CI 與分支 HEAD 看 PROJECT_STATE.md 第 2、7 項。
+還沒做：管理頁表單仍是英文；主題頁的「No content」標籤仍是英文；搜尋仍要登入；桌面浮窗沒有在 Windows 或 CI 實際開過視窗（CI 沒裝 PySide6）；`/demo/latest` 路由名稱沿用，只改了行為與文件。
 
 ## 4. 上線前一定要知道的事（部署影響）
 
@@ -274,7 +298,7 @@ Track 1 E 組基準跑兩次結果一模一樣，數字和 Round 2 相同（燈�
    - 每個主張都要通過驗證；
    - 模型的「黃燈 + 分數 ≥90」不再升成綠燈。
 10. 正式環境沒設 claim_verify 的 LAVA 連線就不會出現綠燈。每次有評論的查詢會多一次 LLM 呼叫（多一筆費用）。
-11. 證據不足顯示「黃燈 + evidence_basis 警告」，不是灰燈，因為客戶端的灰燈代表「處理中」。
+11. 證據不足顯示「黃燈 + evidence_basis 警告」，不是灰燈，因為客戶端的灰燈代表「處理中」。（2026-12-12 Round 3 Fix 4 更正：桌面浮窗的 gray 已改成「無法判讀」，和網頁一致，處理中另用 pending；證據不足仍是黃燈。）
 12. llmebm 的 GET user-state 和主題閱讀端點仍是公開的，只有四個會花錢或改資料的端點要金鑰。
 
 **Rootmedicals Round 2（臨床與營運行為的改變，每一項都要你確認）**
@@ -314,6 +338,12 @@ Track 1 E 組基準跑兩次結果一模一樣，數字和 Round 2 相同（燈�
     這次**沒有升級**：pillow 13 和 filelock 4.2 以上已經不支援 Python 3.10，而 Dockerfile 用的是 `python:3.10-slim`，所以在需求檔要求新版本會讓映像建不起來。
     （2026-12-12 更正：上面是 Round 2 Fix-2 當時的狀態。Round 3 Fix-3 的 87f1b55 已升級：Pillow>=13.0.0、filelock>=4.3.0，Dockerfile 改 `python:3.12-slim`（`roothinx/Dockerfile` 除外，仍 3.10），CI 改 3.11／3.12；CI run 48953597696 的 pip-audit 除 orjson 外都通過。映像還沒有真的建過。）
     本機用 Python 3.12 解析同樣四個需求檔，除了 orjson 都沒有已知漏洞，四組測試在 3.12 也全過；建議把 Dockerfile 和 CI 換成 Python 3.12，但這台機器沒有 Docker daemon，映像沒建過，要你決定。
+
+**Rootmedicals Round 3 Fix 4（行為改變，每一項都要你確認）**
+39. 禁忌硬閘門更容易判出血：中文、縮寫、「無法排除／r/o／疑似」都算有，否定只蓋到同一子句。結果是更多病例變橘燈（寧可多覆核）。
+40. llmxx-server 的病例只給送出它的 client（工作站金鑰）看；主金鑰的 client 是 `service-master-key`。**升級前已存的 session 沒有 owner，升級後任何人都看不到**（72 小時後本來就會刪）。
+41. 同一個位址 5 分鐘內登入錯 10 次，`POST /auth/session` 回 429，等 `Retry-After` 秒；這張表只在行程記憶體裡，最多記 10,000 個位址。在反向代理後面時，看到的位址是代理的位址，要讓代理轉真實位址（或接受全部共用一個計數）。
+42. 桌面浮窗只有橘燈會蓋在 HIS 上面；其他燈號不置頂。
 
 
 ## 6. 最後一次累積重審（四個 repo 都在最終版本重跑）
