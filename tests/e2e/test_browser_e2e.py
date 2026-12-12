@@ -11,7 +11,8 @@
 安全邊界: 只用 harness 產生的合成金鑰與合成病例；不連真實 LLM provider。
 維護提醒: 畫面 id 改了要同步 capture_screens.py 與這裡。每個流程測試自己登入需要的服務（不依賴前一個測試的 cookie），
          結束時檢查這個頁面沒有 JS 錯誤。
-版本: v0.4（2026-12-12 Round 3 Fix-4：test_12 出血寫法（C1）、test_13 驗證器說不支持（M6）、test_14 缺 ICD（M1）、
+版本: v0.5（2026-12-12 Round 3 Fix-4 收尾：test_05 點 AF 連結前先等它在畫面上停住，點了沒換頁時回報點到的元素（CI run 48964658297 偶發一次沒換頁））
+      v0.4（2026-12-12 Round 3 Fix-4：test_12 出血寫法（C1）、test_13 驗證器說不支持（M6）、test_14 缺 ICD（M1）、
       test_15 別的工作站看不到病例（H1）、test_05 改成首頁→Cardiology→AF（M3）、test_16 上傳頁中文且閒置時不顯示停止（M4）、test_17 管理查詢結果白話且 390 不撐寬（M5）、test_18 頁內高亮不把文字當 HTML（L3）、test_19 Medpilot 鍵盤入口與空白問題文字（L1/L2））
       v0.3（2026-12-12：來源卡要顯示指引名稱；test_11 只放行自己造成的 Medpilot 503）
       v0.2（2026-12-12 Round 3 Fix-3：審查 WIP 後修正——等待「預期文字」而不是任何文字（避免讀到「儲存中…」）、
@@ -101,6 +102,40 @@ def axe():
 
 def wait(driver, timeout: float = 15):
     return WebDriverWait(driver, timeout)
+
+
+def click_when_still(driver, element, timeout: float = 5) -> None:
+    """Scroll the element to the middle, wait until it stops moving, then click it like a user.
+
+    A click computed while the page is still laying out can land on the element's container and do nothing.
+    """
+    driver.execute_script("arguments[0].scrollIntoView({block: 'center', inline: 'nearest'});", element)
+    rect_js = "var r = arguments[0].getBoundingClientRect(); return [r.x, r.y, r.width, r.height];"
+    deadline = time.monotonic() + timeout
+    last = driver.execute_script(rect_js, element)
+    while time.monotonic() < deadline:
+        time.sleep(0.2)
+        now = driver.execute_script(rect_js, element)
+        if now == last and now[2] > 0 and now[3] > 0:
+            break
+        last = now
+    element.click()
+
+
+def what_is_under(driver, element) -> str:
+    """For a failure message: which element sits at the middle of `element` right now."""
+    try:
+        return _element_under(driver, element)
+    except Exception as exc:  # noqa: BLE001 - only used to build a failure message
+        return f"unknown ({type(exc).__name__})"
+
+
+def _element_under(driver, element) -> str:
+    return driver.execute_script(
+        "var r = arguments[0].getBoundingClientRect();"
+        "var e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);"
+        "return e ? (e.tagName + '#' + e.id + '.' + e.className + ' ' + (e.textContent || '').slice(0, 40)) : 'nothing';",
+        element)
 
 
 def visible(driver, by, value, timeout: float = 15):
@@ -311,8 +346,12 @@ def test_05_home_specialty_tree_and_topic_page(stack, driver):
         (a for a in d.find_elements(By.CSS_SELECTOR, "#specialty-tree-container a") if a.text == "Atrial Fibrillation"),
         None))
     assert af_link.get_attribute("href").endswith("/topic/atrial-fibrillation")
-    af_link.click()
-    wait(driver).until(lambda d: d.current_url.endswith("/topic/atrial-fibrillation"))
+    click_when_still(driver, af_link)
+    try:
+        wait(driver).until(lambda d: d.current_url.endswith("/topic/atrial-fibrillation"))
+    except Exception:  # noqa: BLE001 - say what the click hit instead of a bare timeout
+        pytest.fail(f"clicking the AF link did not open the topic page; url={driver.current_url!r}, "
+                    f"element under the link: {what_is_under(driver, af_link)!r}")
     time.sleep(1.5)
     assert "Atrial" in driver.find_element(By.TAG_NAME, "body").text
     assert_no_js_errors(driver)
