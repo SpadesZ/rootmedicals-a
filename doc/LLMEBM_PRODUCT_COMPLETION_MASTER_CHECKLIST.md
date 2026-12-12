@@ -1,4 +1,4 @@
-> **權威說明（2026-12-12）**：supporting，和 commercial-grade 驗收條件的關係待擁有者決定（`docs/SAI.md` 第 17 節 OC-05）；在那之前不是 Rootmedicals 的唯一完成定義。現況看 `PROJECT_STATE.md`。
+> **權威說明（2026-12-12，SAI 稽核 r1 更正）**：supporting。本清單和 commercial-grade 驗收條件（`docs/commercial-grade/ACCEPTANCE_CRITERIA.md`）的關係待擁有者決定（`docs/SAI.md` 第 17 節 OC-05）；在擁有者決定之前，兩者都不得被放寬，也不能拿其中一份當理由降低另一份。P0～P8 的編號與本清單自己記的狀態列在 `docs/SAI.md` 第 15 節。現況看 `PROJECT_STATE.md`。
 
 <!--
 模組定位: RootMedicals llmebm 從目前狀態到可正式交付的唯一 Master Checklist。

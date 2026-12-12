@@ -37,7 +37,11 @@
 
 **RootMedicals** 是一套專為臨床醫療場景打造的**端到端循證醫學 (Evidence-Based Medicine, EBM) 閉環系統**。系統結合醫師端 **ClinicalGuard Mock HIS**、**LocalOCR 螢幕智能感知**、**Server 端 ICD/EBM 臨床合規閥門**，以及 **EBM-RAG 向量檢索與 LAVA 多 LLM 引擎**，能在不破壞現有醫院 HIS 流程的前提下，即時為醫師提供符合最新臨床指南的實證醫學決策支援。
 
-> 💡 **系統合規與安全**：不記錄敏感患者隱私資料 (PHI)，所有數據經過 ICD-10 診斷標準化與嚴格的臨床證據等級審核 (Clinical Evidence Gate)。
+> 💡 **病人資料怎麼處理**（2026-12-12 SAI 稽核 r1 更正；舊句「不記錄敏感患者隱私資料 (PHI)」與程式不符）：
+> llmxx-server 會暫存送來的病歷內容（診斷、處置、病史與系統回應）給醫師結果頁用，預設 **72 小時**後刪除
+> （`LLMXX_SESSION_RETENTION_HOURS`，可設 1～2160 小時），而且只有送出它的那把工作站金鑰看得到；醫師回饋可附最多 500 字說明。
+> 稽核紀錄與 ebm-rag 的檢索紀錄不存病歷原文，病人只用 HMAC 參照。所有燈號都要過 ICD-10 與證據等級閘門。
+> 細節：`docs/SAI.md` 第 5、7 節。
 
 ---
 
