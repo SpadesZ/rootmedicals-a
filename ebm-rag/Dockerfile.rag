@@ -9,9 +9,10 @@
 # Timestamp: 2026-06-09
 # Version: v0.4
 # Description: EBM-RAG FastAPI container image.
-#              Uses Python 3.10 slim with PDF/OCR system libraries and project requirements.
+#              Uses Python 3.12 slim with PDF/OCR system libraries and project requirements.
+#              2026-12-12 (Round 3 Fix-3, review NEW-3): 3.10 -> 3.12 so Pillow>=13 / filelock>=4.3 (CVE fixes) install.
 # ----------------------------------------------------------------------------------------------------
-FROM python:3.10-slim
+FROM python:3.12-slim
 
 # 設定工作目錄
 WORKDIR /app

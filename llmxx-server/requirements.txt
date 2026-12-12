@@ -9,7 +9,10 @@ fastapi
 uvicorn
 websockets
 cryptography
-Pillow
+# Round 3 Fix-3（審查 NEW-3）：server 端用 Pillow 解析客戶端截圖；12.x 有 PYSEC-2026-43xx 系列 CVE，13.0.0 修正（需 Python >= 3.11）。
+Pillow>=13.0.0
 numpy
 opencv-python
 easyocr
+# filelock 由 torch / easyocr 間接安裝；4.3.0 以前有已知 CVE（pip-audit）。
+filelock>=4.3.0

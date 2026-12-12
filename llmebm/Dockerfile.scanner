@@ -5,9 +5,10 @@
 # 輸出契約: 不對外開 port；只更新共享 SQLite queue、scan artifacts 與呼叫 llmebm generation API。
 # 安全邊界: browser 依賴與 API runtime 隔離；掃描 URL 仍由 scan_topic_manifest.py allowlist 驗證。
 # 維護提醒: Scrapling/browser 版本升級時先跑 live DOM+screenshot smoke 與 78+ contract tests。
+# 版本: 2026-12-12 Round 3 Fix-3（審查 NEW-3）：python:3.10-slim → 3.12-slim，與其他服務一致。
 # ----------------------------------------------------------------------------------------------------
 
-FROM python:3.10-slim
+FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt requirements-scan.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-scan.txt \

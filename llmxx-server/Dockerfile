@@ -1,14 +1,15 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/Dockerfile
 # 產生時間: 2026-06-18 12:22 +08:00
-# 版本: v0.3
-# 最後更新: 2026-09-03（首次實際用於 GCP 正式部署，補齊系統函式庫並釘 CPU-only torch）
+# 版本: v0.4
+# 最後更新: 2026-12-12（Round 3 Fix-3，審查 NEW-3：改用 python:3.12-slim，才能裝 Pillow>=13 修掉 OCR 影像解析的已知 CVE）
+#   2026-09-03（首次實際用於 GCP 正式部署，補齊系統函式庫並釘 CPU-only torch）
 # 說明:
 #   llmxx-server container image。外層資料夾是服務專案，Python app package 位於 server_app。
 # 維護提醒:
 #   v0.2 以前這份只用於 CI smoke test，未經正式部署驗證，因此下列兩個問題長期未被發現。
 # ----------------------------------------------------------------------------------------------------
 
-FROM python:3.10-slim
+FROM python:3.12-slim
 WORKDIR /app
 
 # easyocr / opencv 需要的系統函式庫。python:3.10-slim 一個都沒有。
@@ -29,7 +30,8 @@ COPY requirements.txt .
 # 先釘 CPU-only torch。easyocr 依賴 torch，讓它自行解析會從預設 index 拉進
 # CUDA 版（實測 2.14.0+cu130）連同 nvidia-cublas/cudnn/nccl 整串套件，
 # 在沒有 GPU 的 VM 上白吃數 GB 空間與下載時間。
-# 2.6.0 是 PyTorch CPU index 上最後一個提供 cp310 wheel 的版本；
+# 2.6.0+cpu 在 CPU index 上有 cp312 wheel（2026-12-12 改 3.12 時保留原本的版本釘選；
+#   本機無法連 download.pytorch.org，這個映像尚未在 3.12 上實際建置過，第一次建置要看最後那行 import 檢查）；
 # --extra-index-url 不可省，否則抓不到只存在於 PyPI 的建置依賴。
 RUN pip install --no-cache-dir \
         --index-url https://download.pytorch.org/whl/cpu \

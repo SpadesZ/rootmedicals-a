@@ -6,11 +6,11 @@
 # ----------------------------------------------------------------------------------------------------
 
 # 路徑: rootmedicals-a/llmebm/Dockerfile
-# 版本: v0.2
+# 版本: v0.3（2026-12-12 Round 3 Fix-3，審查 NEW-3：python:3.10-slim → 3.12-slim，與其他服務一致）
 # 更版時間: 2026-05-05 12:40
 # 說明: 更新 entrypoint 至 main_ebm.py，符合 V2 架構，保留舊版指令作為註解。
 # ----------------------------------------------------------------------------------------------------
-FROM python:3.10-slim
+FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt

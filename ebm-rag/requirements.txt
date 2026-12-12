@@ -30,3 +30,7 @@ aiosqlite>=0.19.0
 qdrant-client>=1.9.0
 tiktoken>=0.7.0
 tenacity>=8.2.0
+# Round 3 Fix-3（審查 NEW-3）：間接依賴的安全下限（ultralytics / easyocr / torch 會拉進來）。
+# Pillow 13 需要 Python >= 3.11（Dockerfile.rag 已改 3.12）。
+Pillow>=13.0.0
+filelock>=4.3.0

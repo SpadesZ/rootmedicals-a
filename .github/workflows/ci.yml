@@ -20,9 +20,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 3.12 is the development version; 3.10 is what the Dockerfiles ship (python:3.10-slim),
-        # so the suites run on both (Round 2 M5-10 / audit F12).
-        python: ["3.10", "3.12"]
+        # 3.12 is the development version and what the Dockerfiles ship (python:3.12-slim since Round 3
+        # Fix-3, review NEW-3: Pillow>=13 needs Python >= 3.11). 3.11 is the oldest version the pinned
+        # dependencies still install on, so the suites run on both.
+        python: ["3.11", "3.12"]
         # Separate pytest invocations: ebm-rag/tests and llmebm/tests both contain
         # test_topic_content_contract.py, which collide in one rootdir-less session.
         suite:
@@ -75,7 +76,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          # Same Python as the service images, so pip-audit resolves what an image build would install.
+          python-version: "3.12"
       - name: Install pip-audit
         run: python -m pip install --upgrade pip pip-audit
       - name: Audit ${{ matrix.requirements }}
