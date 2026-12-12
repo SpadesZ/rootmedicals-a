@@ -11,7 +11,8 @@
 安全邊界: 只用合成病例與合成文獻；不呼叫真實 LLM；不寫 repo 內的 ebm-rag/llmxx-server 資料夾。
 維護提醒: llmebm 的 ebm_knowledge.db / specialty.db 路徑在 import 時固定（llmebm/data/system，已 gitignore），
          這兩個是科別樹種子資料，測試只讀不寫。
-版本: v0.2（2026-12-12：檢索遇到 slow-demo 會等 8 秒，讓截圖抓得到進度／取消狀態）
+版本: v0.3（2026-12-12：假來源改成跟 retriever._merge_hits 一樣的形狀，標題／期刊／年份只在 payload 裡）
+      v0.2（2026-12-12：檢索遇到 slow-demo 會等 8 秒，讓截圖抓得到進度／取消狀態）
   v0.1（2026-12-11 Round 3 Fix-3 建立）
 """
 
@@ -32,7 +33,8 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 # ---------------------------------------------------------------------------------------------
 AF_CHUNK = {
     "chunk_id": "SYN_AF:chunk:000001", "paper_id": "SYN_AF", "doi": "10.5555/synthetic.af.1", "pmid": "",
-    "title": "Synthetic AF anticoagulation guideline (test data)", "year": 2024, "journal": "Synthetic Guidelines",
+    "guideline_title": "Synthetic AF anticoagulation guideline (test data)", "publication_year": 2024,
+    "journal": "Synthetic Guidelines",
     "six_s_level": "Summaries", "ocebm_level": "Level_1", "source_type": "guideline", "specialty": "cardiology",
     "disease": "atrial fibrillation", "is_guideline": True, "has_contraindication_terms": False, "token_count": 40,
     "score": 0.91,
@@ -41,7 +43,8 @@ AF_CHUNK = {
 }
 AR_CHUNK = {
     "chunk_id": "SYN_AR:chunk:000001", "paper_id": "SYN_AR", "doi": "10.5555/synthetic.ar.1", "pmid": "",
-    "title": "Synthetic allergic rhinitis guideline (test data)", "year": 2023, "journal": "Synthetic Guidelines",
+    "guideline_title": "Synthetic allergic rhinitis guideline (test data)", "publication_year": 2023,
+    "journal": "Synthetic Guidelines",
     "six_s_level": "Summaries", "ocebm_level": "Level_1", "source_type": "guideline", "specialty": "ent",
     "disease": "allergic rhinitis", "is_guideline": True, "has_contraindication_terms": False, "token_count": 40,
     "score": 0.88,
@@ -49,12 +52,33 @@ AR_CHUNK = {
 }
 LOW_CHUNK = {
     "chunk_id": "SYN_HTN:chunk:000001", "paper_id": "SYN_HTN", "doi": "10.5555/synthetic.htn.1", "pmid": "",
-    "title": "Synthetic case series (test data)", "year": 2019, "journal": "Synthetic Case Reports",
+    "citation_text": "Synthetic case series (test data)", "publication_year": 2019,
+    "journal": "Synthetic Case Reports",
     "six_s_level": "Studies", "ocebm_level": "Level_4", "source_type": "case_series", "specialty": "cardiology",
     "disease": "hypertension", "is_guideline": False, "has_contraindication_terms": False, "token_count": 40,
     "score": 0.7,
     "text": "In a case series of six patients, adding spironolactone was associated with lower blood pressure.",
 }
+
+
+
+def real_hit(meta: dict) -> dict:
+    """Shape a synthetic source the way ebm-rag's retriever._merge_hits returns a hit.
+
+    The retriever copies a few fields to the top level and keeps the whole Qdrant payload under
+    "payload". Title, journal and year live only in the payload, so pages must read them there.
+    """
+    top = ("chunk_id", "paper_id", "text", "score", "pmid", "doi", "six_s_level", "ocebm_level",
+           "has_contraindication_terms")
+    hit = {key: meta.get(key) for key in top}
+    hit.update({"grade_baseline": "unknown", "section_title": "", "title_path": [],
+                "retrieval_phase": "phase1_strict_preferred", "payload": dict(meta)})
+    return hit
+
+
+AF_CHUNK = real_hit(AF_CHUNK)
+AR_CHUNK = real_hit(AR_CHUNK)
+LOW_CHUNK = real_hit(LOW_CHUNK)
 
 AF_CLAIM = "Apixaban is recommended for stroke prevention in atrial fibrillation."
 AR_CLAIM = "Intranasal corticosteroids are recommended as first line maintenance therapy for allergic rhinitis."

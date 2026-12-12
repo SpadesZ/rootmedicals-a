@@ -1,7 +1,8 @@
 /*
  * 檔案路徑: rootmedicals-a/llmxx-server/static/js/app.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.8（2026-12-12 Round 3 Fix-3：灰燈（系統無法判讀）說明下一步、不問採用／不採用；系統狀態代碼有白話原因）
+ * 版本: v0.9（2026-12-12 Round 3 Fix-3：來源卡標題／期刊／年份改讀 retrieval chunk 的 payload，不再顯示內部 paper_id）
+ *   v0.8（2026-12-12 Round 3 Fix-3：灰燈（系統無法判讀）說明下一步、不問採用／不採用；系統狀態代碼有白話原因）
  *   v0.7（2026-12-11 Round 3 Fix-3：醫師可讀的結果頁）
  * 說明: /demo/latest 頁的資料渲染與醫師回饋。
  * 版本紀錄:
@@ -62,6 +63,18 @@ function displayLight(result) {
   return raw;
 }
 
+// 真正的 ebm-rag 檢索結果（retriever._merge_hits）只把 id、等級、原文放在最上層，
+// 標題、期刊、年份留在 chunk.payload。這裡只取顯示用的文字，證據等級仍讀最上層的 ocebm_level。
+function sourceMeta(chunk, source) {
+  const payload = (chunk && typeof chunk.payload === "object" && chunk.payload) || {};
+  return {
+    title: chunk.title || payload.guideline_title || payload.title || payload.citation_text
+      || payload.filename || source.paper_id,
+    year: chunk.year || payload.publication_year || payload.guideline_year,
+    journal: chunk.journal || payload.journal || payload.guideline_organization,
+  };
+}
+
 function chunkIndex(result) {
   const chunks = (((result.ebm || {}).retrieval || {}).chunks) || [];
   const map = {};
@@ -98,12 +111,13 @@ function renderClaims(light, result) {
       const chunk = chunks[source.chunk_id] || {};
       if (!seen[source.chunk_id]) { index += 1; seen[source.chunk_id] = index; }
       const key = "claim-" + ci + "-" + source.chunk_id;
+      const meta = sourceMeta(chunk, source);
       RM.registerCitation(key, {
-        index: seen[source.chunk_id], title: chunk.title || source.paper_id, year: chunk.year, journal: chunk.journal,
+        index: seen[source.chunk_id], title: meta.title, year: meta.year, journal: meta.journal,
         doi: source.doi || chunk.doi, pmid: source.pmid || chunk.pmid, paper_id: source.paper_id,
         evidence_level: chunk.ocebm_level || source.ocebm_level, excerpt: chunk.text || "", claim: claim,
       });
-      item.appendChild(RM.citeButton(seen[source.chunk_id], key, chunk.title || source.paper_id));
+      item.appendChild(RM.citeButton(seen[source.chunk_id], key, meta.title));
     });
     const level = supporting.map((id) => (chunks[id] || {}).ocebm_level).filter(Boolean)[0] || comment.evidence_level;
     item.appendChild(RM.el("span", { className: "rm-strength", text: RM.strengthText(level) }));

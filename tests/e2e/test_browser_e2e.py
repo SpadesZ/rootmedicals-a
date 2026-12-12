@@ -220,6 +220,11 @@ def test_01_doctor_signs_in_reads_orange_result_opens_source_and_overrides(stack
     cite.click()
     cite_dialog = visible(driver, By.ID, "rm-cite-dialog")
     assert "apixaban" in cite_dialog.find_element(By.TAG_NAME, "blockquote").text
+    # Real retrieval hits keep title, journal and year in "payload"; the doctor must see the
+    # guideline's name, not an internal paper id.
+    assert "Synthetic AF anticoagulation guideline" in cite_dialog.text, cite_dialog.text
+    assert "Synthetic Guidelines" in cite_dialog.text and "2024" in cite_dialog.text, cite_dialog.text
+    assert "Synthetic AF anticoagulation guideline" in (cite.get_attribute("aria-label") or ""), cite.get_attribute("aria-label")
     driver.switch_to.active_element.send_keys(Keys.ESCAPE)
     wait(driver).until(lambda d: not d.find_elements(By.ID, "rm-cite-dialog"))
 
@@ -269,7 +274,9 @@ def test_04_medpilot_answer_with_source_and_insufficient_evidence(stack, driver)
     assert answer.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light") == "green"
     assert "corticosteroid" in answer.find_element(By.CSS_SELECTOR, ".medpilot-conclusion").text
     answer.find_element(By.CSS_SELECTOR, "[data-cite]").click()
-    assert visible(driver, By.ID, "rm-cite-dialog").find_element(By.TAG_NAME, "blockquote").text.strip()
+    medpilot_cite = visible(driver, By.ID, "rm-cite-dialog")
+    assert medpilot_cite.find_element(By.TAG_NAME, "blockquote").text.strip()
+    assert "Synthetic allergic rhinitis guideline" in medpilot_cite.text, medpilot_cite.text
     driver.find_element(By.ID, "rm-cite-close").click()
 
     insufficient = ask_medpilot(driver, "rare unknown syndrome treatment")
