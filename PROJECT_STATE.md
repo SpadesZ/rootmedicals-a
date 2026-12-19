@@ -1,6 +1,6 @@
 # Rootmedicals PROJECT_STATE（現況唯一入口）
 
-> **2026-12-19 分支改名（擁有者同意，主頻道 12:57 UTC「同意 改完就可以開始你剛剛要做的動作了」）**：工作分支從 `claude/commercial-grade-20261211` 改成 `commercial-grade-20261211`，從同一個 commit `9378f36` 開出，歷史不變。舊分支先保留，等擁有者確認後再刪。所有 commit 的作者與提交者都是擁有者帳號，沒有 AI 署名（擁有者 12-14 規則「以後所有推上GitHub的都不準有Ai署名」）。CI 改成在推到 `commercial-grade-**` 時跑。[verified：2026-12-19 `git log origin/main..HEAD --format='%an %ae %cn %ce'`，訊息內無 Co-Authored-By 或 AI 署名]
+> **2026-12-19 分支改名（擁有者同意，主頻道 12:57 UTC「同意 改完就可以開始你剛剛要做的動作了」）**：工作分支從 `claude/commercial-grade-20261211` 改成 `commercial-grade-20261211`，從同一個 commit `9378f36` 開出，歷史不變。舊分支先保留，等擁有者確認後再刪。所有 commit 的作者與提交者都是擁有者帳號，沒有 AI 署名（擁有者 12-14 規則「以後所有推上GitHub的都不準有Ai署名」）。CI 改成在推到 `commercial-grade-**` 時跑。改名 commit 是 `775a491`（新分支第一個 commit；只改分支名稱、CI 觸發條件與文件），CI run 50490287335 全部 job 綠燈 [verified：2026-12-19 `gh api .../actions/runs/50490287335/jobs`]。之後「最後改程式或 SAI 的 commit」以新分支為準。[verified：2026-12-19 `git log origin/main..HEAD --format='%an %ae %cn %ce'`，訊息內無 Co-Authored-By 或 AI 署名]
 
 > 本 repo 唯一的動態現況文件（擁有者治理規則第 4 節）。每次實質實作、研究、審查、整合或擁有者決定之後都要更新。
 > 標記：**[verified]** 寫這一版的 agent 這次親自檢查過（附指令或證據）；**[reported]** 開發者、審查者或 agent 報告說的（附來源）；**[assumed]** 假設；**[proposed]** 提案；**[unknown]** 不知道。
