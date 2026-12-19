@@ -1,6 +1,8 @@
 # Rootmedicals PROJECT_STATE（現況唯一入口）
 
-> **2026-12-19 分支改名（擁有者同意，主頻道 12:57 UTC「同意 改完就可以開始你剛剛要做的動作了」）**：工作分支從 `claude/commercial-grade-20261211` 改成 `commercial-grade-20261211`，從同一個 commit `9378f36` 開出，歷史不變。舊分支先保留，等擁有者確認後再刪。所有 commit 的作者與提交者都是擁有者帳號，沒有 AI 署名（擁有者 12-14 規則「以後所有推上GitHub的都不準有Ai署名」）。CI 改成在推到 `commercial-grade-**` 時跑。改名 commit 是 `775a491`（新分支第一個 commit；只改分支名稱、CI 觸發條件與文件），CI run 50490287335 全部 job 綠燈 [verified：2026-12-19 `gh api .../actions/runs/50490287335/jobs`]。之後「最後改程式或 SAI 的 commit」以新分支為準。[verified：2026-12-19 `git log origin/main..HEAD --format='%an %ae %cn %ce'`，訊息內無 Co-Authored-By 或 AI 署名]
+> **2026-12-14 歷史改寫、2026-12-19 分支改名**（更正 2026-12-19 改名 agent 寫的「歷史不變」，SAI 稽核 r5 H-1）：2026-12-14 擁有者在主頻道訂下「以後所有推上GitHub的都不準有Ai署名」（OD-17，第 8 項），主頻道為了拿掉 AI 署名**改寫了工作分支的整段歷史並強制推送**到當時的分支 `claude/commercial-grade-20261211`：每個 commit 的檔案樹都沒變，SHA 全部變了（這是第 13 項「不 force push」的擁有者授權例外）。2026-12-19 擁有者同意改名（OD-18，主頻道 12:57 UTC「同意 改完就可以開始你剛剛要做的動作了」），工作分支改成 `commercial-grade-20261211`，從改寫後的 `9378f36` 開出；**改名本身沒有再改寫歷史**。舊分支先保留（遠端仍指向 9378f36），等擁有者確認後再刪（P17）。所有 commit 的作者與提交者都是擁有者帳號，沒有 AI 署名。CI 改成在推到 `commercial-grade-**` 時跑。改名 commit 是 `775a491`（新分支第一個 commit；只改分支名稱、CI 觸發條件與文件），CI run 50490287335 全部 job 綠燈。[verified：2026-12-19 改名 agent 用 `gh api .../actions/runs/50490287335/jobs` 與 `git log origin/main..HEAD --format='%an %ae %cn %ce'`；2026-12-19 文件 agent 重查：108 個 commit 的作者與提交者都是 SpadesZ，訊息內沒有 Co-Authored-By 或 AI 署名]
+
+> **本文件的歷史紀錄照當時寫的保留，裡面的 SHA 多半是 2026-12-14 改寫前的**；換算看 `docs/commercial-grade/SHA_MAP_2026-12-14.md`（51 列，每列用 tree 相等驗證；舊家 LAVA-Cowork 的 SHA 也有兩段換算）。舊 CI run 跑在改寫前的 SHA 上，樹相同，結果仍適用於對應的新 commit。改名 commit 曾把歷史紀錄裡的分支名稱改成新名稱，2026-12-19 文件 agent 已改回當時的名稱並加註「當時的分支名稱」。
 
 > 本 repo 唯一的動態現況文件（擁有者治理規則第 4 節）。每次實質實作、研究、審查、整合或擁有者決定之後都要更新。
 > 標記：**[verified]** 寫這一版的 agent 這次親自檢查過（附指令或證據）；**[reported]** 開發者、審查者或 agent 報告說的（附來源）；**[assumed]** 假設；**[proposed]** 提案；**[unknown]** 不知道。
@@ -9,36 +11,40 @@
 
 ## 1. 現行 SAI 版本、啟用狀態、規格 SHA
 
-- SAI 候選：`docs/SAI.md` **v0.1.5-proposed**（Fix 7，2026-12-12；取代 v0.1.4-proposed、v0.1.3-proposed、v0.1.2-proposed、v0.1.1-proposed、v0.1.0-proposed；修訂 A-01～A-14 記在 SAI 第 18 節，A-14 是這一版新加的：INV-M1 的規則 1.3、完整的字面詞與旗標、混淆字母表、caution 閘門與觸發條件、出血「風險」狀態不在範圍、新的綠燈說明；第 1 節分開標狀態；第 8 節只留順序規則；PB-07 改 proposed；OC-07），狀態 **PROPOSED，尚未啟用，等 Owner Gate**；啟用前還要先向擁有者報告定位（OD-15 (b)，第 8 項 P12）。A-13 的通過門檻 > 95 照舊（OD-16 原話「改成95分」直接核准的是門檻本身，已寫進 ACCEPTANCE_CRITERIA，不是啟用 SAI）。[verified：`docs/SAI.md` 第 0、10、12、18 節，Fix 7 agent，2026-12-12]
+- SAI 候選：`docs/SAI.md` **v0.1.6-proposed**（2026-12-19，只改文件；取代 v0.1.5-proposed；新增 A-15：2026-12-14 歷史改寫與 2026-12-19 改名的勘誤、第 0 節改用改寫後的 SHA、照錄 OD-17／OD-18、PB-12 commit／PR 不得有 AI 署名；A-16：INV-M1 再寫清楚，風險字詞與外語否定也是橘燈、旗標最多 8 層、caution 閘門的容錯、程式與 INV-M1 不符的已知缺陷 (w)），狀態 **PROPOSED，尚未啟用，等 Owner Gate**。[verified：`docs/SAI.md` 第 0、6、12、13、18 節，2026-12-19 文件 agent] 前一版 v0.1.5-proposed（Fix 7，2026-12-12；取代 v0.1.4-proposed、v0.1.3-proposed、v0.1.2-proposed、v0.1.1-proposed、v0.1.0-proposed；修訂 A-01～A-14 記在 SAI 第 18 節，A-14 是那一版新加的：INV-M1 的規則 1.3、完整的字面詞與旗標、混淆字母表、caution 閘門與觸發條件、出血「風險」狀態不在範圍、新的綠燈說明；第 1 節分開標狀態；第 8 節只留順序規則；PB-07 改 proposed；OC-07）。啟用前還要先向擁有者報告定位（OD-15 (b)，第 8 項 P12）。A-13 的通過門檻 > 95 照舊（OD-16 原話「改成95分」直接核准的是門檻本身，已寫進 ACCEPTANCE_CRITERIA，不是啟用 SAI）。[verified：`docs/SAI.md` 第 0、10、12、18 節，Fix 7 agent，2026-12-12]
 - 現行啟用的 SAI：**無**。擁有者核准前，有約束力的是 `docs/commercial-grade/ACCEPTANCE_CRITERIA.md`（Round 1～3）、擁有者決定（本文件第 8 項）與 G6（審查發現就是要求）。[verified：讀檔]
-- 規格 SHA（每個版本的最後文字，固定 SHA，不用會變的指令）：
-  - v0.1.0-proposed：首版 `fc888ba673458ddf4ed9187eff6753f5da617d16`；**這一版的最後文字是 `b83767942a96a019d8f9478ab4e19baeda6050d4`**（c5a9670、b837679 兩次事實更正沒有改版本號，SAI A-12 補記；前一版只寫 fc888ba，SAI 稽核 r3 L-1）。
-  - v0.1.1-proposed：`9e1ed21fdcd2d54d6ea5b20644fa1b9bc29cc622`（A-01～A-06 在 0750bae，9e1ed21 加了第 14 節「對齊有效 SAI」段落，Fix 5 補記為 A-07；SAI 稽核 r2 M-1 指出前一版寫「在 0750bae」已過期）。
-  - v0.1.2-proposed：`62eb1f75698794d61d54093850664b4b693593fd`（Fix 5 的文件 commit，這一版的最後文字）。
-  - v0.1.3-proposed：`67009ce34df66253bed8b74a6734e084c4136f32`（Fix 6 的 SAI／文件 commit；由之後這個只改本文件的 commit 補上；OD-16 commit 也寫進 SAI 第 0 節）。
-  - v0.1.4-proposed：`2177fd5f3efc146901a381bce2841eaa24ac263f`（OD-16 的 SAI commit，A-13；這一版的最後文字，Fix 7 也寫進 SAI 第 0 節）。
-  - v0.1.5-proposed：`e3f5fbb60c921fdae7eae5ca4e3cda83aad68049`（Fix 7 的 SAI commit，A-14；由之後這個只改本文件的 commit 補上）。
-  - 還沒有被啟用的版本。SAI 第 14 節第 8 點：擁有者啟用時把那一刻的 40 字元完整 SHA 寫進 SAI 第 0 節。要自己查時注意：`git log -1 --format=%H -- docs/SAI.md` 需要完整歷史，淺層 clone（`--depth`）會得到錯的答案，先 `git fetch --unshallow`。[verified：`git log --format=%H -- docs/SAI.md`，完整 clone]
+- 規格 SHA（每個版本的最後文字，固定 SHA，不用會變的指令；2026-12-14 改寫後的 SHA，括號裡是改寫前的，見 SHA_MAP）：
+  - v0.1.0-proposed：首版 `8ed54acf9941c115fef420266a44442a30bab964`（改寫前 fc888ba）；**這一版的最後文字是 `d30cdfe0a9c68378c2c6d4516855a771d402498d`**（改寫前 b837679；fdb2690（改寫前 c5a9670）、d30cdfe 兩次事實更正沒有改版本號，SAI A-12 補記，SAI 稽核 r3 L-1）。
+  - v0.1.1-proposed：`0b8db84956ef8ae457d460467ab3bbefd5dd02fa`（改寫前 9e1ed21；A-01～A-06 在 e2be4e8（改寫前 0750bae），0b8db84 加了第 14 節「對齊有效 SAI」段落，Fix 5 補記為 A-07）。
+  - v0.1.2-proposed：`b806f74803f183d6529c46caad030b90e52906dd`（改寫前 62eb1f7；Fix 5 的文件 commit，這一版的最後文字）。
+  - v0.1.3-proposed：`14a1d5e91731443b05617f8fc912188889cb1d9b`（改寫前 67009ce；Fix 6 的 SAI／文件 commit）。
+  - v0.1.4-proposed：`899e62c9a9d50d3b1a61a0fd4720764f8075cc6b`（改寫前 2177fd5；OD-16 的 SAI commit，A-13）。
+  - v0.1.5-proposed：`8231cefdc72deb06daaa95e6df3d05aff165903e`（改寫前 e3f5fbb；Fix 7 的 SAI commit，A-14）。
+  - v0.1.6-proposed：本次的 SAI commit（A-15、A-16）；它的 SHA 由之後只改本文件的 commit 補上。
+  - 還沒有被啟用的版本。SAI 第 14 節第 8 點：擁有者啟用時把那一刻的 40 字元完整 SHA 寫進 SAI 第 0 節。要自己查時注意：`git log -1 --format=%H -- docs/SAI.md` 需要完整歷史，淺層 clone（`--depth`）會得到錯的答案，先 `git fetch --unshallow`。[verified：`git log --format=%H -- docs/SAI.md`，完整 clone，2026-12-19；每個新 SHA 和改寫前的 SHA tree 相同]
 
 ## 2. 目前階段、里程碑、分支、實作 SHA
 
-- 階段：**Round 3**（前端與 UX 驗收，U1～U7、F1～F8）。review a（60/100）→ Fix 4 → SAI 稽核 r1（68/100）→ SAI fix r1 → Round 3 review b（60/100）與 SAI 稽核 r2（80/100）→ Fix 5 → Round 3 review c（78/100）與 SAI 稽核 r3（80/100）→ Fix 6 → 擁有者 OD-16（2026-12-12 15:04 UTC）把通過門檻提高到連續兩位全新審查者各 > 95（SAI v0.1.4-proposed，A-13）→ Round 3 review d（78/100）與 SAI 稽核 r4（92/100）→ **Fix 7（本次，已修完並推上）**。**下一步：Round 3 的下一位全新審查者（review e）與 SAI 稽核 r5，用 > 95 的門檻**（第 5 項）。分數是 [reported：審查報告]。[verified：第 7 項的 CI run 與 `git log`]
-- 分支：`commercial-grade-20261211`（SpadesZ/rootmedicals-a）。
+- 階段：**Round 3**（前端與 UX 驗收，U1～U7、F1～F8）。review a（60/100）→ Fix 4 → SAI 稽核 r1（68/100）→ SAI fix r1 → Round 3 review b（60/100）與 SAI 稽核 r2（80/100）→ Fix 5 → Round 3 review c（78/100）與 SAI 稽核 r3（80/100）→ Fix 6 → 擁有者 OD-16（2026-12-12 15:04 UTC）把通過門檻提高到連續兩位全新審查者各 > 95（SAI v0.1.4-proposed，A-13）→ Round 3 review d（78/100）與 SAI 稽核 r4（92/100）→ Fix 7 →（2026-12-14 歷史改寫、2026-12-19 改名）→ Round 3 review e（72/100）與 SAI 稽核 r5（80/100）→ **依 OD-16 停下**：程式審查分數連續兩輪沒有進步（review c 78 → review d 78 → review e 72），修正循環暫停，等擁有者決定（第 5 項第 4 點、第 8 項 P16）→ 2026-12-19 只改文件的 commit（本次：SHA 對照、狀態、SAI v0.1.6-proposed；沒有改程式）。分數是 [reported：審查報告]。[verified：第 7 項的 CI run 與 `git log`]
+- 分支：`commercial-grade-20261211`（SpadesZ/rootmedicals-a；2026-12-19 起，之前叫 `claude/commercial-grade-20261211`，OD-18）。
   - **HEAD 記錄規則**（Fix 5 起，SAI 稽核 r2 M-1）：這裡寫「最後一個改程式或 SAI 的 commit」與它的 CI run；之後若還有只改 `PROJECT_STATE.md`／`REPORT.md`／`HANDOFF.md` 的 commit，逐一列在下面，不寫「只多一個」。改 SAI 的 commit 要在同一個 commit 更新本文件第 1、2、7、14 項；它自己的 SHA 與 CI 由下一個只改本文件的 commit 補上。
-  - **最後一個改程式或 SAI 的 commit：e3f5fbb**（Fix 7 的 SAI commit：SAI v0.1.5-proposed、A-14、README、本文件、REPORT、HANDOFF、`tests/test_fix7_readme_claims.py`、`tests/e2e/launch_service.py` 的註解），和它前面的程式 commit **e18fbfe**（r3d H-1、M-1、L-1、L-2、L-3、L-7，規則 1.3）一起推上，CI 只跑推上後的 HEAD：run **49003904214** success：16 個 job 中 15 個 success（四組單元測試 × py3.11／3.12、browser e2e（Chrome，36 passed，含 test_26～30）、desktop widget（27 passed、0 skipped）、pip-audit × 4），只有只報告的 pip-audit `llmebm/requirements-scan.txt` failure（orjson，D3、P7）。[verified：`gh api .../actions/runs/49003904214` 與 `/jobs`、job log]
-  - e3f5fbb 之後只改文件的 commit：只有補這些紀錄的本文件 commit（Fix 7 最後一個 commit，是分支 HEAD）；它的 CI 看分支最新的 run。
-  - Round 3 review d 與 SAI 稽核 r4 審的都是 **7565e53**（OD-16 最後一個只改本文件的 commit），CI run **48993993997** success（16 個 job 中 15 個 success，pip-audit `llmebm/requirements-scan.txt` 照舊 failure，只報告）。[reported：兩份審查報告的表頭]
+  - **最後一個改程式或 SAI 的 commit：本次的 SAI commit**（2026-12-19，只改文件：SAI v0.1.6-proposed（A-15、A-16）、本文件、ACCEPTANCE_CRITERIA G1 的註記、新的 `docs/commercial-grade/SHA_MAP_2026-12-14.md`、REPORT、HANDOFF；沒有改程式）。它自己的 SHA 與 CI 由下一個只改本文件的 commit 補上。
+  - **最後一個改程式的 commit：193db0e**（Fix 7 的程式 commit，改寫前 e18fbfe）。**最後一個改 CI 設定的 commit：775a491**（改名：`.github/workflows/ci.yml` 觸發條件 `claude/**` → `commercial-grade-**`、ACCEPTANCE_CRITERIA G1 的分支名稱、文件；沒改程式或 SAI），CI run **50490287335** 16/16 success。[verified：`gh api .../runs/50490287335/jobs`]
+  - Round 3 review e 與 SAI 稽核 r5 審的都是 **9a9f1ed**（改名後只改本文件的 commit），CI run **50491446161** 16/16 success（含 pip-audit `llmebm/requirements-scan.txt`）。[verified：`gh api .../runs/50491446161/jobs`；審查的 SHA reported：兩份報告的表頭]
+  - 8231cef 之後、本次之前的 commit：9378f36（只改本文件；改寫前 ca02169，改寫前的 run 49004215221 success，改寫後的 run **49291366240**（2026-12-14）16/16 success）、775a491（改名）、9a9f1ed（只改本文件）。[verified：`gh api "repos/SpadesZ/rootmedicals-a/actions/runs?per_page=12"`]
+  - Fix 7（歷史；SHA 換成改寫後的，括號是改寫前）：最後一個改程式或 SAI 的 commit **8231cef**（改寫前 e3f5fbb；SAI v0.1.5-proposed、A-14、README、本文件、REPORT、HANDOFF、`tests/test_fix7_readme_claims.py`、`tests/e2e/launch_service.py` 的註解），和它前面的程式 commit **193db0e**（改寫前 e18fbfe；r3d H-1、M-1、L-1、L-2、L-3、L-7，規則 1.3）一起推上；CI run **49003904214** 跑在改寫前的 e3f5fbb（樹相同）success：16 個 job 中 15 個 success，只有只報告的 pip-audit `llmebm/requirements-scan.txt` failure（orjson，D3、P7）。改寫後的 8231cef／193db0e 沒有自己的 CI run（中間 commit；樹相同）。[verified：`gh api .../actions/runs/49003904214` 與 `/jobs`（Fix 7 agent）；tree 比對（2026-12-19）]
+  - Round 3 review d 與 SAI 稽核 r4 審的都是 **7565e53**（改寫後 173934c；OD-16 最後一個只改本文件的 commit），CI run **48993993997** success（16 個 job 中 15 個 success，pip-audit `llmebm/requirements-scan.txt` 照舊 failure，只報告）。[reported：兩份審查報告的表頭]
   - OD-16（歷史）：最後一個改程式或 SAI 的 commit 2177fd5（SAI v0.1.4-proposed、A-13；只改文件），CI run **48993730089** success：16 個 job 中 15 個 success，只有只報告的 pip-audit `llmebm/requirements-scan.txt` failure（orjson，D3、P7）；之後只改本文件的 7565e53（run 48993993997 success）。[verified：`gh run view 48993730089 --json conclusion,headSha,jobs`]
   - Fix 6（歷史）：最後一個改程式或 SAI 的 commit 是 67009ce（Fix 6 的 SAI v0.1.3-proposed 與本文件、REPORT、HANDOFF、UX_TASKS），CI run **48991784804** success：desktop widget、browser e2e（Chrome）、ebm-rag／llmxx-server／llmebm／repo-deployment × py3.11／3.12、pip-audit × 5 全部 success；pip-audit `llmebm/requirements-scan.txt` 照舊 failure（orjson，只報告，D3、P7）。它前面的 Fix 6 程式 commit：7010b88（r3c H-1 規則 1.2）、0e5a76c（r3c M-2 OCR 全文）、a3d2859（綠燈範圍說明、r3c M-1、SAI r3 L-5、e2e test_23～25），一起推上，CI 只跑了推上後的 HEAD 67009ce。[verified：`gh api .../actions/runs/48991784804` 與 `/jobs`，`git log 9258461..67009ce`]
   - Fix 6 之後只改文件的 commit：7d65399（只改本文件，補 67009ce 的 CI 與 v0.1.3-proposed 的 SHA），CI run **48992368408** success：16 個 job 中 15 個 success，只有只報告的 pip-audit `llmebm/requirements-scan.txt` failure（orjson，D3、P7）。[verified：`gh run view 48992368408 --json conclusion,headSha,jobs`]
   - Round 3 review c 與 SAI 稽核 r3 審的都是 **9258461**（Fix 5 最後一個只改文件的 commit），CI run **48984758271** success（pip-audit `llmebm/requirements-scan.txt` 照舊 failure，只報告）。[reported：兩份審查報告的表頭；CI verified：`gh api .../actions/runs/48984758271`]
   - Fix 5（歷史）：最後一個改程式的 commit 2a6d9d5（CI run 48983927312 success）；最後一個改 SAI 的 commit 62eb1f7（run 48983048562 failure：只有 browser e2e test_05 的時間差，2a6d9d5 修測試，斷言沒改）；commit 33e8f1b（H-2、L-1）、5c0ffca（C-1）、197f5b8（H-1）、7caa6b2（M-2）、c291d6b（L-2、SAI r2 L-4 測試）、41d5084（CI 修測試）、62eb1f7、2a6d9d5、9258461。[verified：`git log 9e1ed21..9258461`]
   - Round 3 review b 與 SAI 稽核 r2 審的都是 **9e1ed21**（CI run 48976875096 success）。[reported：兩份審查報告的表頭；CI verified：`gh api .../actions/runs`]
-  - 更早：SAI fix r1 最後的程式與文件 commit c233e0b（CI run 48972148212 success），之後 d66cb58（只改本文件，run 48972749705 success）與 9e1ed21（改 SAI 第 14 節與本文件第 13 項，run 48976875096 success；前一版說 c233e0b 之後「只多一個更新本文件的 commit」是錯的，SAI 稽核 r2 M-1）；Fix 4 的最後 HEAD fe19b18（run 48965391646 success）；review a 審 c5a9670（run 48957740031 success）；SAI 稽核 r1 審 0bf1cd6（run 48963131633 success）。[verified：`gh api "repos/SpadesZ/rootmedicals-a/actions/runs?branch=commercial-grade-20261211"`；更早的 reported]
+  - 更早：SAI fix r1 最後的程式與文件 commit c233e0b（CI run 48972148212 success），之後 d66cb58（只改本文件，run 48972749705 success）與 9e1ed21（改 SAI 第 14 節與本文件第 13 項，run 48976875096 success；前一版說 c233e0b 之後「只多一個更新本文件的 commit」是錯的，SAI 稽核 r2 M-1）；Fix 4 的最後 HEAD fe19b18（run 48965391646 success）；review a 審 c5a9670（run 48957740031 success）；SAI 稽核 r1 審 0bf1cd6（run 48963131633 success）。[verified：`gh api "repos/SpadesZ/rootmedicals-a/actions/runs?branch=claude/commercial-grade-20261211"`（當時的分支名稱；2026-12-19 改名後要用舊名稱查這些 run）；更早的 reported]
 - 程式碼的家：**SpadesZ/rootmedicals-a**（擁有者私人帳號下，**公開** repo），見 OD-14（第 8 項，有原話）。[verified：`git remote -v`；擁有者原話照錄自 repo 外 `OWNER_DECISIONS.md`]
 - 搬移方式：在 rootmedicals-a 的 main (408b4fe) 上做一個同步 commit，讓樹等於舊 repo 的 main aa28f18（保留本 repo 的 docs/assets），再依序套用全部 59 個 commit（到 SAI commit）。套用後的樹和舊工作分支完全相同（docs/assets 除外）。舊 SHA 對照看第 13 項。[reported：搬移時的 `git ls-tree` 比對，協調者與 SAI agent 2026-12-12]
 - 舊家 LAVA-Cowork/rootmedicals：OD-13 之後不准再改；它的工作分支由**擁有者自己在 GitHub 上刪**（這台機器不能刪 GitHub 分支），**agent 不得對任何 LAVA-Cowork repo 做任何寫入**。[reported：OWNER_DECISIONS「Not decided」段]
-- 比較基準：原始 `main` @ ca4cefa（＝舊 aa28f18）；凍結點 ef554b4（Round 2）、7744e10（Fix-2）、ba2120f（Fix-3 起點）。[reported：第 13 項對照表]
+- 比較基準：原始 `main` 同步 commit adbb48d（改寫前 ca4cefa，＝舊家 aa28f18）；凍結點 c4748c2（改寫前 ef554b4，Round 2）、d713114（改寫前 7744e10，Fix-2）、7e5e59a（改寫前 ba2120f，Fix-3 起點）。[reported：第 13 項對照表；改寫後的 SHA verified：SHA_MAP tree 比對]
 
 ## 3. 已完成的工作與已驗證的交付
 
@@ -63,7 +69,10 @@
 | Fix 6（修 review c 與 SAI 稽核 r3） | 逐項狀態見下面兩張表 | commit 7010b88、0e5a76c、a3d2859、67009ce；CI run 48991784804 success（第 7 項） | [verified]；未經下一位審查者審 |
 | Round 3 review d（全新獨立審查者） | 審 7565e53，**78/100**（有 open High，上限 80），Critical 0、High 1、Medium 2、Low 7：H-1 常見的出血寫法（Vomiting blood、Coughing up blood、Dark stools…）在醫師頁與 Medpilot 都綠燈；M-1 首頁搜尋打字時跳出登入框；M-2 輸血／Hb 急降不改燈號（已記錄、擁有者待決） | repo 外 `/mnt/project-files/root-phases/reviews/rootmedicals-r3d.md` | [reported：審查報告第 1 行與第 1 節] |
 | SAI 稽核 r4（全新、唯讀） | 審 7565e53，**92/100**，Critical 0、High 0、Medium 2、Low 5：M-1 caution 閘門與出血「風險」狀態沒寫進 SAI；M-2 README 宣稱臨床驗證與醫師端 LocalOCR | repo 外 `/mnt/project-files/root-phases/reviews/sai-rootmedicals-r4.md` | [reported：稽核報告第 1 行與「分數」節] |
-| Fix 7（修 review d 與 SAI 稽核 r4） | 逐項狀態見下面兩張表（「SAI commit」是 e3f5fbb） | commit e18fbfe、e3f5fbb；CI run 49003904214 success（第 2、7 項） | [verified]；未經下一位審查者審 |
+| Fix 7（修 review d 與 SAI 稽核 r4） | 逐項狀態見下面兩張表（「SAI commit」是 e3f5fbb，改寫後 8231cef；e18fbfe 改寫後 193db0e） | commit e18fbfe、e3f5fbb；CI run 49003904214 success（第 2、7 項） | [verified]；未經下一位審查者審 |
+| Round 3 review e（全新獨立審查者） | 審 9a9f1ed，**72/100**（有 open High，上限 80），Critical 0、High 2、Medium 3、Low 3：H-1 常見的出血寫法（Melanotic stools、Stool OB (+)、糞便潛血：陽性…）仍綠燈；H-2 抗凝禁忌的其他語序綠燈；M-1 雙重否定當成否定；M-2 AF 例行寫法誤報橘燈；M-3 SHA 是改寫前的；L-1～L-3 | repo 外 `/mnt/project-files/root-phases/reviews/rootmedicals-r3e.md` | [reported：審查報告第 1 行與分數表] |
+| SAI 稽核 r5（全新、唯讀） | 審 9a9f1ed，**80/100**（原始 83，有 High 封頂 80），Critical 0、High 1、Medium 2、Low 3：H-1 改寫後 SAI 與本文件記錄的 SHA、CI 都不在分支上，改寫沒有紀錄；M-1 OD-17／OD-18 沒進決定表與 SAI，P2 版本寫錯；M-2 硬閘門也會因風險字詞橘燈，SAI 沒寫；L-1～L-3 | repo 外 `/mnt/project-files/root-phases/reviews/sai-rootmedicals-r5.md` | [reported：稽核報告第 1 行與分數表] |
+| 2026-12-19 文件 agent（本次，只改文件） | 修 SAI 稽核 r5 的全部發現與 review e M-3；review e 的其他發現記成未解缺陷（D24～D29、B-29～B-34），沒有改程式（擁有者還沒決定修正循環要不要繼續） | 本次的 commit；逐項狀態見下面兩張表 | [verified]；未經下一位審查者審 |
 | SAI 候選與本文件 | v0.1.0-proposed 由 SAI agent 產生（當時在它的本地分支），協調者搬到本 repo 成為 fc888ba；v0.1.1-proposed 是 0750bae | `git log -- docs/SAI.md` | [verified] |
 
 **SAI 稽核 r1 的發現與狀態**（SAI fix agent r1；檔案行號是修完後的位置）：
@@ -171,10 +180,34 @@
 | L-4 第 1 節整節標 approved、PB-07 標 activated | fixed | 第 1 節與各節狀態表分開標：定位 approved（OD-02），產品描述 proposed；PB-07 改 proposed，依據改成 G11＋G9，有文件測試 | `tests/test_fix7_readme_claims.py::ReadmeClaimTests::test_clinical_validation_is_never_claimed` | SAI commit |
 | L-5 RJ-12～RJ-15 沒有標記；B-23 沒有出血風險；B-19 排在 B-25 後面 | fixed | RJ-12～RJ-15 補上 [verified]／[reported]；B-23 加出血風險狀態；B-19 移到 B-18 後面 | — | SAI commit |
 
+**Round 3 review e 的發現與狀態**（2026-12-19 文件 agent；沒有改程式：OD-16 的停止條件已觸發，修正要等擁有者決定，第 5 項第 4 點）：
+
+| 發現 | 類別 | 狀態 | 記在哪 |
+|---|---|---|---|
+| H-1 常見的出血寫法仍得綠燈＋`evidence_backed=true`（醫師頁與 Medpilot）：Melanotic stools、Heme-positive stool、Stool OB (+)、糞便潛血：陽性、大便黑色兩天、傷口仍未止血、吐咖啡色物、腦岀血（岀＝U+5C80）、Fresh PR blood、Wound oozing；同一類問題連續第 4 輪（r3b、r3c、r3d、r3e），審查者提議結構性規則：出血字根沒被明確否定就最多黃燈 | 醫療安全（High） | open，未修 | D24、B-29、P15；SAI INV-M1 (w) ① |
+| H-2 醫師明寫抗凝禁忌的其他語序得綠燈：Anticoagulation contraindicated、抗凝血劑禁忌、DOAC contraindicated、CI to anticoagulation、禁用抗凝血劑、不可使用抗凝血劑、contraindication: anticoagulation | 醫療安全（High） | open，未修 | D25、B-30；SAI INV-M1 (w) ② |
+| M-1 雙重否定與「一段時間內沒有」被當成否定（not without bleeding、並非無出血、No bleeding in the last 2 hours、no bleeding x 2 days），和 SAI INV-M1 (e) 矛盾 | 醫療安全（Medium）；文件與程式不符 | open，未修 | D26、B-31；SAI INV-M1 (w) ③ |
+| M-2 AF 例行寫法誤報橘燈「病人病史有明確禁忌」：HAS-BLED score 1、Low bleeding risk、Bleeding precautions explained、Denies melena or hematochezia、否認黑便及血便（警示疲勞） | UX／警示疲勞（Medium，往嚴的方向） | open，未修；SAI 已寫出現況 | D27、B-32、P4；SAI 第 2 節第 1 點、INV-M1 (t) |
+| M-3 PROJECT_STATE 與 SAI 第 0 節的 SHA 是改寫前的、不在分支上 | 文件／治理（Medium） | fixed（本次） | `docs/commercial-grade/SHA_MAP_2026-12-14.md`；本文件第 1、2、7、13、14 項；SAI 第 0 節（A-15） |
+| L-1 Medpilot 面板（role=dialog）按 Esc 關不掉 | 無障礙（Low） | open，未修 | D28、B-33 |
+| L-2 醫師頁顯示內部金鑰名稱「service-master-key」 | UX 文字（Low） | open，未修 | D29、B-34 |
+| L-3 llmebm 首頁、主題頁、ebm-rag Admin 仍以英文為主（中英混雜） | UX 一致性（Low，已知差距） | open，未修 | D13、B-28 |
+
+**SAI 稽核 r5 的發現與狀態**（2026-12-19 文件 agent；只改文件）：
+
+| 發現 | 狀態 | 改了什麼 | commit |
+|---|---|---|---|
+| H-1 改寫後 SHA 與 CI 全部不在分支上；改寫沒有紀錄；改名 commit 改了歷史紀錄的分支名稱 | fixed | 新的 `docs/commercial-grade/SHA_MAP_2026-12-14.md`（51 列，tree 相等驗證；舊家 SHA 的兩段換算；45 個舊家 commit 列為沒有對應）；SAI 第 0 節改用改寫後的 40 字元 SHA（A-15）；本文件開頭更正「歷史不變」、第 1、2、7、13、14 項改用新 SHA 與實際 HEAD／CI；第 2、4、7、14 項的歷史紀錄改回當時的分支名稱並加註；第 13 項「不 force push」加上已發生的擁有者授權例外；第 14 項加 2026-12-19 的驗證紀錄；ACCEPTANCE_CRITERIA G1 加註 | 本次的 SAI commit |
+| M-1 OD-17、OD-18 沒進決定表與 SAI；P2 版本寫錯 | fixed（SAI 文字 proposed） | 第 8 項加 OD-17、OD-18（原話照抄，OD-18 附被同意的提議內容）；SAI 第 12 節照錄、第 13 節 PB-12（A-15）；P2 改成目前的候選 v0.1.6-proposed（A-01～A-16）。稽核要求寫 v0.1.5-proposed（A-01～A-14），那是稽核當時的候選；本次改了 SAI，候選變成 v0.1.6-proposed，照稽核「之後版本變了要跟著改」寫新版 | 本次的 SAI commit |
+| M-2 硬閘門也會因風險字詞（HAS-BLED、bleeding risk、出血風險）與外語否定變橘燈，SAI 只說「出血事件」 | fixed（只改文件，沒有改程式） | SAI 第 2 節第 1 點、INV-M1 (t)（A-16）；P4 加這一條；D27；B-32（評分名稱與風險敘述要不要排除，只能經 SAI 修訂，不能讓真正的出血事件變綠燈） | 本次的 SAI commit |
+| L-1 第 7 項分數表與 B-18、B-09 過期 | fixed | 第 7 項兩張表補 review d、e 與 SAI 稽核 r4、r5 的實際列；B-09、B-18 更新到 review e 之後 | 本次的 SAI commit |
+| L-2 orjson（D3、P7）已不是失敗項 | fixed | D3、P7、第 2 項改成「2026-12-14 run 49291366240 起 pip-audit 沒有回報，原因 unknown」；SAI 第 15 節 r3a L6 列加註（仍 deferred，等 P7） | 本次的 SAI commit |
+| L-3 旗標深度、caution 閘門的容錯、少檔名的引用 | fixed（文件） | SAI INV-M1 (u)（最多 8 層）、(v)（caution 用 1.2 的容錯視角，沒有錯字容錯也不跑 1.3 第二輪）、A-10 的引用補上 `ebm-rag/tests/test_fix6_hard_gate_tolerant.py`（A-16） | 本次的 SAI commit |
+
 ## 4. 目前工作、負責 agent、寫入權
 
-- 現在沒有 agent 在改程式或規格。Fix 7 agent 已完成並交回協調者。[verified：本次]
-- Round 3 評分：review a 60/100、review b 60/100（兩次都有 Critical）、review c 78/100、review d 78/100（都有 High，上限 80）已完成；SAI 稽核 r4 92/100（沒有 Critical／High，但沒有 > 95）；下一位全新審查者（review e）與 SAI 稽核 r5 還沒開始。舊分數（Round 1、Round 2）在 Round 3 評分規則下作廢，「連續兩位全新審查者各 >95、沒有 Critical／High」（OD-16 起；原本 >90）從 Round 3 從頭算，目前 0 次（到 OD-16 為止沒有任何一次超過 90，計數不受門檻改變影響）。程式審查與 SAI 稽核都用這個門檻；91～95 分不算通過。[verified：`ACCEPTANCE_CRITERIA.md` Round 3「評分」、OD-08、OD-16]
+- 現在沒有 agent 在改程式。2026-12-19 文件 agent（本次）只改文件，完成後交回協調者。修正循環依 OD-16 停下，等擁有者決定（第 5 項第 4 點）。[verified：本次]
+- Round 3 評分：review a 60/100、review b 60/100（兩次都有 Critical）、review c 78/100、review d 78/100（都有 High，上限 80）已完成；SAI 稽核 r4 92/100（沒有 Critical／High，但沒有 > 95）；review e 72/100（有 High）與 SAI 稽核 r5 80/100（有 High）已完成（2026-12-19）；下一位審查者暫停，等擁有者決定。舊分數（Round 1、Round 2）在 Round 3 評分規則下作廢，「連續兩位全新審查者各 >95、沒有 Critical／High」（OD-16 起；原本 >90）從 Round 3 從頭算，目前 0 次（到 OD-16 為止沒有任何一次超過 90，計數不受門檻改變影響）。程式審查與 SAI 稽核都用這個門檻；91～95 分不算通過。[verified：`ACCEPTANCE_CRITERIA.md` Round 3「評分」、OD-08、OD-16]
 - 寫入權 [reported：各 agent 的規則檔（repo 外 `/mnt/project-files/root-phases/`）]：
 
 | 誰 | 可以改 | 在哪裡 | 狀態 |
@@ -184,13 +217,16 @@
 | Fix 4 agent | 程式碼、測試、UX_TASKS、本文件、REPORT／HANDOFF 的 Rootmedicals 段、SAI 的事實更正 | clone `/home/claude/rm-private` | 已結束 |
 | SAI fix agent r1 | 程式碼、測試、CI、`docs/SAI.md`（只加 proposed 修訂，不啟用）、本文件、UX_TASKS、README、Master Checklist 註記 | clone `/home/claude/rm-private` | 已結束 |
 | Round 3 review b、SAI 稽核 r2 | 唯讀 | 全新 agent | 已結束（第 7 項） |
-| Fix 5 agent | 程式碼、測試、`docs/SAI.md`（只加 proposed 修訂 A-07～A-09，不啟用）、本文件、UX_TASKS、REPORT／HANDOFF 的 Rootmedicals 段 | clone `/home/claude/rm-private`，只推 `commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 已結束 |
+| Fix 5 agent | 程式碼、測試、`docs/SAI.md`（只加 proposed 修訂 A-07～A-09，不啟用）、本文件、UX_TASKS、REPORT／HANDOFF 的 Rootmedicals 段 | clone `/home/claude/rm-private`，只推 `claude/commercial-grade-20261211`（當時的分支名稱）到 SpadesZ/rootmedicals-a | 已結束 |
 | Round 3 review c、SAI 稽核 r3 | 唯讀 | 全新 agent | 已結束（第 3、7 項） |
-| Fix 6 agent | 程式碼、測試、`docs/SAI.md`（只加 proposed 修訂 A-10～A-12，不啟用）、本文件、REPORT／HANDOFF 的 Rootmedicals 段 | clone `/home/claude/rm-private`，只推 `commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 已結束，交回協調者 |
-| OD-16 文件 agent | 只改文件：`docs/SAI.md`（只加 proposed 修訂 A-13，不啟用）、`docs/commercial-grade/ACCEPTANCE_CRITERIA.md` 的通過門檻、本文件；不改程式 | clone `/home/claude/rm-private`，只推 `commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 已結束，交回協調者 |
+| Fix 6 agent | 程式碼、測試、`docs/SAI.md`（只加 proposed 修訂 A-10～A-12，不啟用）、本文件、REPORT／HANDOFF 的 Rootmedicals 段 | clone `/home/claude/rm-private`，只推 `claude/commercial-grade-20261211`（當時的分支名稱）到 SpadesZ/rootmedicals-a | 已結束，交回協調者 |
+| OD-16 文件 agent | 只改文件：`docs/SAI.md`（只加 proposed 修訂 A-13，不啟用）、`docs/commercial-grade/ACCEPTANCE_CRITERIA.md` 的通過門檻、本文件；不改程式 | clone `/home/claude/rm-private`，只推 `claude/commercial-grade-20261211`（當時的分支名稱）到 SpadesZ/rootmedicals-a | 已結束，交回協調者 |
 | Round 3 review d、SAI 稽核 r4 | 唯讀，門檻 > 95（OD-16） | 全新 agent | 已結束（第 3、7 項） |
-| Fix 7 agent | 程式碼、測試、`docs/SAI.md`（只加 proposed 修訂 A-14，不啟用）、README、本文件、REPORT／HANDOFF 的 Rootmedicals 段 | clone `/home/claude/rm-private`，只推 `commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 已結束，交回協調者 |
-| Round 3 review e、SAI 稽核 r5 | 唯讀，門檻 > 95（OD-16） | 全新 agent | 下一步，等協調者開 |
+| Fix 7 agent | 程式碼、測試、`docs/SAI.md`（只加 proposed 修訂 A-14，不啟用）、README、本文件、REPORT／HANDOFF 的 Rootmedicals 段 | clone `/home/claude/rm-private`，只推 `claude/commercial-grade-20261211`（當時的分支名稱）到 SpadesZ/rootmedicals-a | 已結束，交回協調者 |
+| Round 3 review e、SAI 稽核 r5 | 唯讀，門檻 > 95（OD-16） | 全新 agent | 已結束（第 3、7 項） |
+| 改名 agent（2026-12-19） | 檢查作者與提交者、改分支名稱、CI 觸發條件、文件裡的分支名稱 | clone `/home/claude/rm-private`，推 `commercial-grade-20261211` | 已結束（commit 775a491、9a9f1ed） |
+| 2026-12-19 文件 agent（本次） | 只改文件：`docs/SAI.md`（只加 proposed 修訂 A-15、A-16，不啟用）、本文件、ACCEPTANCE_CRITERIA G1 的註記、`docs/commercial-grade/SHA_MAP_2026-12-14.md`、REPORT／HANDOFF 的 Rootmedicals 段；不改程式 | clone `/home/claude/rm-private`，只推 `commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 本次 |
+| 下一位審查者（review f、SAI 稽核 r6）與 Fix 8 | — | — | 暫停：OD-16 停止條件已觸發，等擁有者決定（P16） |
 | 協調者 | 開 agent、搬 commit、轉擁有者決定 | — | — |
 | 擁有者 | SAI 啟用、待決事項、刪 LAVA-Cowork 分支 | GitHub | — |
 
@@ -198,11 +234,11 @@
 
 1. ~~擁有者決定新家~~：**已決定**，OD-14。[verified：第 8 項原話]
 2. ~~搬到新家並確認 CI~~：**已完成**，c5a9670 的 CI run 48957740031 success。[reported：Fix 4 agent]
-3. ~~Fix 4~~、~~SAI fix r1~~、~~Round 3 review b、SAI 稽核 r2~~、~~Fix 5~~、~~Round 3 review c、SAI 稽核 r3~~、~~Fix 6~~、~~OD-16~~、~~Round 3 review d、SAI 稽核 r4~~、~~Fix 7~~：已完成（第 3 項）。
-4. **下一個被授權的工作：Round 3 review e（全新獨立審查者）審本分支 HEAD，以及 SAI 稽核 r5（全新獨立稽核者）。** 兩者都是唯讀、互相獨立；不得在審查前改規格。通過門檻是連續兩位不同的全新審查者各 > 95 且沒有 Critical／High（OD-16）。Round 3 已結束 4 輪審查（review a、b、c、d；分數 60、60、78、78）與 4 輪 SAI 稽核（68、80、80、92）；OD-16 取消 5 輪上限，改成某個 repo 連續兩輪沒有任何進步就停下回報（review c 與 d 都是 78，但 d 的 High 是新發現的寫法，c 的 High 已修，見第 3 項；是否算「沒有進步」由協調者判斷）。[verified：OD-07、OD-08、OD-16、Round 3 規則]
-5. 依審查結果修；沒有高於 95（含 91～95）或有 Critical／High 就修（OD-16，原本是低於 90）。連續兩輪沒有任何進步就停下回報卡點。[verified：OD-08、OD-16]
+3. ~~Fix 4~~、~~SAI fix r1~~、~~Round 3 review b、SAI 稽核 r2~~、~~Fix 5~~、~~Round 3 review c、SAI 稽核 r3~~、~~Fix 6~~、~~OD-16~~、~~Round 3 review d、SAI 稽核 r4~~、~~Fix 7~~、~~Round 3 review e、SAI 稽核 r5~~：已完成（第 3 項）。
+4. **修正循環依 OD-16 停下，等擁有者決定（2026-12-19）**：Round 3 程式審查的分數 review c 78 → review d 78 → review e 72，**連續兩輪沒有任何進步**（OD-16「連續兩輪沒有任何進步就停下回報」），所以不開 Fix 8 的程式修正，也不開下一位審查者，先回報擁有者（協調者做）。SAI 稽核是 r4 92 → r5 80（r5 的 High 是歷史改寫造成的文件問題，本次已修文件）。擁有者要決定：(a) Rootmedicals 的修正循環要不要繼續（P16）；(b) review e H-1 這一類（同一類問題連續第 4 輪，每輪加詞表、下一位審查者又找到新寫法）要不要改用審查者提議的結構性規則：病人端文字只要有出血相關字根、而規則判不出是「明確否定」，就最多黃燈（P15，要擁有者與臨床醫師一起看）。在擁有者決定前，唯一被授權的是只改文件的狀態更新（本次）。〔前一版本點：下一個工作是 Round 3 review e 與 SAI 稽核 r5，已完成〕[verified：OD-16 原話（第 8 項）、ACCEPTANCE_CRITERIA Round 3「評分」；分數 reported：審查報告]
+5. 依審查結果修；沒有高於 95（含 91～95）或有 Critical／High 就修（OD-16，原本是低於 90）。連續兩輪沒有任何進步就停下回報卡點（2026-12-19 已觸發，見第 4 點）。[verified：OD-08、OD-16]
 6. **SAI 稽核通過後、請擁有者啟用前：先向擁有者報告 SAI 寫的系統定位，讓擁有者確認有沒有偏離原本目標（OD-15 (b)，第 8 項 P12）。** 協調者做，不是 agent 自己做。[verified：第 8 項 OD-15 原話]
-7. 擁有者：在 Owner Gate 決定是否啟用 SAI v0.1.5-proposed（含 A-01～A-14、PB-01、PB-07、PB-11），以及第 8 項待決（特別是 P4 的臨床行為改變與 P14 禁忌閘門只管出血事件與過敏性休克的範圍）。[proposed]
+7. 擁有者：在 Owner Gate 決定是否啟用 SAI v0.1.6-proposed（含 A-01～A-16、PB-01、PB-07、PB-11、PB-12），以及第 8 項待決（特別是 P4 的臨床行為改變、P14 禁忌閘門的範圍、P15 結構性規則、P16 修正循環要不要繼續、P17 刪舊分支）。[proposed]
 8. 擁有者：在 GitHub 上刪 LAVA-Cowork/rootmedicals 的工作分支（OD-13 已同意；OD-15 (a) 說先不管 LAVA 的新分支）。**agent 不做**，這台機器也不能刪。[reported：OWNER_DECISIONS]
 
 ## 6. 已知缺陷、未解風險、外部阻礙
@@ -211,7 +247,7 @@
 |---|---|---|
 | D1 | `roothinx/` 只是 8 行註解，沒有 `app`；根目錄 `docker-compose.yml` 會建它，啟動指令 `paper_generator:app` 會失敗；`roothinx/Dockerfile` 仍是 python:3.10-slim | [reported：SAI agent 讀檔] |
 | D2 | Python 3.12 Docker 映像沒有實際建過（proxy 擋 torch 下載）；llmxx-server 保留 torch 2.6.0+cpu | [reported：fix3 報告第 7 節] |
-| D3 | `llmebm/requirements-scan.txt` 的 orjson 3.13.0 有 PYSEC-2026-4403～4406，沒有修好的版本（r3a L6） | [verified：CI run 48972148212 的 pip-audit job failure]；細節 [reported] |
+| D3 | `llmebm/requirements-scan.txt` 的 orjson 3.13.0 有 PYSEC-2026-4403～4406，當時沒有修好的版本（r3a L6）。**2026-12-19 更新（SAI 稽核 r5 L-2）**：從 2026-12-14 的 run 49291366240 起，pip-audit `llmebm/requirements-scan.txt` 這個 job 是 success（run 50490287335、50491446161 也是，log 寫「No known vulnerabilities found」）；檔案沒改（只有不釘版本的 `scrapling[fetchers]`），原因 unknown（可能是 orjson 出了修好的版本或解析到別的版本）。最後一次 failure 是 2026-12-12 的 run 49004215221 | [verified：2026-12-19 `gh api .../runs/<id>/jobs` 與 job log]；舊的漏洞細節 [reported] |
 | D4 | 本機 WebKitGTK 只能在頁面載入後收集 JS 錯誤；載入時的錯誤只有 CI 的 Chrome 收得到 | [reported] |
 | D5 | 上傳五個階段沒有在 e2e 跑完（沒有 OCR／版面模型），沒有處理中截圖；390 寬的上傳頁文獻清單會截斷檔名與日期（審查 r3c L-3 又看到「synth…／代號：SYN…」，B-25） | [reported] |
 | D6 | UX 未完成：橘燈替代方案、不採用 2 次點擊、Medpilot 回饋、採用率報表、證據不足時的搜尋範圍、管理端 JSON 欄位、審核用證據表、p50／p95、醫師實測計時 | [reported：`UX_BENCHMARK.md` 第 3、4 節] |
@@ -219,9 +255,9 @@
 | D8 | 沒有掃描整個 repo 確認只有合成資料的測試（SAI INV-M8、B-08） | [reported：SAI agent grep] |
 | D9 | session 撤銷表只在行程記憶體；雜湊鏈擋不住整份重寫，**也驗不出刪掉尾端幾筆**（審查 r3d L-4：刪掉最後 3 筆，`verify_chain` 仍回 `ok: True`；改寫與刪中間列抓得到）——要把最後的 `record_hash` 定期記到別處才擋得住（B-26、SAI 第 7 節 proposed）；Windows 稽核鎖只在同一行程；PowerShell LiveSynthetic 模式 ebm-rag 側 fail closed | [reported：REPORT 第 5 節第 22、25、26、27 項] |
 | D10 | PowerShell 腳本與 Windows 控制台沒有在 Windows 實跑 | [reported] |
-| D11 | Fix 7 的修正還沒有獨立審查者審（等 review e、SAI 稽核 r5）。Fix 6 的修正 review d 審過：r3c H-1 的錯字、OCR 空格與字母混淆守得住，但同一類傷害在常見的白話寫法還在（「Vomiting blood」「Dark stools」，r3d H-1），Fix 7 修。Fix 5 的修正 review c 審過：C-1（結構化 intake）、H-1（Medpilot 進閘門）、H-2 的片語表守得住，但同一類傷害（閘門被繞過）在常見錯字、OCR 空格與字母混淆、OCR 路徑截短還在（r3c H-1、M-2），Fix 6 修 | [reported：review c 報告] |
+| D11 | Fix 7 的修正 review e 審過（2026-12-19）：r3d H-1 的寫法都守得住，但同一類傷害在別的常見寫法還在（D24、D25），雙重否定也繞得過（D26）；修正循環依 OD-16 停下。〔前一版：Fix 7 的修正還沒有獨立審查者審〕Fix 6 的修正 review d 審過：r3c H-1 的錯字、OCR 空格與字母混淆守得住，但同一類傷害在常見的白話寫法還在（「Vomiting blood」「Dark stools」，r3d H-1），Fix 7 修。Fix 5 的修正 review c 審過：C-1（結構化 intake）、H-1（Medpilot 進閘門）、H-2 的片語表守得住，但同一類傷害（閘門被繞過）在常見錯字、OCR 空格與字母混淆、OCR 路徑截短還在（r3c H-1、M-2），Fix 6 修 | [reported：review c 報告] |
 | D12 | 2d28e9c 推到 LAVA-Cowork 的時間（CI run 建立於 08:41:28Z）晚於擁有者 08:29Z「不要改 LAVA-Cowork」的指示；fix agent 當時是否已知 [unknown] | [reported：SAI agent 用 gh api、`git log` 查] |
-| D13 | Fix 4 留下的：ebm-rag `/admin` 管理頁表單仍是英文（r3a M4 部分；審查 r3c L-5 又看到，B-25）；主題頁「No content」標籤仍是英文；搜尋仍要登入（設計如此）；管理端原始 JSON 欄位仍在；`/demo/latest` 路由名稱沿用，只改行為與文件 | [reported：Fix 4 agent 看截圖] |
+| D13 | Fix 4 留下的：ebm-rag `/admin` 管理頁表單仍是英文（r3a M4 部分；審查 r3c L-5 又看到，B-25）；主題頁「No content」標籤仍是英文；搜尋仍要登入（設計如此）；管理端原始 JSON 欄位仍在；`/demo/latest` 路由名稱沿用，只改行為與文件 ；審查 r3e L-3（2026-12-19）又看到 llmebm 首頁（About、Admin、Search、Specialties）、主題頁（No content、Follow、Print、Cite）、ebm-rag Admin（RAG Operations、Readiness、SQLite Missing）以英文為主 | [reported：Fix 4 agent 看截圖；審查 r3e] |
 | D14 | 桌面浮窗：Qt 視窗測試現在在 CI 的必要 job「desktop widget (PySide6 offscreen, py3.12)」跑，不准 skip（run 48972148212：25 passed、0 skipped）。一般的 llmxx-server job 沒有裝 PySide6，同一批測試在那裡會 skip，這是預期的。**沒有在 Windows 實際開過視窗**（D18） | [verified：CI job log] |
 | D15 | 登入退避（r3a L5）的計數只在行程記憶體裡、最多 10,000 個位址；在反向代理後面看到的是代理位址 | [reported：Fix 4 agent 讀 `service_auth.py`] |
 | D16 | 升級前已存的 llmxx-server session 沒有 owner_client_id，升級後任何 client 都看不到（fail closed，72 小時後本來就刪） | [reported：Fix 4 agent 讀 `state_db.py`] |
@@ -232,6 +268,12 @@
 | D21 | **禁忌硬閘門只管出血與過敏性休克**（SAI 稽核 r3 H-1）：出血以外的禁忌全部不經過硬閘門，抗凝處置照樣可以是綠燈。探針（`apply_traffic_light`，合成 AF 病例、「start apixaban 5 mg bid」、Level_1 指引）：「mechanical mitral valve replacement 2019」「機械性瓣膜置換」「pregnant, 24 weeks gestation」「懷孕 20 週」「ESRD on hemodialysis, eGFR 8」「severe hepatic impairment Child-Pugh C」「allergy to apixaban (rash)」「on rifampicin and carbamazepine」在 9258461 與 Fix 6 都是**綠燈**。Fix 6 沒有加這些規則（要醫師定規則、擁有者核准，B-23、P14），只在 SAI（A-10）、規則檔開頭與綠燈畫面寫出範圍 | [verified：`ebm-rag/tests/test_fix6_known_green_scope.py::KnownGreenScopeRecordTests::test_non_bleeding_contraindications_are_not_seen_by_the_hard_gate_today` 在 9258461 與 Fix 6 都通過（斷言綠燈）] |
 | D22 | **Medpilot 只要問題提到出血就橘燈**（SAI 稽核 r3 M-1）：問題整句當成病人資料進閘門，一般文獻問題也中，例如「Does apixaban cause less major bleeding than warfarin in AF?」「AF 病人用 apixaban 的出血風險比 warfarin 低嗎？」「When to restart anticoagulation after intracranial hemorrhage?」都是橘燈，畫面說「偵測到明確禁忌或病人端高風險（例如活動性出血）」。往嚴的方向錯，不是安全漏洞；UX 待辦 B-24，擁有者在 P4 確認 | [verified：Fix 6 用 `contraindication_rules.find_unnegated(…, HARD_KEYWORDS)` 跑這三句，分別命中「major bleeding」「出血」「intracranial hemorrhage」；畫面文字 reported：SAI 稽核 r3] |
 | D23 | **出血「風險」狀態不經過硬閘門**（SAI 稽核 r4 M-1）：活動性消化性潰瘍、血小板低下、凝血異常、近期大手術、控制不良的高血壓、併用 warfarin＋aspirin 等抗血小板劑或抗凝劑，抗凝處置照樣可以是綠燈。其中 thrombocytopenia、peptic ulcer、coagulopathy、血小板低下、消化性潰瘍只在檢索到的文獻也提到出血風險時降成黃燈（caution 閘門，SAI INV-M1 (r)）；近期手術、高血壓、併用抗血小板劑、輸血／Hb 急降一律綠燈。Fix 7 沒有加規則（要醫師定，B-23、P14），只在 SAI（A-14）、規則檔開頭與綠燈畫面寫出範圍 | [verified：`ebm-rag/tests/test_fix6_known_green_scope.py::BleedingRiskScopeRecordTests`（範圍紀錄，在 e18fbfe 通過）] |
+| D24 | **常見的出血寫法仍得綠燈**（審查 r3e H-1，High，醫療安全）：「Melanotic stools since yesterday.」「Heme-positive stool on rectal exam.」「Stool OB (+).」「糞便潛血：陽性。」「大便黑色兩天。」「胃鏡後傷口仍未止血。」「吐咖啡色物一次。」「昨日腦岀血住院。」（岀＝U+5C80）「Fresh PR blood this morning.」「Wound oozing at the incision site.」在 AF＋「Start apixaban」的病例都是綠燈＋`evidence_backed=true`，Medpilot 也是 `high_grade`、`safety_review=false`。原因（審查者讀程式）：中文潛血模式不允許冒號、黑色便只有一種語序、沒有「未止血」、melanotic／melenic 離 melena 超過 1 個編輯距離、heme-positive 與 OB (+) 不在詞表、岀沒有折成出。同一類問題連續第 4 輪（r3b、r3c、r3d、r3e）：每輪加詞表，下一位審查者又找到新寫法。審查者提議結構性規則（出血字根沒被明確否定就最多黃燈），擁有者與醫師決定（P15、B-29） | [verified：2026-12-19 在 9a9f1ed 用 `contraindication_rules.find_unnegated(…, HARD_KEYWORDS)`，10 句都回空字串]；端對端綠燈 [reported：審查 r3e] |
+| D25 | **醫師明寫的抗凝禁忌，換個語序就得綠燈**（審查 r3e H-2，High，醫療安全）：字面禁忌詞只有「contraindicated for anticoagulation」「contraindication to anticoagulation」「抗凝禁忌」，所以「Anticoagulation contraindicated per neurology.」「抗凝血劑禁忌（神經科會診）。」端對端是綠燈＋`evidence_backed=true`；「DOAC contraindicated」「CI to anticoagulation」「禁用抗凝血劑」「不可使用抗凝血劑」「contraindication: anticoagulation」也不中。caution 閘門只在文獻也提到禁忌或出血風險時降黃（B-30） | [verified：同上，7 句都回空字串]；端對端 [reported：審查 r3e] |
+| D26 | **雙重否定與「一段時間內沒有」被當成否定**（審查 r3e M-1，Medium，醫療安全；和 SAI INV-M1 (e) 矛盾，缺陷在程式）：`_is_negated` 不看否定詞本身是不是又被否定，所以「not without bleeding」「never without bleeding」「不是沒有出血」「並非無出血」「No bleeding in the last 2 hours」「no bleeding x 2 days」「free of bleeding for only 2 days」都算被否定；端對端「Not without bleeding after polypectomy.」「並非無出血，昨日仍有滲。」綠燈（B-31） | [verified：同上，7 句都回空字串]；端對端 [reported：審查 r3e] |
+| D27 | **AF 例行寫法誤報橘燈**（審查 r3e M-2、SAI 稽核 r5 M-2，Medium，UX／警示疲勞，往嚴的方向）：硬閘門比對字、不分事件或風險，「HAS-BLED score 1／3」（`bled`）、「Low／high bleeding risk」「Bleeding precautions explained.」「history of bleeding diathesis」（`bleeding`）、「低出血風險」「出血風險高」（`出血`）都是橘燈，畫面理由寫「病人病史有明確禁忌或高風險（例如活動性出血）」，對這位病人是錯的；「Denies melena or hematochezia.」「否認黑便及血便。」的第二個症狀因為 or／及 結束否定範圍也是橘燈；外語否定（「sin sangrado」「keine Blutung」「pas de saignement」「senza sanguinamento」「出血なし」）不認得，橘燈。SAI 已寫出（A-16，INV-M1 (t)）；要不要改走 SAI 修訂（P4、B-32） | [verified：2026-12-19 在 9a9f1ed 用 `find_unnegated` 跑每一句，都回命中詞]；畫面 [reported：審查 r3e] |
+| D28 | Medpilot 面板（`llmebm/app/templates/index.html:171` `role="dialog"`）按 Esc 關不掉，焦點留在輸入框；可以 Tab 到 × 關閉（審查 r3e L-1，Low，無障礙；B-33） | [reported：審查 r3e] |
+| D29 | 醫師頁顯示「送出的工作站 service-master-key」：用主金鑰送出時把內部識別名稱給醫師看（審查 r3e L-2，Low，UX 文字 U4；B-34） | [reported：審查 r3e 截圖] |
 | B1 | ~~外部阻礙：新家 repo 未定~~：**已解決**，OD-14 | [verified：第 8 項原話] |
 | B2 | 外部阻礙：G11 範圍外（真供應商、臨床醫師評估、壓力測試、備份還原、SSO／RBAC） | [verified：ACCEPTANCE_CRITERIA G11] |
 | B3 | VM 版是否已上線：擁有者 2026-12-11 07:42 被問，OD-14 時說「沒在跑」（指舊版 VM 沒在網路上跑）；正式部署狀態仍未明說 | [reported：OWNER_DECISIONS] |
@@ -239,8 +281,10 @@
 ## 7. 最新測試、CI、審查分數、證據連結
 
 - 通過門檻（OD-16，2026-12-12 15:04 UTC 起）：程式審查與 SAI 稽核都要連續兩位不同的全新審查者各 **> 95**，而且沒有 Critical／High（原本 > 90；91～95 分不算通過）；目前連續次數 0。到 OD-16 為止的分數：Round 3 review a 60、b 60、c 78；SAI 稽核 r1 68、r2 80、r3 80（都是 reported，第 3 項）。[verified：`ACCEPTANCE_CRITERIA.md` Round 3「評分」、SAI 第 10 節 A-13、OD-16]
-- 評分紀錄（reported，第 3 項）：Round 3 review d **78/100**（Critical 0、High 1、Medium 2、Low 7）、SAI 稽核 r4 **92/100**（Critical 0、High 0、Medium 2、Low 5），兩者都審 7565e53；目前連續次數仍是 0。
-- Fix 7：run **49003904214**（e3f5fbb，最後一個改程式或 SAI 的 commit，含 e18fbfe）success：16 個 job 中 15 個 success，只有只報告的 pip-audit `llmebm/requirements-scan.txt` failure（orjson，D3、P7）；browser e2e（Chrome）的 test_26～30 都 PASSED，desktop widget 0 skipped。[verified：`gh api`、job log]推之前本機（Python 3.12；**本機紀錄，以 CI job log 為準**）：四組單元測試 0 failed（`tests` 1 個 skip：沒有 DISPLAY 時 e2e 模組跳過）；浮窗測試 `ROOTMEDICALS_REQUIRE_QT=1 QT_QPA_PLATFORM=offscreen` 0 skipped；瀏覽器 e2e（xvfb＋WebKitGTK，axe-core 4.14.1，埠 18441～18470，`ROOTMEDICALS_REQUIRE_E2E=1`）全部通過（原有 31＋test_26～30）；Track 1 重跑數字不變（第 9 項）。指令見第 13 項。[verified：本機實跑]
+- 評分紀錄（reported，第 3 項）：Round 3 review d **78/100**（Critical 0、High 1、Medium 2、Low 7）、SAI 稽核 r4 **92/100**（Critical 0、High 0、Medium 2、Low 5），兩者都審 7565e53（改寫後 173934c）；**Round 3 review e 72/100**（Critical 0、High 2、Medium 3、Low 3）、**SAI 稽核 r5 80/100**（原始 83，Critical 0、High 1、Medium 2、Low 3），兩者都審 9a9f1ed（2026-12-19）；目前連續次數仍是 0。程式審查分數 78 → 78 → 72 連續兩輪沒有進步，依 OD-16 停下（第 5 項第 4 點）。
+- 2026-12-19 的 CI（新分支 `commercial-grade-20261211`；改寫後）[verified：`gh api repos/SpadesZ/rootmedicals-a/actions/runs/<id>/jobs`]：run **50491446161**（9a9f1ed，review e 與 SAI 稽核 r5 審的）16/16 success；run **50490287335**（775a491，改名）16/16 success；run **49291366240**（9378f36，2026-12-14 改寫後的 HEAD，當時的分支 `claude/commercial-grade-20261211`）16/16 success。三個 run 的 pip-audit `llmebm/requirements-scan.txt` 都是 success（D3）。本次 SAI commit 的 CI 由下一個只改本文件的 commit 補上。
+- 下面 2026-12-12 的 run 都跑在改寫前的 SHA 上（換算看 SHA_MAP）；樹相同，結果仍適用。
+- Fix 7：run **49003904214**（e3f5fbb，改寫後 8231cef；當時最後一個改程式或 SAI 的 commit，含 e18fbfe，改寫後 193db0e）success：16 個 job 中 15 個 success，只有只報告的 pip-audit `llmebm/requirements-scan.txt` failure（orjson，D3、P7）；browser e2e（Chrome）的 test_26～30 都 PASSED，desktop widget 0 skipped。[verified：`gh api`、job log]推之前本機（Python 3.12；**本機紀錄，以 CI job log 為準**）：四組單元測試 0 failed（`tests` 1 個 skip：沒有 DISPLAY 時 e2e 模組跳過）；浮窗測試 `ROOTMEDICALS_REQUIRE_QT=1 QT_QPA_PLATFORM=offscreen` 0 skipped；瀏覽器 e2e（xvfb＋WebKitGTK，axe-core 4.14.1，埠 18441～18470，`ROOTMEDICALS_REQUIRE_E2E=1`）全部通過（原有 31＋test_26～30）；Track 1 重跑數字不變（第 9 項）。指令見第 13 項。[verified：本機實跑]
 - 先紅後綠的證據（Fix 7，新測試在 7565e53 的 worktree 跑；細節在 commit 訊息）[verified：本機實跑]：
   - r3d H-1（e18fbfe）：`ebm-rag/tests/test_fix7_bleeding_wordings.py` 1484 個子項失敗、13 passed（醫師路徑 `'' is not true`、Medpilot `'yellow' != 'orange'`）；`tests/test_fix5_hard_gate_phrase_table.py` 新加 96 列中 79 列失敗（另外 17 列 1.2 本來就認得）；`tests/test_fix6_green_scope_and_ui.py` 2 failed（新說明文字找不到）；e2e test_26 `'green' == 'orange'`（「Vomiting blood…」）。
   - r3d M-1、L-1、L-2、L-3、L-7（e18fbfe）：e2e test_27「使用者打字時就開了登入框」、test_28 燈號在畫面外、test_30 `'已登出' in '已登出。'`、test_29 `'-' == ''`；浮窗 W5 在 `'RootMedicals EBM 提醒 · GREEN'` 失敗。
@@ -249,7 +293,7 @@
 - 截圖（Fix 7）：repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix7/`，1280 與 390：醫師頁與 Medpilot 的「Vomiting blood」橘燈、新的綠燈範圍說明、首頁搜尋打字時的提示與按 Enter 後的登入框、Medpilot 回答開頭的燈號、改變決定後、再登入後；`fix7-axe-report.json` 每個狀態 axe-core 4.14.1 都是 0 個 critical／serious，沒有橫向捲動；桌面浮窗 9 個狀態在 `fix7/widget/`（標題沒有燈號代碼）。[verified：本次產生並看過]
 - OD-16：run **48993730089**（2177fd5，只改文件）success：16 個 job 中 15 個 success，只有只報告的 pip-audit `llmebm/requirements-scan.txt` failure（orjson，D3、P7）；run **48993993997**（7565e53）同樣結果。推之前的本機測試數只是本機紀錄，以 CI job log 為準（SAI 稽核 r4 L-3）。[verified：`gh run view`、本機實跑]
 - run **48992368408**（7d65399，Fix 6 最後一個只改本文件的 commit）success，同樣只有 orjson 那個 failure。[verified：`gh run view`]
-- CI（新家，SpadesZ/rootmedicals-a）[verified：`gh api "repos/SpadesZ/rootmedicals-a/actions/runs?branch=commercial-grade-20261211"` 與 `.../runs/<id>/jobs`，Fix 5、Fix 6 agent]：
+- CI（新家，SpadesZ/rootmedicals-a）[verified：`gh api "repos/SpadesZ/rootmedicals-a/actions/runs?branch=claude/commercial-grade-20261211"`（當時的分支名稱）與 `.../runs/<id>/jobs`，Fix 5、Fix 6 agent]：
   - Fix 6：run **48991784804**（67009ce，最後一個改程式或 SAI 的 commit，含 7010b88、0e5a76c、a3d2859）success：16 個 job 中 15 個 success，只有只報告的 pip-audit `llmebm/requirements-scan.txt` failure（orjson，D3、P7）；browser e2e（Chrome，含新的 test_23～25）與 desktop widget（0 skipped 規則）都 success。
   - run **48984758271**（9258461，review c 與 SAI 稽核 r3 審的）success：四組單元測試 × py3.11／3.12、browser e2e（Chrome）、desktop widget、pip-audit × 5 success；pip-audit `llmebm/requirements-scan.txt` failure（orjson，只報告，D3、P7）。
   - Fix 5：run **48983927312**（2a6d9d5，最後一個改程式或 SAI 的 commit）success，job 同下；run 48983048562（62eb1f7，SAI 與文件）failure：只有 browser e2e test_05（網址多了主題頁自己加的 `#slot=...`，測試的時間差），2a6d9d5 修；run **48982531342**（41d5084）success：desktop widget、browser e2e（Chrome）、四組單元測試 × py3.11／3.12 全部 success，pip-audit 只有 orjson 那個照舊 failure（D3、P7）；run **48982160651**（c291d6b）**failure**：llmebm py3.11／py3.12 的新測試 `test_fix5_medpilot_patient_gate.py::...::test_question_text_is_sent_as_case_context` import `main_ebm` 需要 jinja2，CI 沒裝（本機有裝所以沒看到）；41d5084 改成用 AST 取出函式，斷言沒改；其他 job 成功（pip-audit orjson 照舊）。run **48981190686**（5c0ffca）success。
@@ -290,7 +334,9 @@
 | **Round 3 review a** | 全新 | c5a9670 | **60**（原始 63，Critical 封頂） | 1/1/6/9 | C1 禁忌換句話（子句、中文、縮寫）繞過硬閘門→綠燈；H1 別的工作站讀得到病例 | `root-phases/reviews/rootmedicals-r3a.md`（repo 外）；狀態見第 3 項 |
 | **Round 3 review b** | 全新 | 9e1ed21 | **60**（原始 70，Critical 封頂） | 1/2/2/4 | C-1 禁忌閘門讀截短的欄位；H-1 Medpilot 問題沒過病人端閘門；H-2 出血詞表缺口 | `root-phases/reviews/rootmedicals-r3b.md`（repo 外）；狀態見第 3 項 |
 | **Round 3 review c** | 全新 | 9258461 | **78**（有 open High，上限 80） | 0/1/2/5 | H-1 錯字、OCR 空格、OCR 字母混淆讓抗凝綠燈；M-1 admin 查詢結果 axe serious；M-2 OCR 路徑在閘門前截到 700 字 | `root-phases/reviews/rootmedicals-r3c.md`（repo 外）；狀態見第 3 項 |
-| Round 3 review d | — | — | 未開始 | — | — | — |
+| **Round 3 review d** | 全新 | 7565e53（改寫後 173934c） | **78**（有 open High，上限 80） | 0/1/2/7 | H-1 常見的出血寫法（Vomiting blood、Dark stools…）綠燈；M-1 首頁搜尋打字跳出登入框；M-2 輸血／Hb 急降不改燈號 | `root-phases/reviews/rootmedicals-r3d.md`（repo 外）；狀態見第 3 項 |
+| **Round 3 review e** | 全新 | 9a9f1ed | **72**（有 open High，上限 80） | 0/2/3/3 | H-1 常見出血寫法仍綠燈（第 4 輪）；H-2 抗凝禁忌的其他語序綠燈；M-1 雙重否定；M-2 AF 例行寫法誤報橘燈；M-3 SHA 過期 | `root-phases/reviews/rootmedicals-r3e.md`（repo 外）；狀態見第 3 項 |
+| Round 3 review f | — | — | 暫停（OD-16 停止條件已觸發，等擁有者，P16） | — | — | — |
 
 - 治理稽核分數（不算進 OD-08 的產品評分）：
 
@@ -299,13 +345,15 @@
 | **SAI 稽核 r1** | 全新、唯讀 | 0bf1cd6 | **68** | 0/3/9/6 | H-1 本文件落後；H-2 INV-M1 不足；H-3 浮窗驗收較鬆 | `root-phases/reviews/sai-rootmedicals-r1.md`（repo 外）；狀態見第 3 項 |
 | **SAI 稽核 r2** | 全新、唯讀 | 9e1ed21 | **80**（原始 85，High 封頂） | 0/1/2/7 | H-1 詞表缺陷沒列為已知缺陷；M-1 9e1ed21 沒走修訂程序；M-2 OD-15 沒進決定表 | `root-phases/reviews/sai-rootmedicals-r2.md`（repo 外）；狀態見第 3 項 |
 | **SAI 稽核 r3** | 全新、唯讀 | 9258461 | **80**（原始 89，High 封頂） | 0/1/1/6 | H-1 沒寫出閘門只管出血類；M-1 Medpilot 提到出血就橘燈 | `root-phases/reviews/sai-rootmedicals-r3.md`（repo 外）；狀態見第 3 項 |
-| SAI 稽核 r4 | — | — | 未開始 | — | — | — |
+| **SAI 稽核 r4** | 全新、唯讀 | 7565e53（改寫後 173934c） | **92** | 0/0/2/5 | M-1 caution 閘門與出血風險狀態沒寫進 SAI；M-2 README 宣稱臨床驗證與醫師端 LocalOCR | `root-phases/reviews/sai-rootmedicals-r4.md`（repo 外）；狀態見第 3 項 |
+| **SAI 稽核 r5** | 全新、唯讀 | 9a9f1ed | **80**（原始 83，High 封頂） | 0/1/2/3 | H-1 改寫後 SHA 與 CI 都不在分支上、改寫沒有紀錄；M-1 OD-17／OD-18 沒進決定表；M-2 硬閘門也因風險字詞橘燈 | `root-phases/reviews/sai-rootmedicals-r5.md`（repo 外）；狀態見第 3 項 |
+| SAI 稽核 r6 | — | — | 暫停（等擁有者，P16） | — | — | — |
 
 所有分數 [reported：審查報告]。
 
 ## 8. 擁有者決定（已核准與待決）
 
-已核准。下表照抄 repo 外 `/mnt/project-files/root-phases/sai/OWNER_DECISIONS.md`（OD-01～OD-14 照 2026-12-12 08:30Z 版；OD-15 由 Fix 5 agent 2026-12-12 照抄同一檔案第 22 行；OD-16 由 OD-16 文件 agent 2026-12-12 照抄同一檔案第 23 行，決定欄譯成中文，原話照抄）；引號內是擁有者原話，日期是 UTC。[reported：協調者從擁有者訊息整理；SAI fix agent r1 照抄並核對過檔案內容]
+已核准。下表照抄 repo 外 `/mnt/project-files/root-phases/sai/OWNER_DECISIONS.md`（OD-01～OD-14 照 2026-12-12 08:30Z 版；OD-15 由 Fix 5 agent 2026-12-12 照抄同一檔案第 22 行；OD-16 由 OD-16 文件 agent 2026-12-12 照抄同一檔案第 23 行；OD-17、OD-18 由 2026-12-19 文件 agent 照抄同一檔案第 24、25 行；決定欄譯成中文，原話照抄）；引號內是擁有者原話，日期是 UTC。[reported：協調者從擁有者訊息整理；SAI fix agent r1 照抄並核對過檔案內容]
 
 | ID | 日期 | 決定 | 擁有者原話 |
 |---|---|---|---|
@@ -325,18 +373,20 @@
 | OD-14 | 2026-12-12 09:09–09:12 | 新家是 SpadesZ/rootmedicals-a，維持公開；擁有者說沒有敏感資料、舊版沒有在網路上跑 | 「先改私人再搬」「先維持公開反正沒有敏感資料」「沒在跑，照樣推」 |
 | OD-15 | 2026-12-12 12:30 | (a) 先不管 LAVA-Cowork 的新工作分支，不再提。(b) SAI 的工作通過之後，先向擁有者報告每個系統在 SAI 寫的定位，讓擁有者檢查有沒有偏離原本目標（OD-02），再請擁有者決定是否啟用。(c) 擁有者同意啟用之後，每個做實作與審查的子代理都要對齊有效的 SAI，不得跑偏。（(c) 只在啟用後生效，SAI 第 14 節 A-07；Fix 6 把這一欄從英文改成中文，原話照舊，SAI 稽核 r3 L-2） | 「先不管那lava新分支 sai搞定後你先跟我講他的定位我看一下有沒有跟原本目標偏移 我同意啟用後其他子代理要對齊sai不要跑偏」 |
 | OD-16 | 2026-12-12 15:04 UTC | 通過門檻提高：程式審查與 SAI 稽核都要連續兩位不同的全新審查者各 > 95，而且沒有 Critical／High（原本 > 90）；91～95 分不再算通過。取消 5 輪上限：繼續修，但某個 repo 連續兩輪沒有任何進步就停下回報。不得降低這個門檻。（ACCEPTANCE_CRITERIA 兩處評分規則與 SAI 第 10 節已照改，SAI A-13；原話核准的是門檻本身，SAI 整體仍待 Owner Gate） | 「改成95分」 |
+| OD-17 | 2026-12-14（擁有者在主頻道說，由主頻道的 Claude 轉述） | 推上 GitHub 的東西都不得有 AI 署名：沒有 AI 作者或提交者、沒有 Co-Authored-By、沒有「Generated with Claude Code」。主頻道隨後改寫了四個 repo 工作分支的歷史（檔案樹相同，SHA 全變；本 repo 的對照表 `docs/commercial-grade/SHA_MAP_2026-12-14.md`）。（SAI 第 12 節照錄、第 13 節 PB-12 提議，A-15） | 「以後所有推上GitHub的都不準有Ai署名」 |
+| OD-18 | 2026-12-19 12:57 UTC | 檢查每個 commit 的作者與提交者，把任何 AI 身分改成擁有者；把工作分支改名，名稱不再含「claude」（新分支 `commercial-grade-20261211`；舊分支保留到擁有者同意刪除）；然後繼續第 5 輪審查。原話是回答協調者的提議（檢查作者並改分支名稱），被同意的就是這個提議。（SAI 第 12 節照錄，A-15） | 「同意 改完就可以開始你剛剛要做的動作了」 |
 
 待決：
 
 | # | 問題 | 誰在等 | 標記 |
 |---|---|---|---|
 | P1 | ~~新家~~：**已決定**，OD-14 | — | [verified：上表原話] |
-| P2 | 是否啟用 SAI v0.1.4-proposed（含修訂 A-01～A-13），以及 PB-01（只是決策輔助、不寫回 HIS、不開醫囑）、PB-11（DynaMed）是否一起核准 | 所有後續工作 | [verified：未啟用] |
+| P2 | 是否啟用 SAI v0.1.6-proposed（含修訂 A-01～A-16），以及 PB-01（只是決策輔助、不寫回 HIS、不開醫囑）、PB-11（DynaMed）、PB-12（commit／PR 不得有 AI 署名）是否一起核准。〔前一版寫 v0.1.4-proposed（A-01～A-13）是錯的，SAI 稽核 r5 M-1；稽核當時的候選是 v0.1.5-proposed（A-01～A-14），本次改了 SAI 所以是 v0.1.6-proposed；之後版本變了要跟著改〕 | 所有後續工作 | [verified：`docs/SAI.md` 第 0 節，未啟用] |
 | P3 | 正式部署（VM 版）是否已上線：OD-14 說舊版「沒在跑」，正式部署未明說 | 部署 | [reported] |
-| P4 | REPORT 第 5 節第 9～38 項的臨床與營運行為改變，逐項確認（綠燈更嚴、稽核寫不進去就不給結果、Medpilot 低等級證據照顯示並標示等）。**新增（A-01）**：禁忌規則改成「看不懂的否定與不確定語氣都算有」，所以「排除出血」「需排除顱內出血」「bleeding ruled out」這類寫法現在會變橘燈，比以前更常出現橘燈。**新增（A-08，Fix 5）**：病歷欄位超過畫面長度（S、O、P 360 字，A 260 字）被截短時不再給綠燈（至少黃燈「需確認」）；Medpilot 問題描述有禁忌的病人時是橘燈；詞表加字根後，「hemorrhagic」「hematoma」等字串在任何位置出現都算（例如「nonhemorrhagic stroke」也會變橘燈，往安全的方向錯）。**新增（A-10，Fix 6）**：核心字 1 個編輯距離的錯字、OCR 字母混淆、中文字之間的空白、until／since 之後的出血、「no further／new bleeding」現在都是橘燈；綠燈畫面多一段「綠燈不代表沒有禁忌……只檢查出血與過敏性休克……」的說明。**新增（A-11，SAI 稽核 r3 M-1）**：Medpilot 的問題只要提到出血（包括一般文獻問題，例如「Does apixaban cause less major bleeding than warfarin in AF?」）就是橘燈，訊息說偵測到病人端禁忌，其實問題沒描述病人（D22）；要不要只在問題描述病人時才算、或改訊息，請擁有者一起確認（B-24）。**新增（A-14，Fix 7）**：血字共現、中文部位字＋血、外語出血詞、字中空白與 8 當 b 現在都是橘燈，所以會多出一些往嚴方向的橘燈，例如服鐵劑的人寫「dark stools」；量測字（blood pressure、blood glucose、blood culture）不算。綠燈說明改成分開出血事件與出血風險。**審查 r3d M-2**：輸血、Hb 急降要不要至少黃燈，請擁有者與醫師一起定（B-20） | 臨床 | [reported：REPORT 第 5 節；A-01 行為 verified：`ebm-rag/tests/test_sai_r1_contraindication_invariant.py::FailTowardOrangeTests`] |
+| P4 | REPORT 第 5 節第 9～38 項的臨床與營運行為改變，逐項確認（綠燈更嚴、稽核寫不進去就不給結果、Medpilot 低等級證據照顯示並標示等）。**新增（A-01）**：禁忌規則改成「看不懂的否定與不確定語氣都算有」，所以「排除出血」「需排除顱內出血」「bleeding ruled out」這類寫法現在會變橘燈，比以前更常出現橘燈。**新增（A-08，Fix 5）**：病歷欄位超過畫面長度（S、O、P 360 字，A 260 字）被截短時不再給綠燈（至少黃燈「需確認」）；Medpilot 問題描述有禁忌的病人時是橘燈；詞表加字根後，「hemorrhagic」「hematoma」等字串在任何位置出現都算（例如「nonhemorrhagic stroke」也會變橘燈，往安全的方向錯）。**新增（A-10，Fix 6）**：核心字 1 個編輯距離的錯字、OCR 字母混淆、中文字之間的空白、until／since 之後的出血、「no further／new bleeding」現在都是橘燈；綠燈畫面多一段「綠燈不代表沒有禁忌……只檢查出血與過敏性休克……」的說明。**新增（A-11，SAI 稽核 r3 M-1）**：Medpilot 的問題只要提到出血（包括一般文獻問題，例如「Does apixaban cause less major bleeding than warfarin in AF?」）就是橘燈，訊息說偵測到病人端禁忌，其實問題沒描述病人（D22）；要不要只在問題描述病人時才算、或改訊息，請擁有者一起確認（B-24）。**新增（A-14，Fix 7）**：血字共現、中文部位字＋血、外語出血詞、字中空白與 8 當 b 現在都是橘燈，所以會多出一些往嚴方向的橘燈，例如服鐵劑的人寫「dark stools」；量測字（blood pressure、blood glucose、blood culture）不算。綠燈說明改成分開出血事件與出血風險。**審查 r3d M-2**：輸血、Hb 急降要不要至少黃燈，請擁有者與醫師一起定（B-20）。**新增（A-16，SAI 稽核 r5 M-2、審查 r3e M-2）**：硬閘門比對字、不分事件或風險，病歷寫「HAS-BLED score 1」「Low bleeding risk」「Bleeding precautions explained」「出血風險」這類 AF 抗凝病歷的例行寫法也是橘燈，「Denies melena or hematochezia」「否認黑便及血便」的第二個症狀也算有出血，外語否定（「sin sangrado」「keine Blutung」）不認得；往嚴的方向錯，但會造成警示疲勞（D27）。要不要排除評分名稱與風險敘述、讓 or／及 連接的同類症狀留在否定範圍內，請擁有者與醫師一起確認（B-32；不能讓真正的出血事件變綠燈） | 臨床 | [reported：REPORT 第 5 節；A-01 行為 verified：`ebm-rag/tests/test_sai_r1_contraindication_invariant.py::FailTowardOrangeTests`] |
 | P5 | llmebm Master Checklist 的「唯一完成定義」和 ACCEPTANCE_CRITERIA 的關係（SAI OC-05）；在那之前兩者都不得放寬 | — | [proposed] |
 | P6 | 燈號 gray 的意思：程式已統一成「無法判讀」，處理中另用 pending；依據是 F8 與 G6（r3a M2），SAI OC-03 已關閉。擁有者如果要別的意思可以推翻 | UX | [proposed] |
-| P7 | 是否接受 orjson 漏洞暫時無解（只在掃描用需求檔；r3a L6 延後） | — | [proposed] |
+| P7 | 是否接受 orjson 漏洞暫時無解（只在掃描用需求檔；r3a L6 延後）。**2026-12-19 更新**：2026-12-14 起 pip-audit 沒有回報（D3，原因 unknown），請擁有者決定要不要把 r3a L6 關閉，或等查出原因再關 | — | [proposed] |
 | P8 | confused deputy（REPORT 第 5 節第 24 項）：主題閱讀頁要不要登入 | — | [reported] |
 | P9 | UX 速度目標 p50／p95 的數值 | UX | [reported：UX_BENCHMARK 第 4 節] |
 | P10 | ICD-10 正式主檔的來源與授權（SAI 第 5 節引用這裡）；目前缺 ICD 時醫師頁說要補什麼（r3a M1），但主檔本身沒有定 | 臨床、資料 | [reported：SAI 第 5 節] |
@@ -344,6 +394,9 @@
 | P12 | **啟用前**：向擁有者報告每個系統在 SAI 寫的定位，讓擁有者檢查有沒有偏離原本目標（OD-15 (b)）。Rootmedicals 的定位在 SAI 第 1 節（OD-02 醫療旗艦、EBM 臨床決策輔助） | 擁有者（協調者報告）；P2 的前置步驟 | [verified：OD-15 原話] |
 | P13 | 出血片語表（`tests/fixtures/hard_gate_bleeding_phrases.tsv`）與「不在範圍」的項目（數值檢驗值、正確否定的寫法）要不要由臨床醫師審閱與補充（G11 類，B-12、B-21） | 臨床 | [proposed] |
 | P14 | **禁忌硬閘門的範圍**（SAI 稽核 r3 H-1、A-10）：閘門只管出血與過敏性休克，懷孕、機械瓣、嚴重腎／肝功能不全、一般藥物過敏、藥物交互作用都不檢查（D21）。請擁有者決定：(a) 這個範圍在啟用前可不可以接受；(b) 綠燈畫面的說明這樣寫可不可以（Fix 7 起：「綠燈不代表沒有禁忌。系統的禁忌檢查只認得詞表裡的出血寫法，只看病歷已寫出的出血事件與過敏性休克；出血風險（潰瘍、血小板低、凝血異常、近期手術、併用抗血小板或抗凝劑）、檢驗數值（Hb、血小板、INR）、懷孕、機械瓣膜、腎或肝功能不全、一般藥物過敏與藥物交互作用都沒有檢查。請醫師自己核對病史。」；舊文字「只認得常見寫法」審查 r3d 說說得太多）；(c) 要不要請醫師定藥物特定的禁忌規則或改用 HIS 結構化禁忌欄位（B-23，G11 類）；(d) 出血「風險」狀態（D23）要不要進硬閘門或 caution 閘門，caution 閘門要不要不再依賴文獻內容（SAI 稽核 r4 M-1，B-23） | 擁有者、臨床 | [proposed] |
+| P15 | **出血類寫法要不要改成結構性規則**（審查 r3e H-1，同一類問題連續第 4 輪）：審查者提議在病人端加「不認得就不給綠燈」的第三層：只要出現出血相關字根（至少 blood、heme、hem[ao]、haem、melan、melen、occult、OB／O.B.（要字界）、guaiac、ooz、transfus、PRBC、spotting、血、岀、止血、黑色＋便）而規則判不出是「明確否定」，就最多黃燈並寫「病歷提到可能的出血字詞，請覆核」；另把審查者的 10 句加進片語表、加性質測試。這會讓黃燈變多（例如量測或一般敘述也會碰到字根），屬臨床行為改變，請擁有者與臨床醫師一起決定要不要做、字根清單與黃燈文字怎麼定；同時決定 H-2（抗凝詞＋禁忌詞同子句不論語序都算硬禁忌，D25、B-30）與 M-1（雙重否定，D26、B-31）的修法。只能讓燈號變嚴，修正要附先紅測試並走 SAI 修訂 | 擁有者、臨床 | [proposed：審查 r3e 的建議] |
+| P16 | **Rootmedicals 的修正循環要不要繼續**（OD-16 停止條件 2026-12-19 觸發：程式審查 78 → 78 → 72 連續兩輪沒有進步）：繼續就開 Fix 8（修 D24～D29 與審查 r3e 的其他發現）再請全新審查者；不繼續就把目前狀態當交付，等擁有者 audit。通過門檻 > 95 不變（OD-16，不得降低） | 擁有者 | [verified：OD-16 原話；分數 reported] |
+| P17 | 刪舊分支 `claude/commercial-grade-20261211`（遠端指向改寫後的 9378f36，和新分支的歷史相同）；OD-18 說保留到擁有者同意刪除。agent 不刪 | 擁有者 | [verified：`git ls-remote origin`，2026-12-19] |
 
 ## 9. 研究結果（含負面結果）
 
@@ -380,7 +433,7 @@
 | B-06 | p50／p95 量測與目標 | Proposed（目標值待擁有者，P9） | UX_BENCHMARK 第 4 節 |
 | B-07 | 2～3 位醫師用真畫面計時 | Deferred（需要擁有者安排醫師，G11 類） | UX_BENCHMARK 第 4 節 |
 | B-08 | 整庫合成資料掃描測試 | Proposed | SAI INV-M8 |
-| B-09 | 統一 gray 燈號語意（網頁與桌面浮窗） | Approved for implementation（F8、G6）→ 已實作（0bf1cd6），測試在 CI desktop widget job 跑；review b、review c 都沒有對 gray 提出發現，但兩次都有 High 以上的其他發現，Round 3 還沒通過，所以仍是「已實作，待審」，不是 Implemented and verified | SAI OC-03；r3a M2 |
+| B-09 | 統一 gray 燈號語意（網頁與桌面浮窗） | Approved for implementation（F8、G6）→ 已實作（0bf1cd6），測試在 CI desktop widget job 跑；review b、review c 都沒有對 gray 提出發現，但兩次都有 High 以上的其他發現，Round 3 還沒通過，所以仍是「已實作，待審」，不是 Implemented and verified。2026-12-19：review d、review e 也沒有對 gray 提出發現，但兩次都有 High，Round 3 沒有通過，循環依 OD-16 停下，所以仍是「已實作，待審」 | SAI OC-03；r3a M2 |
 | B-10 | session 撤銷表跨行程（多 worker） | Proposed | REPORT 第 5 節第 22 項 |
 | B-11 | 修 confused deputy（主題頁要不要登入） | Deferred（擁有者決定，P8） | REPORT 第 5 節第 24 項 |
 | B-12 | 臨床醫師參與的真實評估 | Deferred（G11） | ACCEPTANCE_CRITERIA G11 |
@@ -389,7 +442,7 @@
 | B-15 | Medpilot 只有低等級證據時改成拒答 | Hypothesis（擁有者決定） | REPORT 第 5 節第 33 項 |
 | B-16 | 安全閘門**只**讀原文、LLM 改寫只給檢索用（比現在的聯集更嚴） | Proposed。**重新評估（SAI fix r1，因 r3a C1）**：C1 的繞過發生在原文本身，不是改寫，所以 B-16 擋不到 C1；它擋的是另一種風險（改寫把原文沒有的否定帶進來），仍值得做，優先序不變 | 審查 r2 NEW-1「Better」；r3a C1 |
 | B-17 | 在 Rootmedicals 做 NOUS Track 1 的 A／B 組（不只 E 組基準） | Deferred（OD-03；先在 Roothinks 做 EXP-PTSC-T1-001） | product blueprint、OWNER_DECISIONS |
-| B-18 | 原始病歷安全閘門（NEW-1）與支持規則（NEW-2）的修正 | Approved for implementation → 已實作；r3a 審過找到 C1，Fix 4 修；review b 又找到 C-1（截短）、H-1（Medpilot）、H-2（詞表），Fix 5 修；review c 又找到 H-1（錯字、OCR 空格與字母混淆）與 M-2（OCR 路徑截短），Fix 6 修；待 review d 才算 Implemented and verified | 審查 r2；fix3 報告；r3a |
+| B-18 | 原始病歷安全閘門（NEW-1）與支持規則（NEW-2）的修正 | Approved for implementation → 已實作；r3a 審過找到 C1，Fix 4 修；review b 又找到 C-1（截短）、H-1（Medpilot）、H-2（詞表），Fix 5 修；review c 又找到 H-1（錯字、OCR 空格與字母混淆）與 M-2（OCR 路徑截短），Fix 6 修；review d 又找到 H-1（常見白話寫法），Fix 7 修；review e（2026-12-19）又找到 H-1（別的常見寫法）、H-2（抗凝禁忌的其他語序）與 M-1（雙重否定），沒有修（OD-16 停下，P15、P16）。仍是「已實作，待審」，不是 Implemented and verified | 審查 r2；fix3 報告；r3a |
 | B-19 | 禁忌判斷改用 NegEx／ConText 式的斷言分析（觸發詞、終止詞、範圍），或讓 HIS 傳結構化的病史與禁忌欄位，取代關鍵字表 | Proposed（不會讓閘門變鬆：A-01 規定只能把燈號往橘改） | r3a C1「Better」；RJ-11 |
 | B-20 | 數值型檢驗值的硬閘門（Hb 急降、血小板很低、INR 過高；審查 r3d M-2 再提：輸血、Hb 急降至少黃燈）與 Medpilot 命中禁忌時改寫答案第一句（D19、D20） | Proposed（臨床門檻要擁有者與醫師定，G11；只能把燈號往嚴改） | 審查 r3b 探針（Fix 5 重跑仍綠燈）；Fix 5 截圖 |
 | B-21 | 出血片語表交給臨床醫師審閱與補充；表只增不減 | Deferred（需要醫師，G11；P13） | 審查 r3b H-2、SAI 稽核 r2 H-1 |
@@ -399,7 +452,13 @@
 | B-25 | 未修的審查發現（Fix 6 backlog）：r3c L-1 admin Query Tester 的 filters／top_k 和醫師路徑不同（要改查詢介面或從病例紀錄重跑）；r3c L-3 390 寬上傳頁檔案列截斷（D5，要重排版面）；r3c L-4 Medpilot 橘燈第一句（D20、B-20，臨床文字要擁有者與醫師定）；r3c L-5 主題頁與 admin 頁英文（D13、B-14、B-22，整頁翻譯）。都是 Low，不是一兩行的改動 | Deferred（理由寫在各項） | 審查 r3c L-1、L-3、L-4、L-5 |
 | B-26 | 稽核雜湊鏈的 head hash 定期記到別處（或每日簽章），讓刪掉尾端幾筆也驗得出來；文件寫明做法（D9；SAI 第 7 節已有 proposed 的「record_hash 定期匯出」） | Proposed（Low；要改兩份 `audit_chain.py` 與部署流程，要擁有者決定記到哪裡，不是一兩行） | 審查 r3d L-4 |
 | B-27 | e2e 的上傳擷取：把 lit_pipeline 各步驟寫死的 `ebm-rag/data/working/process/<id>/` 改成跟狀態 API 同一個可設定的根目錄，`tests/e2e/launch_service.py` 指到暫存資料夾，並加「擷取失敗 → 畫面顯示失敗」與「擷取完成」的 e2e（D5） | Deferred（Low；要改 lit_pipeline 多個檔案與 orchestrator，不是一兩行；Fix 7 先把 launch_service.py 開頭改成實情） | 審查 r3d L-5 |
-| B-28 | 未修的審查發現（Fix 7 backlog）：r3d L-6 管理後台、主題頁（Follow、Share、No content…）、首頁搜尋提示與上傳失敗訊息是英文（D13、B-14、B-25，整頁翻譯不是一兩行）；r3d M-2 見 B-20（臨床門檻要擁有者與醫師定，G11） | Deferred（理由寫在各項） | 審查 r3d L-6、M-2 |
+| B-28 | 未修的審查發現（Fix 7 backlog）：r3d L-6 管理後台、主題頁（Follow、Share、No content…）、首頁搜尋提示與上傳失敗訊息是英文（D13、B-14、B-25，整頁翻譯不是一兩行）；r3d M-2 見 B-20（臨床門檻要擁有者與醫師定，G11） ；審查 r3e L-3（2026-12-19）同一類，併入 | Deferred（理由寫在各項） | 審查 r3d L-6、M-2；審查 r3e L-3 |
+| B-29 | **出血類寫法的結構性規則**（D24）：病人端文字有出血相關字根、而規則判不出是明確否定時最多黃燈，加片語表列（審查 r3e 的 10 句）與「含字根又沒被明確否定的句子都不是綠燈」的性質測試；「岀」在 `normalize_text` 折成「出」；中文潛血模式允許 `[\s:：-]*` | Proposed（擁有者與醫師決定，P15；只能把燈號往嚴改；要走 SAI 修訂並附先紅測試） | 審查 r3e H-1 |
+| B-30 | 抗凝詞（抗凝（血）（劑）、anticoagula*、DOAC、NOAC、warfarin、heparin）與禁忌詞（禁忌、禁用、不可使用、contraindicat*、CI）在同一子句、不論先後就算硬禁忌，否定規則照舊；片語表與性質測試（兩種語序 × 常見藥名）（D25） | Proposed（P15；只能往嚴） | 審查 r3e H-2 |
+| B-31 | 否定詞前面緊接另一個否定（not、never、no、不是、並非、非、並不是）時視為不否定；命中詞後面同一子句有 in the last、for (only) N、x N (days／hrs)、過去 N、這 N 天時重開範圍（同 until／since）（D26） | Proposed（P15；修的是程式與 INV-M1 (e) 的矛盾，往嚴） | 審查 r3e M-1 |
+| B-32 | 誤報橘燈的處理（D27）：HAS-BLED／HASBLED 當量表名稱、bleeding risk／precautions／score／diathesis assessment 這類「風險／評估」用語不進硬閘門（可進 caution）；否定範圍內 or／and／及／或 連接的同類症狀留在範圍內；外語否定詞要不要認 | Proposed（P4；只能經 SAI 修訂，不能讓真正的出血事件變綠燈，test_12、test_26 與片語表要繼續過） | 審查 r3e M-2、SAI 稽核 r5 M-2 |
+| B-33 | Medpilot 面板按 Esc 關閉，焦點還給 `medpilot-fab`（D28） | Proposed（Low，一兩行；循環停下所以沒修，P16） | 審查 r3e L-1 |
+| B-34 | 醫師頁顯示工作站的顯示名稱，主金鑰顯示「系統測試」或不在醫師頁顯示（D29） | Proposed（Low；循環停下所以沒修，P16） | 審查 r3e L-2 |
 
 ## 11. 被否決的做法與理由
 
@@ -593,7 +652,7 @@
 **對齊有效 SAI（提議，2026-12-12，等 Owner Gate；SAI 修訂 A-07，依據 OD-15 (c)）**：擁有者核准啟用本 SAI 之後，每一個做實作或審查的代理（含子代理、修正者、審查者）都要先照本項下面的接手順序讀**有效的** SAI，再開始工作，工作內容要對齊它。發現程式、文件、測試或任務說明和有效 SAI 不一致時，只能二選一：當成缺陷修正（附先紅的測試），或寫成提議的 SAI 修訂交給擁有者；**不得默默改變行為或規格**，也不得放寬條件。啟用前，這條規則和本 SAI 一樣只是提議。擁有者原話（2026-12-12 12:30）：「我同意啟用後其他子代理要對齊sai不要跑偏」。
 
 接手順序（擁有者規則第 6 節）：
-1. 讀 `docs/SAI.md`（v0.1.5-proposed，候選，未啟用）與它引用的 `docs/commercial-grade/ACCEPTANCE_CRITERIA.md`。
+1. 讀 `docs/SAI.md`（v0.1.6-proposed，候選，未啟用）與它引用的 `docs/commercial-grade/ACCEPTANCE_CRITERIA.md`。
 2. 讀本文件。
 3. 確認分支與 SHA：`git fetch origin && git rev-parse origin/commercial-grade-20261211`，和第 2 項的記錄比對（最後一個改程式或 SAI 的 commit，加上列出的只改文件的 commit）；不同就回報並用證據更新本文件。查 SAI 的 SHA 要完整歷史（第 1 項）。`git remote -v` 要指向 SpadesZ/rootmedicals-a。
 4. 看第 8 項待決事項與第 4 項寫入權。
@@ -618,7 +677,7 @@ python ebm-rag/rag_core/common/audit_chain.py verify <audit.jsonl>              
 - 證據在哪：CI run（第 7 項）；審查與 fix 報告在 repo 外 `/mnt/project-files/root-phases/`；截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/`；條件與 UX 文件在 `docs/commercial-grade/`（桌面浮窗是 `UX_TASKS.md` T9 與 W1～W7）。
 - 環境變數與部署：`env-profiles/README.md`、`docs/commercial-grade/HANDOFF.md` 第 4 節。
 - 瀏覽器 e2e 的埠可以用 `ROOTMEDICALS_E2E_PORT_RANGE=低-高`（例如 `18410-18499`）限制在指定範圍（`tests/e2e/harness.py`，Fix 6）。
-- 規則提醒：不合併、不推 main、不開 PR、不 force push；不對任何 LAVA-Cowork repo 寫入（OD-13）；不放病歷、金鑰；新模型欄位要加白名單與測試；共用檔案（service_auth、auth_fetch、body_limit、audit_chain、contraindication_rules，清單在 SAI 第 3 節）要一起改；SAI 只能加 proposed 修訂，啟用只有擁有者能做。
+- 規則提醒：不合併、不推 main、不開 PR、不 force push（唯一的例外是 2026-12-14 主頻道依擁有者規則 OD-17 為了拿掉 AI 署名改寫歷史並強制推送，擁有者授權；之後照舊不准）；commit 與 PR 不得有 AI 署名，作者與提交者都要是擁有者帳號（OD-17、SAI PB-12）；不對任何 LAVA-Cowork repo 寫入（OD-13）；不放病歷、金鑰；新模型欄位要加白名單與測試；共用檔案（service_auth、auth_fetch、body_limit、audit_chain、contraindication_rules，清單在 SAI 第 3 節）要一起改；SAI 只能加 proposed 修訂，啟用只有擁有者能做。
 
 ### 舊 SHA 與本 repo SHA 對照（2026-12-12 搬移）
 
@@ -636,11 +695,15 @@ python ebm-rag/rag_core/common/audit_chain.py verify <audit.jsonl>              
 
 [verified：`git ls-tree` 比對，兩邊樹相同（docs/assets 除外）]
 
+本表右欄是 2026-12-12 搬移後的 SHA，2026-12-14 又被改寫（ca4cefa→adbb48d、ef554b4→c4748c2、7744e10→d713114、ba2120f→7e5e59a、cb22dba→1ad1512、fc888ba→8ed54ac、66d961f→9d0c56a）；完整的改寫前→改寫後對照看 `docs/commercial-grade/SHA_MAP_2026-12-14.md`。[verified：tree 比對，2026-12-19]
+
 ## 14. 最後驗證時間
 
-- **2026-12-12 17:35Z 左右（UTC）**，Fix 7 agent，在 `commercial-grade-20261211`（SpadesZ/rootmedicals-a），基於 7565e53。最後一個改程式或 SAI 的 commit 是 e3f5fbb（前面是程式 commit e18fbfe），CI run 49003904214 success（17:27:57Z 建立、17:30:28Z 結束）；之後只多一個補這些紀錄的本文件 commit。驗證內容：本機四組單元測試、浮窗測試（0 skipped）、瀏覽器 e2e（xvfb＋WebKitGTK，含 test_26～30）、新測試在 7565e53 的先紅後綠、審查 r3d 的全部探針與 SAI r4 的出血風險探針、Track 1 重跑（17:08Z）、Fix 7 截圖與 axe-core 4.14.1、OD-16 在 SAI 第 10、12 節與 ACCEPTANCE_CRITERIA 都還在（> 95，沒有降低）。[verified]
-- 2026-12-12 15:50Z 左右（UTC），OD-16 文件 agent（歷史），在 `commercial-grade-20261211`（SpadesZ/rootmedicals-a），基於 7d65399（CI run 48992368408 success，15:35:51Z 建立）。只改文件：SAI v0.1.4-proposed（A-13）、ACCEPTANCE_CRITERIA 兩處評分規則、本文件第 1、2、4、5、7、8、13、14 項；程式沒改。最後一個改程式或 SAI 的 commit **2177fd5**（CI run 48993730089 success，15:49:20Z 建立、15:51:24Z 結束）。驗證內容：OD-16 列照抄自 repo 外 `OWNER_DECISIONS.md` 第 23 行；全 repo 搜尋「> 90／>90／低於 90／超過 90」等門檻寫法都已改成 > 95 或標成已取代（OD-08 的歷史列保留並註明被 OD-16 取代）；推之前本機四組單元測試（Python 3.12，第 7 項）；CI run 48993730089 的每個 job（`gh run view`）。之後只多一個補這些紀錄的本文件 commit。[verified]
-- 2026-12-12 15:36Z 左右（UTC），Fix 6 agent（歷史），在 `commercial-grade-20261211`（SpadesZ/rootmedicals-a），最後一個改程式或 SAI 的 commit 67009ce（CI run 48991784804 success，15:30:12Z 建立）。驗證內容：本機四組測試、浮窗兩個測試檔（0 skipped）、瀏覽器 e2e 31 個（xvfb＋WebKitGTK）、新測試在 9258461 的先紅後綠、審查者 r3c 的全部探針與 SAI r3 的範圍探針、Track 1 重跑（15:26Z）、Fix 6 截圖與 axe-core 4.14.1、CI run 48984758271 與 48991784804 的每個 job（`gh api`）、SAI 與本文件的 file::test 引用都存在（自寫檢查腳本）。[verified]
+- **2026-12-19 13:53Z 左右（UTC）**，2026-12-19 文件 agent（本次），在 `commercial-grade-20261211`（SpadesZ/rootmedicals-a），基於 9a9f1ed（CI run 50491446161 16/16 success）。只改文件：SAI v0.1.6-proposed（A-15、A-16）、本文件第 1～8、10、13、14 項、ACCEPTANCE_CRITERIA G1 的註記、`docs/commercial-grade/SHA_MAP_2026-12-14.md`、REPORT、HANDOFF；程式沒改。驗證內容：文件提到的每個 SHA 都查過（51 列改寫前→改寫後用 `git rev-parse <sha>^{tree}` 比對相等、新 SHA 都是 HEAD 的祖先；45 個舊家 commit 沒有對應）；CI run 49291366240、50490287335、50491446161 的每個 job（`gh api`）；SAI 稽核 r5 M-2、L-3 與審查 r3e H-1、H-2、M-1、M-2 的探針用 `contraindication_rules.find_unnegated`／`has_unnegated`／`find_hard_flag` 在 9a9f1ed 重跑（只讀程式，沒改）；OD-17、OD-18 照抄自 repo 外 `OWNER_DECISIONS.md` 第 24、25 行；推之前本機四組單元測試（Python 3.12）；`git log origin/main..HEAD` 的作者、提交者與訊息沒有 AI 署名；公開 repo 的秘密掃描。最後一個改程式或 SAI 的 commit 是本次的 SAI commit，它的 SHA 與 CI 由之後只改本文件的 commit 補上。[verified]
+- 2026-12-19 13:00Z 左右（UTC），改名 agent（歷史）：檢查 108 個 commit 的作者與提交者都是擁有者帳號、訊息沒有 AI 署名；開新分支 `commercial-grade-20261211`（從改寫後的 9378f36）；commit 775a491（CI run 50490287335 16/16 success）與 9a9f1ed（CI run 50491446161 16/16 success）。前一版只把這段寫在本文件開頭，沒有寫進本項（SAI 稽核 r5 H-1）。[reported：本文件開頭與 commit 訊息；CI verified：2026-12-19 文件 agent `gh api`]
+- 2026-12-12 17:35Z 左右（UTC），Fix 7 agent（歷史；SHA 是改寫前的），在 `claude/commercial-grade-20261211`（當時的分支名稱；SpadesZ/rootmedicals-a），基於 7565e53。最後一個改程式或 SAI 的 commit 是 e3f5fbb（前面是程式 commit e18fbfe），CI run 49003904214 success（17:27:57Z 建立、17:30:28Z 結束）；之後只多一個補這些紀錄的本文件 commit。驗證內容：本機四組單元測試、浮窗測試（0 skipped）、瀏覽器 e2e（xvfb＋WebKitGTK，含 test_26～30）、新測試在 7565e53 的先紅後綠、審查 r3d 的全部探針與 SAI r4 的出血風險探針、Track 1 重跑（17:08Z）、Fix 7 截圖與 axe-core 4.14.1、OD-16 在 SAI 第 10、12 節與 ACCEPTANCE_CRITERIA 都還在（> 95，沒有降低）。[verified]
+- 2026-12-12 15:50Z 左右（UTC），OD-16 文件 agent（歷史），在 `claude/commercial-grade-20261211`（當時的分支名稱；SpadesZ/rootmedicals-a），基於 7d65399（CI run 48992368408 success，15:35:51Z 建立）。只改文件：SAI v0.1.4-proposed（A-13）、ACCEPTANCE_CRITERIA 兩處評分規則、本文件第 1、2、4、5、7、8、13、14 項；程式沒改。最後一個改程式或 SAI 的 commit **2177fd5**（CI run 48993730089 success，15:49:20Z 建立、15:51:24Z 結束）。驗證內容：OD-16 列照抄自 repo 外 `OWNER_DECISIONS.md` 第 23 行；全 repo 搜尋「> 90／>90／低於 90／超過 90」等門檻寫法都已改成 > 95 或標成已取代（OD-08 的歷史列保留並註明被 OD-16 取代）；推之前本機四組單元測試（Python 3.12，第 7 項）；CI run 48993730089 的每個 job（`gh run view`）。之後只多一個補這些紀錄的本文件 commit。[verified]
+- 2026-12-12 15:36Z 左右（UTC），Fix 6 agent（歷史），在 `claude/commercial-grade-20261211`（當時的分支名稱；SpadesZ/rootmedicals-a），最後一個改程式或 SAI 的 commit 67009ce（CI run 48991784804 success，15:30:12Z 建立）。驗證內容：本機四組測試、浮窗兩個測試檔（0 skipped）、瀏覽器 e2e 31 個（xvfb＋WebKitGTK）、新測試在 9258461 的先紅後綠、審查者 r3c 的全部探針與 SAI r3 的範圍探針、Track 1 重跑（15:26Z）、Fix 6 截圖與 axe-core 4.14.1、CI run 48984758271 與 48991784804 的每個 job（`gh api`）、SAI 與本文件的 file::test 引用都存在（自寫檢查腳本）。[verified]
 - 2026-12-12 14:20Z 左右（UTC），Fix 5 agent（歷史）：最後一個改程式或 SAI 的 commit 2a6d9d5（CI run 48983927312 success），紀錄在 9258461（14:19:46Z）；前一版寫 14:05Z，早於它聲稱驗證過的 2a6d9d5（14:11:20Z），SAI 稽核 r3 L-2。[reported：SAI 稽核 r3 讀 `git log`]
 - 2026-12-12 12:10Z 左右（UTC），SAI fix agent r1（歷史），程式與文件 HEAD c233e0b；9e1ed21（12:56Z）之後到 Fix 5 之前沒有驗證紀錄（SAI 稽核 r2 M-1）。[reported]
 - 2026-12-12，Round 3 Fix 4 agent（歷史）：本機四組測試與瀏覽器 e2e（WebKitGTK）、CI run 48965188037、Fix 4 截圖。[reported]

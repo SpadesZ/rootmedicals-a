@@ -295,6 +295,15 @@ Round 3 review d（78/100，有 open High，上限 80）與 SAI 稽核 r4（92/1
 沒修（PROJECT_STATE 第 10 項 B-20、B-26～B-28）：r3d M-2 輸血／Hb 急降（臨床門檻要擁有者與醫師定）、L-4 雜湊鏈 head hash 定期記到別處、L-5 e2e 上傳擷取路徑與失敗測試、L-6 英文頁面。
 本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e（WebKitGTK，含 test_26～30）全過；Track 1 E 組數字不變。CI 與最後 HEAD 看 PROJECT_STATE 第 2、7 項。截圖與 axe-core 4.14.1 結果在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix7/`（1280 與 390，0 個 critical／serious）。
 
+### Rootmedicals 2026-12-19：只改文件（SHA 對照與狀態；SAI v0.1.6-proposed）
+
+Round 3 review e（72/100，有 open High）與 SAI 稽核 r5（80/100，有 open High）的分數照錄自審查報告（reported）。程式審查分數 78 → 78 → 72 連續兩輪沒有進步，依 OD-16 停下，等擁有者決定修正循環要不要繼續（PROJECT_STATE P16）。這次**沒有改程式**。
+
+- 2026-12-14 為了拿掉 AI 署名改寫了工作分支的歷史（OD-17）：樹沒變、SHA 全變。新增 `docs/commercial-grade/SHA_MAP_2026-12-14.md`（51 列，每列用 tree 相等驗證）；SAI 第 0 節與 PROJECT_STATE 改用改寫後的 SHA；2026-12-19 改名 commit 改掉的歷史分支名稱已改回或加註（當時叫 `claude/commercial-grade-20261211`）。
+- SAI v0.1.6-proposed：A-15（勘誤、照錄 OD-17／OD-18、PB-12：commit／PR 不得有 AI 署名）、A-16（INV-M1：風險字詞與外語否定也是橘燈、旗標最多 8 層、caution 閘門的容錯、程式與 INV-M1 不符的已知缺陷）。
+- review e 的程式發現（常見出血寫法仍綠燈、抗凝禁忌的其他語序綠燈、雙重否定、AF 例行寫法誤報橘燈、Medpilot Esc、金鑰名稱、中英混雜）記成 PROJECT_STATE D24～D29、B-29～B-34；要不要改用結構性規則（出血字根沒被明確否定就最多黃燈）在 P15，請擁有者與醫師一起看。
+- 最後 HEAD 與 CI 看 PROJECT_STATE 第 2、7 項。
+
 ## 4. 上線前一定要知道的事（部署影響）
 
 1. **ASR、Rootmedicals（ebm-rag、llmxx-server、llmebm）現在沒設金鑰就拒絕所有請求。**
