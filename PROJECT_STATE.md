@@ -1,5 +1,7 @@
 # Rootmedicals PROJECT_STATE（現況唯一入口）
 
+> **2026-12-19 分支改名（擁有者同意，主頻道 12:57 UTC「同意 改完就可以開始你剛剛要做的動作了」）**：工作分支從 `claude/commercial-grade-20261211` 改成 `commercial-grade-20261211`，從同一個 commit `9378f36` 開出，歷史不變。舊分支先保留，等擁有者確認後再刪。所有 commit 的作者與提交者都是擁有者帳號，沒有 AI 署名（擁有者 12-14 規則「以後所有推上GitHub的都不準有Ai署名」）。CI 改成在推到 `commercial-grade-**` 時跑。[verified：2026-12-19 `git log origin/main..HEAD --format='%an %ae %cn %ce'`，訊息內無 Co-Authored-By 或 AI 署名]
+
 > 本 repo 唯一的動態現況文件（擁有者治理規則第 4 節）。每次實質實作、研究、審查、整合或擁有者決定之後都要更新。
 > 標記：**[verified]** 寫這一版的 agent 這次親自檢查過（附指令或證據）；**[reported]** 開發者、審查者或 agent 報告說的（附來源）；**[assumed]** 假設；**[proposed]** 提案；**[unknown]** 不知道。
 > 沒有證據就不寫 PASS。測試數以 CI 紀錄為準，這裡只放 run id 與指令，不手抄細數。
@@ -21,7 +23,7 @@
 ## 2. 目前階段、里程碑、分支、實作 SHA
 
 - 階段：**Round 3**（前端與 UX 驗收，U1～U7、F1～F8）。review a（60/100）→ Fix 4 → SAI 稽核 r1（68/100）→ SAI fix r1 → Round 3 review b（60/100）與 SAI 稽核 r2（80/100）→ Fix 5 → Round 3 review c（78/100）與 SAI 稽核 r3（80/100）→ Fix 6 → 擁有者 OD-16（2026-12-12 15:04 UTC）把通過門檻提高到連續兩位全新審查者各 > 95（SAI v0.1.4-proposed，A-13）→ Round 3 review d（78/100）與 SAI 稽核 r4（92/100）→ **Fix 7（本次，已修完並推上）**。**下一步：Round 3 的下一位全新審查者（review e）與 SAI 稽核 r5，用 > 95 的門檻**（第 5 項）。分數是 [reported：審查報告]。[verified：第 7 項的 CI run 與 `git log`]
-- 分支：`claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a）。
+- 分支：`commercial-grade-20261211`（SpadesZ/rootmedicals-a）。
   - **HEAD 記錄規則**（Fix 5 起，SAI 稽核 r2 M-1）：這裡寫「最後一個改程式或 SAI 的 commit」與它的 CI run；之後若還有只改 `PROJECT_STATE.md`／`REPORT.md`／`HANDOFF.md` 的 commit，逐一列在下面，不寫「只多一個」。改 SAI 的 commit 要在同一個 commit 更新本文件第 1、2、7、14 項；它自己的 SHA 與 CI 由下一個只改本文件的 commit 補上。
   - **最後一個改程式或 SAI 的 commit：e3f5fbb**（Fix 7 的 SAI commit：SAI v0.1.5-proposed、A-14、README、本文件、REPORT、HANDOFF、`tests/test_fix7_readme_claims.py`、`tests/e2e/launch_service.py` 的註解），和它前面的程式 commit **e18fbfe**（r3d H-1、M-1、L-1、L-2、L-3、L-7，規則 1.3）一起推上，CI 只跑推上後的 HEAD：run **49003904214** success：16 個 job 中 15 個 success（四組單元測試 × py3.11／3.12、browser e2e（Chrome，36 passed，含 test_26～30）、desktop widget（27 passed、0 skipped）、pip-audit × 4），只有只報告的 pip-audit `llmebm/requirements-scan.txt` failure（orjson，D3、P7）。[verified：`gh api .../actions/runs/49003904214` 與 `/jobs`、job log]
   - e3f5fbb 之後只改文件的 commit：只有補這些紀錄的本文件 commit（Fix 7 最後一個 commit，是分支 HEAD）；它的 CI 看分支最新的 run。
@@ -32,7 +34,7 @@
   - Round 3 review c 與 SAI 稽核 r3 審的都是 **9258461**（Fix 5 最後一個只改文件的 commit），CI run **48984758271** success（pip-audit `llmebm/requirements-scan.txt` 照舊 failure，只報告）。[reported：兩份審查報告的表頭；CI verified：`gh api .../actions/runs/48984758271`]
   - Fix 5（歷史）：最後一個改程式的 commit 2a6d9d5（CI run 48983927312 success）；最後一個改 SAI 的 commit 62eb1f7（run 48983048562 failure：只有 browser e2e test_05 的時間差，2a6d9d5 修測試，斷言沒改）；commit 33e8f1b（H-2、L-1）、5c0ffca（C-1）、197f5b8（H-1）、7caa6b2（M-2）、c291d6b（L-2、SAI r2 L-4 測試）、41d5084（CI 修測試）、62eb1f7、2a6d9d5、9258461。[verified：`git log 9e1ed21..9258461`]
   - Round 3 review b 與 SAI 稽核 r2 審的都是 **9e1ed21**（CI run 48976875096 success）。[reported：兩份審查報告的表頭；CI verified：`gh api .../actions/runs`]
-  - 更早：SAI fix r1 最後的程式與文件 commit c233e0b（CI run 48972148212 success），之後 d66cb58（只改本文件，run 48972749705 success）與 9e1ed21（改 SAI 第 14 節與本文件第 13 項，run 48976875096 success；前一版說 c233e0b 之後「只多一個更新本文件的 commit」是錯的，SAI 稽核 r2 M-1）；Fix 4 的最後 HEAD fe19b18（run 48965391646 success）；review a 審 c5a9670（run 48957740031 success）；SAI 稽核 r1 審 0bf1cd6（run 48963131633 success）。[verified：`gh api "repos/SpadesZ/rootmedicals-a/actions/runs?branch=claude/commercial-grade-20261211"`；更早的 reported]
+  - 更早：SAI fix r1 最後的程式與文件 commit c233e0b（CI run 48972148212 success），之後 d66cb58（只改本文件，run 48972749705 success）與 9e1ed21（改 SAI 第 14 節與本文件第 13 項，run 48976875096 success；前一版說 c233e0b 之後「只多一個更新本文件的 commit」是錯的，SAI 稽核 r2 M-1）；Fix 4 的最後 HEAD fe19b18（run 48965391646 success）；review a 審 c5a9670（run 48957740031 success）；SAI 稽核 r1 審 0bf1cd6（run 48963131633 success）。[verified：`gh api "repos/SpadesZ/rootmedicals-a/actions/runs?branch=commercial-grade-20261211"`；更早的 reported]
 - 程式碼的家：**SpadesZ/rootmedicals-a**（擁有者私人帳號下，**公開** repo），見 OD-14（第 8 項，有原話）。[verified：`git remote -v`；擁有者原話照錄自 repo 外 `OWNER_DECISIONS.md`]
 - 搬移方式：在 rootmedicals-a 的 main (408b4fe) 上做一個同步 commit，讓樹等於舊 repo 的 main aa28f18（保留本 repo 的 docs/assets），再依序套用全部 59 個 commit（到 SAI commit）。套用後的樹和舊工作分支完全相同（docs/assets 除外）。舊 SHA 對照看第 13 項。[reported：搬移時的 `git ls-tree` 比對，協調者與 SAI agent 2026-12-12]
 - 舊家 LAVA-Cowork/rootmedicals：OD-13 之後不准再改；它的工作分支由**擁有者自己在 GitHub 上刪**（這台機器不能刪 GitHub 分支），**agent 不得對任何 LAVA-Cowork repo 做任何寫入**。[reported：OWNER_DECISIONS「Not decided」段]
@@ -182,12 +184,12 @@
 | Fix 4 agent | 程式碼、測試、UX_TASKS、本文件、REPORT／HANDOFF 的 Rootmedicals 段、SAI 的事實更正 | clone `/home/claude/rm-private` | 已結束 |
 | SAI fix agent r1 | 程式碼、測試、CI、`docs/SAI.md`（只加 proposed 修訂，不啟用）、本文件、UX_TASKS、README、Master Checklist 註記 | clone `/home/claude/rm-private` | 已結束 |
 | Round 3 review b、SAI 稽核 r2 | 唯讀 | 全新 agent | 已結束（第 7 項） |
-| Fix 5 agent | 程式碼、測試、`docs/SAI.md`（只加 proposed 修訂 A-07～A-09，不啟用）、本文件、UX_TASKS、REPORT／HANDOFF 的 Rootmedicals 段 | clone `/home/claude/rm-private`，只推 `claude/commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 已結束 |
+| Fix 5 agent | 程式碼、測試、`docs/SAI.md`（只加 proposed 修訂 A-07～A-09，不啟用）、本文件、UX_TASKS、REPORT／HANDOFF 的 Rootmedicals 段 | clone `/home/claude/rm-private`，只推 `commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 已結束 |
 | Round 3 review c、SAI 稽核 r3 | 唯讀 | 全新 agent | 已結束（第 3、7 項） |
-| Fix 6 agent | 程式碼、測試、`docs/SAI.md`（只加 proposed 修訂 A-10～A-12，不啟用）、本文件、REPORT／HANDOFF 的 Rootmedicals 段 | clone `/home/claude/rm-private`，只推 `claude/commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 已結束，交回協調者 |
-| OD-16 文件 agent | 只改文件：`docs/SAI.md`（只加 proposed 修訂 A-13，不啟用）、`docs/commercial-grade/ACCEPTANCE_CRITERIA.md` 的通過門檻、本文件；不改程式 | clone `/home/claude/rm-private`，只推 `claude/commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 已結束，交回協調者 |
+| Fix 6 agent | 程式碼、測試、`docs/SAI.md`（只加 proposed 修訂 A-10～A-12，不啟用）、本文件、REPORT／HANDOFF 的 Rootmedicals 段 | clone `/home/claude/rm-private`，只推 `commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 已結束，交回協調者 |
+| OD-16 文件 agent | 只改文件：`docs/SAI.md`（只加 proposed 修訂 A-13，不啟用）、`docs/commercial-grade/ACCEPTANCE_CRITERIA.md` 的通過門檻、本文件；不改程式 | clone `/home/claude/rm-private`，只推 `commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 已結束，交回協調者 |
 | Round 3 review d、SAI 稽核 r4 | 唯讀，門檻 > 95（OD-16） | 全新 agent | 已結束（第 3、7 項） |
-| Fix 7 agent | 程式碼、測試、`docs/SAI.md`（只加 proposed 修訂 A-14，不啟用）、README、本文件、REPORT／HANDOFF 的 Rootmedicals 段 | clone `/home/claude/rm-private`，只推 `claude/commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 已結束，交回協調者 |
+| Fix 7 agent | 程式碼、測試、`docs/SAI.md`（只加 proposed 修訂 A-14，不啟用）、README、本文件、REPORT／HANDOFF 的 Rootmedicals 段 | clone `/home/claude/rm-private`，只推 `commercial-grade-20261211` 到 SpadesZ/rootmedicals-a | 已結束，交回協調者 |
 | Round 3 review e、SAI 稽核 r5 | 唯讀，門檻 > 95（OD-16） | 全新 agent | 下一步，等協調者開 |
 | 協調者 | 開 agent、搬 commit、轉擁有者決定 | — | — |
 | 擁有者 | SAI 啟用、待決事項、刪 LAVA-Cowork 分支 | GitHub | — |
@@ -247,7 +249,7 @@
 - 截圖（Fix 7）：repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix7/`，1280 與 390：醫師頁與 Medpilot 的「Vomiting blood」橘燈、新的綠燈範圍說明、首頁搜尋打字時的提示與按 Enter 後的登入框、Medpilot 回答開頭的燈號、改變決定後、再登入後；`fix7-axe-report.json` 每個狀態 axe-core 4.14.1 都是 0 個 critical／serious，沒有橫向捲動；桌面浮窗 9 個狀態在 `fix7/widget/`（標題沒有燈號代碼）。[verified：本次產生並看過]
 - OD-16：run **48993730089**（2177fd5，只改文件）success：16 個 job 中 15 個 success，只有只報告的 pip-audit `llmebm/requirements-scan.txt` failure（orjson，D3、P7）；run **48993993997**（7565e53）同樣結果。推之前的本機測試數只是本機紀錄，以 CI job log 為準（SAI 稽核 r4 L-3）。[verified：`gh run view`、本機實跑]
 - run **48992368408**（7d65399，Fix 6 最後一個只改本文件的 commit）success，同樣只有 orjson 那個 failure。[verified：`gh run view`]
-- CI（新家，SpadesZ/rootmedicals-a）[verified：`gh api "repos/SpadesZ/rootmedicals-a/actions/runs?branch=claude/commercial-grade-20261211"` 與 `.../runs/<id>/jobs`，Fix 5、Fix 6 agent]：
+- CI（新家，SpadesZ/rootmedicals-a）[verified：`gh api "repos/SpadesZ/rootmedicals-a/actions/runs?branch=commercial-grade-20261211"` 與 `.../runs/<id>/jobs`，Fix 5、Fix 6 agent]：
   - Fix 6：run **48991784804**（67009ce，最後一個改程式或 SAI 的 commit，含 7010b88、0e5a76c、a3d2859）success：16 個 job 中 15 個 success，只有只報告的 pip-audit `llmebm/requirements-scan.txt` failure（orjson，D3、P7）；browser e2e（Chrome，含新的 test_23～25）與 desktop widget（0 skipped 規則）都 success。
   - run **48984758271**（9258461，review c 與 SAI 稽核 r3 審的）success：四組單元測試 × py3.11／3.12、browser e2e（Chrome）、desktop widget、pip-audit × 5 success；pip-audit `llmebm/requirements-scan.txt` failure（orjson，只報告，D3、P7）。
   - Fix 5：run **48983927312**（2a6d9d5，最後一個改程式或 SAI 的 commit）success，job 同下；run 48983048562（62eb1f7，SAI 與文件）failure：只有 browser e2e test_05（網址多了主題頁自己加的 `#slot=...`，測試的時間差），2a6d9d5 修；run **48982531342**（41d5084）success：desktop widget、browser e2e（Chrome）、四組單元測試 × py3.11／3.12 全部 success，pip-audit 只有 orjson 那個照舊 failure（D3、P7）；run **48982160651**（c291d6b）**failure**：llmebm py3.11／py3.12 的新測試 `test_fix5_medpilot_patient_gate.py::...::test_question_text_is_sent_as_case_context` import `main_ebm` 需要 jinja2，CI 沒裝（本機有裝所以沒看到）；41d5084 改成用 AST 取出函式，斷言沒改；其他 job 成功（pip-audit orjson 照舊）。run **48981190686**（5c0ffca）success。
@@ -593,7 +595,7 @@
 接手順序（擁有者規則第 6 節）：
 1. 讀 `docs/SAI.md`（v0.1.5-proposed，候選，未啟用）與它引用的 `docs/commercial-grade/ACCEPTANCE_CRITERIA.md`。
 2. 讀本文件。
-3. 確認分支與 SHA：`git fetch origin && git rev-parse origin/claude/commercial-grade-20261211`，和第 2 項的記錄比對（最後一個改程式或 SAI 的 commit，加上列出的只改文件的 commit）；不同就回報並用證據更新本文件。查 SAI 的 SHA 要完整歷史（第 1 項）。`git remote -v` 要指向 SpadesZ/rootmedicals-a。
+3. 確認分支與 SHA：`git fetch origin && git rev-parse origin/commercial-grade-20261211`，和第 2 項的記錄比對（最後一個改程式或 SAI 的 commit，加上列出的只改文件的 commit）；不同就回報並用證據更新本文件。查 SAI 的 SHA 要完整歷史（第 1 項）。`git remote -v` 要指向 SpadesZ/rootmedicals-a。
 4. 看第 8 項待決事項與第 4 項寫入權。
 5. 看程式、測試、證據（下面的指令）。
 6. 找出下一個被授權的工作（第 5 項）。不能把對話摘要當規格。
@@ -612,7 +614,7 @@ pip install -r requirements-e2e.txt && xvfb-run -a python -m pytest -q tests/e2e
 python ebm-rag/tools/run_track1_eval.py --out <file> --min-light-accuracy 1.0       # 合成基準
 python ebm-rag/rag_core/common/audit_chain.py verify <audit.jsonl>                  # 稽核雜湊鏈
 ```
-- CI：`.github/workflows/ci.yml`（單元測試 3.11／3.12、桌面浮窗 PySide6 offscreen、browser e2e、pip-audit）。查結果：`gh run list --repo SpadesZ/rootmedicals-a --branch claude/commercial-grade-20261211`，再 `gh run view <id> --repo SpadesZ/rootmedicals-a --json conclusion,headSha,jobs`。
+- CI：`.github/workflows/ci.yml`（單元測試 3.11／3.12、桌面浮窗 PySide6 offscreen、browser e2e、pip-audit）。查結果：`gh run list --repo SpadesZ/rootmedicals-a --branch commercial-grade-20261211`，再 `gh run view <id> --repo SpadesZ/rootmedicals-a --json conclusion,headSha,jobs`。
 - 證據在哪：CI run（第 7 項）；審查與 fix 報告在 repo 外 `/mnt/project-files/root-phases/`；截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/`；條件與 UX 文件在 `docs/commercial-grade/`（桌面浮窗是 `UX_TASKS.md` T9 與 W1～W7）。
 - 環境變數與部署：`env-profiles/README.md`、`docs/commercial-grade/HANDOFF.md` 第 4 節。
 - 瀏覽器 e2e 的埠可以用 `ROOTMEDICALS_E2E_PORT_RANGE=低-高`（例如 `18410-18499`）限制在指定範圍（`tests/e2e/harness.py`，Fix 6）。
@@ -636,9 +638,9 @@ python ebm-rag/rag_core/common/audit_chain.py verify <audit.jsonl>              
 
 ## 14. 最後驗證時間
 
-- **2026-12-12 17:35Z 左右（UTC）**，Fix 7 agent，在 `claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a），基於 7565e53。最後一個改程式或 SAI 的 commit 是 e3f5fbb（前面是程式 commit e18fbfe），CI run 49003904214 success（17:27:57Z 建立、17:30:28Z 結束）；之後只多一個補這些紀錄的本文件 commit。驗證內容：本機四組單元測試、浮窗測試（0 skipped）、瀏覽器 e2e（xvfb＋WebKitGTK，含 test_26～30）、新測試在 7565e53 的先紅後綠、審查 r3d 的全部探針與 SAI r4 的出血風險探針、Track 1 重跑（17:08Z）、Fix 7 截圖與 axe-core 4.14.1、OD-16 在 SAI 第 10、12 節與 ACCEPTANCE_CRITERIA 都還在（> 95，沒有降低）。[verified]
-- 2026-12-12 15:50Z 左右（UTC），OD-16 文件 agent（歷史），在 `claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a），基於 7d65399（CI run 48992368408 success，15:35:51Z 建立）。只改文件：SAI v0.1.4-proposed（A-13）、ACCEPTANCE_CRITERIA 兩處評分規則、本文件第 1、2、4、5、7、8、13、14 項；程式沒改。最後一個改程式或 SAI 的 commit **2177fd5**（CI run 48993730089 success，15:49:20Z 建立、15:51:24Z 結束）。驗證內容：OD-16 列照抄自 repo 外 `OWNER_DECISIONS.md` 第 23 行；全 repo 搜尋「> 90／>90／低於 90／超過 90」等門檻寫法都已改成 > 95 或標成已取代（OD-08 的歷史列保留並註明被 OD-16 取代）；推之前本機四組單元測試（Python 3.12，第 7 項）；CI run 48993730089 的每個 job（`gh run view`）。之後只多一個補這些紀錄的本文件 commit。[verified]
-- 2026-12-12 15:36Z 左右（UTC），Fix 6 agent（歷史），在 `claude/commercial-grade-20261211`（SpadesZ/rootmedicals-a），最後一個改程式或 SAI 的 commit 67009ce（CI run 48991784804 success，15:30:12Z 建立）。驗證內容：本機四組測試、浮窗兩個測試檔（0 skipped）、瀏覽器 e2e 31 個（xvfb＋WebKitGTK）、新測試在 9258461 的先紅後綠、審查者 r3c 的全部探針與 SAI r3 的範圍探針、Track 1 重跑（15:26Z）、Fix 6 截圖與 axe-core 4.14.1、CI run 48984758271 與 48991784804 的每個 job（`gh api`）、SAI 與本文件的 file::test 引用都存在（自寫檢查腳本）。[verified]
+- **2026-12-12 17:35Z 左右（UTC）**，Fix 7 agent，在 `commercial-grade-20261211`（SpadesZ/rootmedicals-a），基於 7565e53。最後一個改程式或 SAI 的 commit 是 e3f5fbb（前面是程式 commit e18fbfe），CI run 49003904214 success（17:27:57Z 建立、17:30:28Z 結束）；之後只多一個補這些紀錄的本文件 commit。驗證內容：本機四組單元測試、浮窗測試（0 skipped）、瀏覽器 e2e（xvfb＋WebKitGTK，含 test_26～30）、新測試在 7565e53 的先紅後綠、審查 r3d 的全部探針與 SAI r4 的出血風險探針、Track 1 重跑（17:08Z）、Fix 7 截圖與 axe-core 4.14.1、OD-16 在 SAI 第 10、12 節與 ACCEPTANCE_CRITERIA 都還在（> 95，沒有降低）。[verified]
+- 2026-12-12 15:50Z 左右（UTC），OD-16 文件 agent（歷史），在 `commercial-grade-20261211`（SpadesZ/rootmedicals-a），基於 7d65399（CI run 48992368408 success，15:35:51Z 建立）。只改文件：SAI v0.1.4-proposed（A-13）、ACCEPTANCE_CRITERIA 兩處評分規則、本文件第 1、2、4、5、7、8、13、14 項；程式沒改。最後一個改程式或 SAI 的 commit **2177fd5**（CI run 48993730089 success，15:49:20Z 建立、15:51:24Z 結束）。驗證內容：OD-16 列照抄自 repo 外 `OWNER_DECISIONS.md` 第 23 行；全 repo 搜尋「> 90／>90／低於 90／超過 90」等門檻寫法都已改成 > 95 或標成已取代（OD-08 的歷史列保留並註明被 OD-16 取代）；推之前本機四組單元測試（Python 3.12，第 7 項）；CI run 48993730089 的每個 job（`gh run view`）。之後只多一個補這些紀錄的本文件 commit。[verified]
+- 2026-12-12 15:36Z 左右（UTC），Fix 6 agent（歷史），在 `commercial-grade-20261211`（SpadesZ/rootmedicals-a），最後一個改程式或 SAI 的 commit 67009ce（CI run 48991784804 success，15:30:12Z 建立）。驗證內容：本機四組測試、浮窗兩個測試檔（0 skipped）、瀏覽器 e2e 31 個（xvfb＋WebKitGTK）、新測試在 9258461 的先紅後綠、審查者 r3c 的全部探針與 SAI r3 的範圍探針、Track 1 重跑（15:26Z）、Fix 6 截圖與 axe-core 4.14.1、CI run 48984758271 與 48991784804 的每個 job（`gh api`）、SAI 與本文件的 file::test 引用都存在（自寫檢查腳本）。[verified]
 - 2026-12-12 14:20Z 左右（UTC），Fix 5 agent（歷史）：最後一個改程式或 SAI 的 commit 2a6d9d5（CI run 48983927312 success），紀錄在 9258461（14:19:46Z）；前一版寫 14:05Z，早於它聲稱驗證過的 2a6d9d5（14:11:20Z），SAI 稽核 r3 L-2。[reported：SAI 稽核 r3 讀 `git log`]
 - 2026-12-12 12:10Z 左右（UTC），SAI fix agent r1（歷史），程式與文件 HEAD c233e0b；9e1ed21（12:56Z）之後到 Fix 5 之前沒有驗證紀錄（SAI 稽核 r2 M-1）。[reported]
 - 2026-12-12，Round 3 Fix 4 agent（歷史）：本機四組測試與瀏覽器 e2e（WebKitGTK）、CI run 48965188037、Fix 4 截圖。[reported]

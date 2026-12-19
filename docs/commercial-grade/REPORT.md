@@ -5,7 +5,7 @@
 日期：2026-12-11
 狀態：**全部 phase 自審通過，等你 audit。沒有合併任何東西。**
 
-這份報告在四個 repo 的同名分支 `claude/commercial-grade-20261211` 都有一份，內容相同，路徑是 `docs/commercial-grade/REPORT.md`。
+這份報告在四個 repo 的同名分支 `commercial-grade-20261211` 都有一份，內容相同，路徑是 `docs/commercial-grade/REPORT.md`。
 同一個資料夾還有：
 - `ACCEPTANCE_CRITERIA.md`：每個 phase 事先訂好的驗收條件。
 - `PHASE_RESULTS.md`：每個 phase 的自審紀錄。
@@ -422,7 +422,7 @@ Round 3 review d（78/100，有 open High，上限 80）與 SAI 稽核 r4（92/1
 
 ## 8. 你怎麼 audit
 
-- **每個 repo**：在 GitHub 比較 `claude/commercial-grade-20261211` 和上面表格的「起點」。每個 commit 都對應一個驗收條件編號（R0-x、D2-x、A3-x、M4-x）。
+- **每個 repo**：在 GitHub 比較 `commercial-grade-20261211` 和上面表格的「起點」。每個 commit 都對應一個驗收條件編號（R0-x、D2-x、A3-x、M4-x）。
 - **重跑測試的指令在 `HANDOFF.md` 第 3 節。**
 - **Rootmedicals Round 2**：比較凍結點 `68bdbcd` 和分支最新。每個 commit 訊息都有「在凍結點上失敗」的斷言訊息。建議先看 `9b1553a`（F1）、`d21ff32`（F2/F7/F8）、`447c152`（F3）、`36744e7`（F9）。
 - **Rootmedicals Round 2 Fix-2**：比較 `bb1af00` 和分支最新，每個 commit 訊息都有在 `bb1af00` 上失敗的斷言訊息。建議先看 `12d7c60`（N1：模型輸出白名單）和 `e07b477`（llmxx-server 獨立檢查）。

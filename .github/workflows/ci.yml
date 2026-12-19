@@ -3,7 +3,7 @@ name: ci
 on:
   push:
     branches:
-      - "claude/**"
+      - "commercial-grade-**"
   pull_request:
 
 permissions:

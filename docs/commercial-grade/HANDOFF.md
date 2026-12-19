@@ -8,7 +8,7 @@
 ## 1. 現在的狀態
 
 - Phase 0～4 全部自審通過，最終累積重審結果在 `PHASE_RESULTS.md` 最後一節。
-- 四個 repo 的工作都在分支 `claude/commercial-grade-20261211`，**都沒有合併**。
+- 四個 repo 的工作都在分支 `commercial-grade-20261211`，**都沒有合併**。
 - 擁有者 rickiekuo 要先 audit。**不要合併、不要推到 main 或預設分支。**
 - 沒有開 PR。要不要開 PR，或要不要合併，由擁有者決定。
 
