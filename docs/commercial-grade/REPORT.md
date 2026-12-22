@@ -326,7 +326,7 @@ Round 3 review f（74/100，2 個 High）與 SAI 稽核 r6（80/100，1 個 High
 - **OCR 替換表**不再把讀不懂的字改成「No …」；閘門也讀 OCR 原始文字。
 - **綠燈說明**改成只說字根表裡的字，表以外的寫法認不出來。
 - SAI v0.1.8-proposed（A-18）；片語表 277 列；規則版本 `contraindication-rules/1.5`。r3f L-1（Pillow CVE，沒有修好的版本）、L-2（管理頁）留在 backlog。
-- 本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e 40 個（WebKitGTK，含新的 test_33、test_34）全過；新測試在 5abb864 上先紅。截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix10/`。程式 commit 294e466，CI run 51002853135 整體 success（13 個 job success；3 個只報告的 pip-audit 是 Pillow CVE-2026-137940，PROJECT_STATE D32）；SAI commit、最後 HEAD 與 CI 看 PROJECT_STATE 第 2、7 項。
+- 本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e 40 個（WebKitGTK，含新的 test_33、test_34）全過；新測試在 5abb864 上先紅。截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix10/`。程式 commit 294e466，CI run 51002853135 整體 success（13 個 job success；3 個只報告的 pip-audit 是 Pillow CVE-2026-137940，PROJECT_STATE D32）；SAI commit 65d49c5，CI run 51003923214 整體 success（同樣 3 個只報告的 pip-audit）；分支 HEAD 是之後只改文件的 commit。
 
 ## 4. 上線前一定要知道的事（部署影響）
 
