@@ -83,6 +83,7 @@ LITERAL_REPLACEMENTS = {
     "fullum gliieline- hasei": "follow guideline-based",
     "gliieline- hasei": "guideline-based",
     "aSSesSment": "assessment",
+    # 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F10-05。
     # Fix 10（審查 r3f M-3）：替換表不能加入或拿掉否定詞（No、not、無…）。以前把「I chest paln」換成「No chest pain」、
     # 「i actire hleedirg」換成「No active bleeding」：OCR 讀不懂的字被改成否定句，「+ active bleeding」可能變綠燈。
     # 現在只修錯字，不猜否定；閘門另外讀替換前的原始文字（clinical_mapper._raw_gate_values）。

@@ -1,7 +1,7 @@
 # Rootmedicals SAI（單一權威規格）
 
-> **版本 v0.1.8-proposed（2026-12-22，Fix 10：Round 3 review f 與 SAI 稽核 r6 的修正；前一版 v0.1.7-proposed、v0.1.6-proposed、v0.1.5-proposed、v0.1.4-proposed、v0.1.3-proposed、v0.1.2-proposed、v0.1.1-proposed、v0.1.0-proposed 同樣未啟用）。狀態：PROPOSED，尚未啟用，等待 Owner Gate。**
-> v0.1.1 改了什麼看第 18 節 A-01～A-06；v0.1.2 新增 A-07（對齊有效 SAI 的規則）、A-08（INV-M1 可量測條件與實際範圍）、A-09（事實更正與 OD-15）；v0.1.3 新增 A-10（禁忌硬閘門只管出血與過敏性休克、寬容比對、OCR 全文、綠燈畫面寫出範圍）、A-11（Medpilot 閘門的實際行為）、A-12（事實更正：v0.1.0 的最後文字、保存期限可設定、拿掉沒有產生者的原因代碼）；v0.1.4 新增 A-13（通過門檻從 > 90 收緊到 > 95，程式審查與 SAI 稽核都適用；取消 5 輪上限，改成連續兩輪沒有進步就停下回報；依 OD-16）；v0.1.5 新增 A-14（INV-M1：規則 1.3、完整的字面詞與旗標、混淆字母表、caution 閘門與觸發條件、出血「風險」狀態不在範圍、新的綠燈說明；第 1 節分開標狀態；第 8 節只留順序規則；PB-07 改 proposed；README 衝突 OC-07）；v0.1.6 新增 A-15（2026-12-14 歷史改寫與 2026-12-19 分支改名的勘誤、第 0 節改用改寫後的 SHA、照錄 OD-17／OD-18、禁止行為 PB-12：commit／PR 不得有 AI 署名）、A-16（INV-M1 再寫清楚：風險字詞與外語否定也是橘燈、旗標最多 8 層、caution 閘門的容錯、程式與本不變量不符的已知缺陷）；v0.1.7 新增 A-17（照錄 OD-19；INV-M1 加第三層「沒被明確否定的出血相關字至少黃燈」、規則 1.4（review e 的出血寫法、抗凝禁忌任意語序、雙重否定與限時否定、否定清單、風險用語改走黃燈）、綠燈與黃燈畫面文字；(w) 的已知缺陷改成已修）；v0.1.8 新增 A-18（INV-M1 (y)：否定清單收緊、中文「血液」與輸血、第三層要每個讀法都被否定、換行是欄位界線、顏色／血塊／縮寫、OCR 替換表不改否定詞、綠燈說明只說字根表；(a) 與 (x) ①⑥⑧⑨ 標已取代或更正）。
+> **版本 v0.1.9-proposed（2026-12-22，證據補強：記錄擁有者的證據規則與 `docs/commercial-grade/EVIDENCE.md`，只改流程文字，不改燈號規則；前一版 v0.1.8-proposed、v0.1.7-proposed、v0.1.6-proposed、v0.1.5-proposed、v0.1.4-proposed、v0.1.3-proposed、v0.1.2-proposed、v0.1.1-proposed、v0.1.0-proposed 同樣未啟用）。狀態：PROPOSED，尚未啟用，等待 Owner Gate。**
+> v0.1.1 改了什麼看第 18 節 A-01～A-06；v0.1.2 新增 A-07（對齊有效 SAI 的規則）、A-08（INV-M1 可量測條件與實際範圍）、A-09（事實更正與 OD-15）；v0.1.3 新增 A-10（禁忌硬閘門只管出血與過敏性休克、寬容比對、OCR 全文、綠燈畫面寫出範圍）、A-11（Medpilot 閘門的實際行為）、A-12（事實更正：v0.1.0 的最後文字、保存期限可設定、拿掉沒有產生者的原因代碼）；v0.1.4 新增 A-13（通過門檻從 > 90 收緊到 > 95，程式審查與 SAI 稽核都適用；取消 5 輪上限，改成連續兩輪沒有進步就停下回報；依 OD-16）；v0.1.5 新增 A-14（INV-M1：規則 1.3、完整的字面詞與旗標、混淆字母表、caution 閘門與觸發條件、出血「風險」狀態不在範圍、新的綠燈說明；第 1 節分開標狀態；第 8 節只留順序規則；PB-07 改 proposed；README 衝突 OC-07）；v0.1.6 新增 A-15（2026-12-14 歷史改寫與 2026-12-19 分支改名的勘誤、第 0 節改用改寫後的 SHA、照錄 OD-17／OD-18、禁止行為 PB-12：commit／PR 不得有 AI 署名）、A-16（INV-M1 再寫清楚：風險字詞與外語否定也是橘燈、旗標最多 8 層、caution 閘門的容錯、程式與本不變量不符的已知缺陷）；v0.1.7 新增 A-17（照錄 OD-19；INV-M1 加第三層「沒被明確否定的出血相關字至少黃燈」、規則 1.4（review e 的出血寫法、抗凝禁忌任意語序、雙重否定與限時否定、否定清單、風險用語改走黃燈）、綠燈與黃燈畫面文字；(w) 的已知缺陷改成已修）；v0.1.8 新增 A-18（INV-M1 (y)：否定清單收緊、中文「血液」與輸血、第三層要每個讀法都被否定、換行是欄位界線、顏色／血塊／縮寫、OCR 替換表不改否定詞、綠燈說明只說字根表；(a) 與 (x) ①⑥⑧⑨ 標已取代或更正）；v0.1.9 新增 A-19（擁有者的證據規則：每個修正在 `docs/commercial-grade/EVIDENCE.md` 有來源與論證，醫療與安全項目至少 3 個獨立來源；審查者要檢查；只會更嚴）。
 > **SHA 注意**：2026-12-14 工作分支的歷史為了拿掉 AI 署名被改寫（樹相同、SHA 全變，OD-17）；本文件歷史段落與修訂紀錄裡的 SHA 多半是改寫前的，換算看 `docs/commercial-grade/SHA_MAP_2026-12-14.md`（A-15）。
 > 本文件是 Rootmedicals 的 SAI 候選版。擁有者核准並在下方登錄表啟用之前，它**不改變任何現行約束**：
 > 現行有約束力的是 `docs/commercial-grade/ACCEPTANCE_CRITERIA.md`（Round 1～3）與擁有者決定（第 12 節）。
@@ -20,7 +20,8 @@
 | v0.1.5-proposed | `docs/SAI.md` | proposed（已被 v0.1.6-proposed 取代，從未啟用） | 未核准 | — | `8231cefdc72deb06daaa95e6df3d05aff165903e`（改寫前 `e3f5fbb60c921fdae7eae5ca4e3cda83aad68049`；這一版的最後文字，A-15 補上） |
 | v0.1.6-proposed | `docs/SAI.md` | proposed（已被 v0.1.7-proposed 取代，從未啟用） | 未核准 | — | `cbf755be708889d7821899433d9e37dc13c9ff30`（這一版的最後文字，A-17 補上） |
 | v0.1.7-proposed | `docs/SAI.md` | proposed（已被 v0.1.8-proposed 取代，從未啟用） | 未核准（OD-19 原話只核准繼續修與第三層規則本身，不是啟用本 SAI） | — | `4da1e1f1184d70751a920a3e277548328c7af314`（這一版的最後文字，A-18 補上） |
-| v0.1.8-proposed | `docs/SAI.md` | proposed | 未核准 | — | 加入這一列的 commit 無法在自己裡面寫出自己的 SHA；固定 SHA 記在 `PROJECT_STATE.md` 第 1 項。之後再改本文件就是新版本（第 14 節第 8 點） |
+| v0.1.8-proposed | `docs/SAI.md` | proposed（已被 v0.1.9-proposed 取代，從未啟用） | 未核准 | — | `65d49c51c6ccb98b3938b36d7434352efda6084f`（這一版的最後文字，A-19 補上） |
+| v0.1.9-proposed | `docs/SAI.md` | proposed | 未核准 | — | 加入這一列的 commit 無法在自己裡面寫出自己的 SHA；固定 SHA 記在 `PROJECT_STATE.md` 第 1 項。之後再改本文件就是新版本（第 14 節第 8 點） |
 
 - 〔A-15〕上表的 SHA 都是 2026-12-14 歷史改寫後、在工作分支 `commercial-grade-20261211` 上的 commit；改寫前的 SHA 保留在括號裡，只當歷史（`docs/commercial-grade/SHA_MAP_2026-12-14.md`，每列用 tree 相等驗證）。
 - **現行啟用版本：無。** 在擁有者核准前，SAI 只是候選；衝突時以 ACCEPTANCE_CRITERIA 與擁有者原話為準。
@@ -49,13 +50,13 @@
 | 7 | 安全、隱私、授權 | activated executable（M0、M5、F7）＋ proposed 補充（含 AZ-01，A-02） |
 | 8 | 階段與相依 | activated（OD-03、OD-04）＋ proposed |
 | 9 | 量化驗收條件 | activated executable（引用 ACCEPTANCE_CRITERIA） |
-| 10 | 獨立審查與評分 | activated（OD-07、OD-08、OD-16、Round 3 評分；> 95 門檻由擁有者 OD-16 直接決定、已寫進 ACCEPTANCE_CRITERIA；第 10 節的 A-13 文字 proposed） |
+| 10 | 獨立審查與評分 | activated（OD-07、OD-08、OD-16、Round 3 評分；> 95 門檻由擁有者 OD-16 直接決定、已寫進 ACCEPTANCE_CRITERIA；第 10 節的 A-13、A-19 文字 proposed） |
 | 11 | 發布與部署閘門 | proposed（整理既有規則） |
 | 12 | 擁有者決定 | 照錄（OD-17、OD-18 由 A-15 照錄；OD-19 由 A-17 照錄）；待決事項見 PROJECT_STATE.md 第 8 項 |
 | 13 | 禁止行為 | 部分 activated executable，部分 proposed（PB-12 proposed，A-15） |
 | 14 | 版本與啟用程序 | proposed（依擁有者治理規則 OD-12） |
 | 15～17 | 需求對照、文件權威、未解衝突 | proposed |
-| 18 | 修訂紀錄（A-01～A-18） | proposed |
+| 18 | 修訂紀錄（A-01～A-19） | proposed |
 
 ---
 
@@ -185,6 +186,7 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 - 上限：有 Critical 最多 60；有 High 最多 80；主要使用者流程走不完或令人困惑視為 High。
 - Round 3 起用新評分（前端與 UX 25 分），審查者要自己跑真的畫面並截圖；**Round 2 舊標準的分數不計入**（OD-09、OD-10）。
 - 通過後擁有者送 GPT 做外部 audit（OD-08）；外部 audit 用 `docs/commercial-grade/AUDIT_PROMPT.md`。
+- 〔v0.1.9-proposed，A-19，擁有者的證據規則（2026-12-22，主聊天轉達）〕**證據**：審查者抓到的問題，有重現（步驟、測試、輸出）就算數；說明為什麼是問題或正確行為是什麼的部分要有至少 2 個獨立、去重的來源（醫療或安全項目 3 個）。每個修正在 `docs/commercial-grade/EVIDENCE.md` 有一段（問題、來源（標題、出版者、網址、讀取日）、論證、為什麼這樣修），程式註解可以寫段落編號 `EV-RM-…`。沒有來源支持的修正不做；已做但沒有來源的修正要補來源或回退並記錄，但**不自行把醫療安全的收緊回退成較寬的行為**，改成報給擁有者。程式要好讀（直白的名字、小的 diff、理由不明顯處有註解）。審查者要檢查每個修正都有 EVIDENCE 段落而且來源真的支持它：缺少或不支持至少 Medium，醫療或安全修正是 High；並說明改到的程式好不好讀、影響評分的哪一部分。
 
 ## 11. 發布與部署閘門（proposed，整理既有規則）
 
@@ -237,7 +239,7 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 ## 14. 規格版本與啟用程序
 
 1. 只有擁有者能核准與啟用 SAI 版本。agent 只能提出修訂。
-2. 每個實質修訂要寫：前一版、改了什麼、理由與證據、受影響的需求與介面、相容與遷移、受影響的測試與條件、擁有者核准與啟用狀態。
+2. 每個實質修訂要寫：前一版、改了什麼、理由與證據、受影響的需求與介面、相容與遷移、受影響的測試與條件、擁有者核准與啟用狀態。〔v0.1.9-proposed，A-19〕程式修正的「證據」寫在 `docs/commercial-grade/EVIDENCE.md`（第 10 節的證據規則）。
 3. 版本號：`v<主>.<次>.<修>-proposed`；核准後去掉 `-proposed`，在第 0 節加一列，舊列不刪。
 4. 不刪既有章節，只增修；被取代的內容標「已取代（版本）」保留。
 5. 不得在觀察到失敗後降低條件；歷史版本與負面證據保留在 PROJECT_STATE.md 第 9、11 項。
@@ -374,6 +376,7 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 | r3f M-1 | 顏色、血塊、縮寫描述的出血至少黃燈；英文 bruising 與中文 瘀青 一致 | 6 INV-M1（A-18 (y) ④） | activated（G6） | `ebm-rag/tests/test_fix10_bleeding_gate_review.py::ColourClotAbbreviationTests` |
 | r3f M-3 | OCR 替換表不加入、不拿掉否定詞；閘門也讀 OCR 原始文字 | 6 INV-M1（A-18 (y) ⑤） | activated（G6） | `llmxx-server/tests/test_fix10_ocr_and_final_gate.py::LiteralReplacementTests` |
 | SAI r6 M-1 | 沒有獨立審查確認前，狀態寫「已實作，待獨立審查」，不寫已驗證 | PROJECT_STATE 第 6、10 項；6 INV-M1（A-18 (x) ⑧ 更正） | activated（G9） | — |
+| EV-1 | 每個修正在 `docs/commercial-grade/EVIDENCE.md` 有來源（至少 2 個獨立來源，醫療與安全 3 個）與論證；沒有來源不修；審查者檢查 | 10、14（A-19） | proposed（擁有者規則由主聊天轉達，沒有 OWNER_DECISIONS 的 OD 原話；只會更嚴） | `docs/commercial-grade/EVIDENCE.md`（Fix 9、Fix 10 的 17 段） |
 | r3f L-2 | 管理頁黃燈原因寫出是哪一關、非 dev 環境不顯示 demo 勾選框 | 9（U4） | deferred（PROJECT_STATE D36、B-37；要改原因代碼對照與模板的環境旗標，不是一兩行的修改） | — |
 | r3d L-6 | 管理後台、主題頁、搜尋提示、上傳失敗訊息是英文 | 9（U4） | deferred（PROJECT_STATE D13、B-14、B-25） | — |
 | r3d L-7 | 「改變決定」後沒有孤立的「-」 | 9（U4） | activated（G6） | e2e `test_29_change_decision_leaves_no_stray_dash` |
@@ -399,7 +402,7 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 | Master Checklist P7 | Runtime、維運與擴展（[x]／[~]／[ ]／[!] = 9／4／8／0，清單自己 2026-07-18 的標記，沒有對照現在的程式重新驗證） | 17 OC-05 | proposed（關係待擁有者；在那之前兩邊都不得放寬） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 的 P7 節 |
 | Master Checklist P8 | 正式驗收、multi-disease、VM 與交付（[x]／[~]／[ ]／[!] = 10／9／12／3，清單自己 2026-07-18 的標記，沒有對照現在的程式重新驗證） | 17 OC-05 | proposed（關係待擁有者；在那之前兩邊都不得放寬） | `doc/LLMEBM_PRODUCT_COMPLETION_MASTER_CHECKLIST.md` 的 P8 節 |
 
-統計（v0.1.8-proposed，2026-12-22：共 141 列；activated 108 列、proposed 20 列、deferred 13 列（加 r3f L-2）；A-18 加了審查 r3f 與 SAI 稽核 r6 的 9 列）。舊統計（v0.1.7-proposed，2026-12-22：共 132 列；activated 100 列、proposed 20 列、deferred 12 列（加 r3e L-3）；A-17 加了 OD-19 與審查 r3e 的 9 列；r3d M-2 列的狀態見該列註記）。舊統計（v0.1.5-proposed，2026-12-12；重算：`awk '/^## 15\./{f=1;next}/^## 16\./{f=0}f&&/^\| /&&!/^\| 需求 ID/' docs/SAI.md | cut -d'|' -f5 | sed 's/^ *//' | cut -c1-8 | sort | uniq -c`）：共 123 列；activated 92 列、proposed 20 列、deferred 11 列（G11、r3a L6、r3b L-3、r3c L-1、L-3、L-4、L-5、r3d M-2、L-4、L-5、L-6）（v0.1.3／v0.1.4 是 110 列：84／19／7；Fix 7 加了審查 r3d 與 SAI r4 的 13 列；v0.1.2 是 99 列：79／17／3；Fix 6 加了審查 r3c 與 SAI r3 的 11 列；v0.1.1 是 90 列：71／17／2）；另審查 F12 的 confused deputy 在「審查 F1～F12」列內標 deferred。v0.1.0 寫的「activated 54 列」少數了 1 列（同一個指令在 0bf1cd6 數出 55，SAI 稽核 r1 L-1）。
+統計（v0.1.9-proposed，2026-12-22：共 142 列；activated 108 列、proposed 21 列、deferred 13 列；A-19 加了 EV-1 一列）。舊統計（v0.1.8-proposed，2026-12-22：共 141 列；activated 108 列、proposed 20 列、deferred 13 列（加 r3f L-2）；A-18 加了審查 r3f 與 SAI 稽核 r6 的 9 列）。舊統計（v0.1.7-proposed，2026-12-22：共 132 列；activated 100 列、proposed 20 列、deferred 12 列（加 r3e L-3）；A-17 加了 OD-19 與審查 r3e 的 9 列；r3d M-2 列的狀態見該列註記）。舊統計（v0.1.5-proposed，2026-12-12；重算：`awk '/^## 15\./{f=1;next}/^## 16\./{f=0}f&&/^\| /&&!/^\| 需求 ID/' docs/SAI.md | cut -d'|' -f5 | sed 's/^ *//' | cut -c1-8 | sort | uniq -c`）：共 123 列；activated 92 列、proposed 20 列、deferred 11 列（G11、r3a L6、r3b L-3、r3c L-1、L-3、L-4、L-5、r3d M-2、L-4、L-5、L-6）（v0.1.3／v0.1.4 是 110 列：84／19／7；Fix 7 加了審查 r3d 與 SAI r4 的 13 列；v0.1.2 是 99 列：79／17／3；Fix 6 加了審查 r3c 與 SAI r3 的 11 列；v0.1.1 是 90 列：71／17／2）；另審查 F12 的 confused deputy 在「審查 F1～F12」列內標 deferred。v0.1.0 寫的「activated 54 列」少數了 1 列（同一個指令在 0bf1cd6 數出 55，SAI 稽核 r1 L-1）。
 
 ## 16. 文件權威表
 
@@ -435,7 +438,7 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 | OC-06 | 〔**已解決**：Round 3 review a（c5a9670）已獨立審過 Fix-3 的結果〕agent 規則說 Fix-3 收尾「進行中」，fix agent 報告說已完成（HEAD 2d28e9c、CI 綠）；以報告與 CI 為準記錄 | PROJECT_STATE 第 4 項 | 已由審查解決 |
 | OC-07 | 〔**已解決**（G9 文件與程式一致，不是選邊）：Fix 7 改了 README，`tests/test_fix7_readme_claims.py` 防止再寫回去〕README 寫「臨床驗證狀態：目前已完成…」（違反 PB-07 與第 11 節第 7 點：G11 完成前不得對外宣稱臨床效果）、醫師端「LocalOCR 螢幕感知」（程式是伺服器端 OCR，`capture.py`「不讀文字、不做 OCR」）、「防止虛假醫學幻覺」（證據閘門不能保證）；SAI 稽核 r4 M-2 | README、第 3 節、PB-07 | 已由 G9 修正 |
 
-## 18. 修訂紀錄（A-01～A-06：v0.1.1-proposed，SAI 稽核 r1 修正；A-07～A-09：v0.1.2-proposed，Fix 5；A-10～A-12：v0.1.3-proposed，Fix 6；A-13：v0.1.4-proposed，OD-16；A-14：v0.1.5-proposed，Fix 7；A-15～A-16：v0.1.6-proposed，2026-12-19 只改文件；A-17：v0.1.7-proposed，Fix 9；A-18：v0.1.8-proposed，Fix 10；全部 proposed，等 Owner Gate）
+## 18. 修訂紀錄（A-01～A-06：v0.1.1-proposed，SAI 稽核 r1 修正；A-07～A-09：v0.1.2-proposed，Fix 5；A-10～A-12：v0.1.3-proposed，Fix 6；A-13：v0.1.4-proposed，OD-16；A-14：v0.1.5-proposed，Fix 7；A-15～A-16：v0.1.6-proposed，2026-12-19 只改文件；A-17：v0.1.7-proposed，Fix 9；A-18：v0.1.8-proposed，Fix 10；A-19：v0.1.9-proposed，證據補強；全部 proposed，等 Owner Gate）
 
 每筆依第 14 節第 2 點寫七個欄位。沒有任何一筆降低或放寬既有條件；「行為」欄說的是程式已經做到、有測試的事，
 「文字」是本候選版新寫的規格句，等擁有者核准。
@@ -601,6 +604,15 @@ Round 3 的 UI 範圍（ACCEPTANCE_CRITERIA「每個 repo 的使用者介面範�
 - 相容與遷移：燈號只會更嚴。黃燈與橘燈會變多：否認清單後面再寫出血字、中文「血液」、輸血、欄位寫法「X：無、Y」、換行分隔的欄位、紅色或暗紅色大便、紅色或粉紅色尿液、瘀青、血塊、BRB、bld；OCR 拆開的中文否定（「否認 出　血」）從綠燈變黃燈；只靠 OCR、沒有 HIS sidecar 的畫面，原本被替換成「No …」的句子可能變黃燈或橘燈。屬臨床行為改變（往嚴），列入 PROJECT_STATE P4 給擁有者看。
 - 受影響的測試與條件：(y) 列的新測試；改到的既有測試只往嚴：兩個 `RULES_VERSION` 釘選 1.4 → 1.5、`test_fix6_hard_gate_tolerant.py` 與 `test_fix7_bleeding_wordings.py` 的 3 句 OCR 拆開的中文否定從綠燈改成黃燈（硬閘門照舊不中）、片語表基準至少 249 → 277 列。條件沒有放寬；通過門檻仍是 > 95（OD-16）。
 - 擁有者核准與啟用：規則仍在 OD-19 核准的範圍內；A-18 的文字與本 SAI 版本未核准，proposed。實作狀態：已實作，待獨立審查。
+
+**A-19 證據規則與 EVIDENCE.md（證據補強，2026-12-22）**
+- 前一版：v0.1.8-proposed。第 10 節與第 14 節只要求修訂寫「理由與證據」，沒有規定證據的形式與數量；Fix 9、Fix 10 的修正只有重現與先紅測試，沒有外部來源與論證的紀錄。
+- 改了什麼：第 10 節加「證據」一點；第 14 節第 2 點加一句指到 `docs/commercial-grade/EVIDENCE.md`；第 15 節加 EV-1 一列並重算統計；第 0 節加 v0.1.9-proposed 一列並補 v0.1.8-proposed 的 SHA。新增 `docs/commercial-grade/EVIDENCE.md`（Fix 9、Fix 10 共 17 段與來源登錄表 S01～S61）。兩份 `contraindication_rules.py` 與 `traffic_light.py`、`medpilot.py`、`server_ocr.py` 只加了指到 EVIDENCE 段落的註解，沒有改行為。INV-M1 的文字沒有改。
+- 理由與證據：擁有者的證據規則（2026-12-22，主聊天轉達，原話「1但修的提出的問題跟修法都必須有搜尋多個去重來源有論證不要亂修修到人類看不懂」；規則全文在 `/mnt/project-files/root-phases/evidence-rule.md`；這不是 OWNER_DECISIONS.md 裡有 OD 編號的決定，所以本修訂只記為 proposed）。第 14 節第 6 點：影響證據規則的改變要走本程序。
+- 受影響的需求與介面：第 10 節（審查）、第 14 節（修訂程序）、EV-1；沒有程式介面改變。
+- 相容與遷移：只會更嚴（多一項審查要檢查的東西）。EVIDENCE.md 的結論：17 段沒有 unsupported；Fix 9 的否認清單版本是 partly supported（比來源寬，已由 Fix 10 收緊）；「否認 A 及 B」有來源衝突（ConText 把 and 當終止詞），列給擁有者（PROJECT_STATE P19）；外語字根（blut、출혈、saign-）缺術語來源，只會升燈，不自行拿掉（P19）。
+- 受影響的測試與條件：沒有改測試；全部本機套件照舊通過（PROJECT_STATE 第 7 項）。兩份規則檔仍逐位元組相同（`tests/test_r3_fix4_contraindication_cross_service.py::SharedRuleSetTests`）。通過門檻仍是 > 95（OD-16）。
+- 擁有者核准與啟用：未核准，proposed。實作狀態：EVIDENCE.md 已寫，待獨立審查。
 
 另提（不是修訂，寫在這裡給擁有者看）：審查 r3a C1 證明「關鍵字前面有否定詞就整句不算」會被換句話繞過（PROJECT_STATE RJ-11）。
 比關鍵字規則更穩的做法（B-16 安全閘門只讀原文、B-19 NegEx／ConText 式斷言解析或結構化病史欄位）是 Proposed，要擁有者核准才會進 SAI。

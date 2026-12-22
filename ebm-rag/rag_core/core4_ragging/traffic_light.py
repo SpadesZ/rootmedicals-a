@@ -257,6 +257,7 @@ def apply_traffic_light(chunks: list, ebm_result: dict, case_context: dict | Non
             })
         return ebm_result
 
+    # 證據：docs/commercial-grade/EVIDENCE.md EV-RM-OD19、EV-RM-F9-01。
     # Fix 9（擁有者決定 OD-19）：第三層。硬閘門沒命中（上面已 return），但有沒被明確否定的出血相關字 → 至少黃燈。
     review_word = case_context_bleeding_word(case_context)
     if review_word:

@@ -133,6 +133,7 @@ class Vocabulary(frozenset):
 # 一般英文字（bled、tarry、coffee、blood…）前面不能緊接英文字母，避免 enabled、starry 之類的巧合。
 _EN = r"(?<![a-z])"
 # v1.4（審查 r3e H-2）：抗凝詞與禁忌詞。
+# 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F9-04。
 _ANTICOAG = (r"(?<![a-z])(?:anti[\s-]?coagula[a-z]*|doacs?|noacs?|warfarin|coumadin|heparins?|lmwh|enoxaparin|dalteparin|"
              r"tinzaparin|fondaparinux|apixaban|rivaroxaban|dabigatran|edoxaban|eliquis|xarelto|pradaxa|lixiana|savaysa)"
              r"(?![a-z])|抗凝(?:血)?(?:劑|剂|藥物|药物|藥|药|治療|治疗|療法|疗法)?|華法林|华法林|可邁丁|可迈丁|(?:低分子量?)?肝素")
@@ -166,6 +167,7 @@ HARD_STEMS = (
     ("hemostasis failed", _EN + r"(?:(?:without|no|poor|failed|inadequate|incomplete)\s+ha?emostasis"
                           r"|ha?emostasis\s+(?:was\s+)?(?:not|never|could\s+not\s+be)\s+(?:achieved|obtained|secured)"
                           r"|(?:unable|failed)\s+to\s+(?:achieve|obtain|secure)\s+ha?emostasis)"),
+    # 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F9-02（heme-positive、OB (+)）。
     ("occult blood +", _EN + r"(?:occult\s+blood|i?fobt|fit|guaiac|hemoccult|haemoccult|gfobt|heme|"
                        r"(?:stool\s+)?o\.?b\.?(?![a-z0-9]))[\s:=-]*"
                        r"(?:\(\s*\+\s*\)|\+|positive|pos(?![a-z])|陽性|阳性)"),  # v1.4：heme-positive、OB (+)
@@ -191,6 +193,7 @@ HARD_STEMS = (
     ("咖啡色嘔吐物", r"咖啡色(?:的)?(?:液體|液体|嘔吐物|呕吐物|胃液|引流)"),
     ("血崩", r"血崩"),
     # v1.4（審查 r3e H-1）
+    # 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F9-02（每個寫法的術語來源）。
     ("melanotic stool", _EN + r"(?:melanotic|melenic|melaenic)(?:\s+(?:stools?|bms?|bowel\s+movements?|feces|faeces|"
                         r"motions?))?(?![a-z])(?<!melanotic)"),
     ("大便黑色", r"(?:大便|糞便|粪便|解便|排便)(?:的)?(?:顏色|颜色)?(?:呈現|呈现|呈|為|为|是|偏|有點|有点|變成|变成|變|变|"
@@ -203,6 +206,7 @@ HARD_STEMS = (
                r"yellow|lymph|fluid|discharge|bile|csf|urine)(?![a-z]))"),
     ("衄", r"衄"),
     # v1.4（審查 r3e H-2）：抗凝詞與禁忌詞在同一子句、不論語序。否定只認禁忌詞前緊接的否定（見 _ANTICOAG_INNER_NEGATION）。
+    # 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F9-04。
     (ANTICOAG_CONTRA_LABEL, r"(?:" + _ANTICOAG + r")[^.;!?。；！？,\n]{0,40}?(?:" + _CONTRA + r")|(?:" + _CONTRA
                             + r")[^.;!?。；！？,\n]{0,40}?(?:" + _ANTICOAG + r")"),
 )
@@ -223,6 +227,7 @@ _STOOL = r"(?:stools?|feces|faeces|bowel\s+movements?|bms?|motions?|poo[a-z]*|po
 _DARK = (r"(?:jet[\s-]*black|coal[\s-]*black|black|dark(?!\s*(?:brown|green|yellow|orange))|maroon|bloody|tarry|"
          r"tar[\s-]*like|tar[\s-]*colou?red|tar[\s-]*black|(?:bright\s+|dark\s+)?red(?:dish)?|currant[\s-]*jelly)")
 # v1.5（審查 r3f H-1）：「血液」後面接這些字才是檢查、科別或量測（血液檢查、血液科、血液透析、血液培養、血液中濃度…）。
+# 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F10-02。
 _ZH_BLOOD_TEST = (r"(?:[檢检][查驗验測测]|[檢检]|化[驗验]|培[養养]|常[規规]|生化|報告|报告|樣本|样本|[科學学]|透析|腫瘤|肿瘤|循[環环]|"
                   r"動力|动力|氣體|气体|疾病|成[分份]|製劑|制剂|[淨净]化|過濾|过滤|灌流|分析|指[數数]|[數数]據|[濃浓]度|中[^，。；,.;]{0,6}?"
                   r"(?:[濃浓]度|含量|值|水平))")
@@ -257,6 +262,7 @@ EXTRA_STEMS = (
     ("鮮血", r"[鮮鲜]血(?![管])"),
     ("鼻血", r"鼻血"),
     # v1.5（審查 r3f M-1）：顏色、血塊、縮寫描述的出血（只會多抓）。
+    # 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F10-04。
     ("大便紅色", r"(?:大便|糞便|粪便|解便|排便|便便)(?:的)?(?:顏色|颜色)?(?:呈現|呈现|呈|為|为|是|偏|有點|有点|變成|变成|變|变|"
                 r"轉為|转为|轉|转|帶|带)*\s*(?:[鮮鲜暗醬酱]?[紅红])(?:色)?(?![血])"),
     ("紅色大便", r"[鮮鲜暗醬酱]?[紅红]色?的?(?:大便|稀便|水便|軟便|软便|糞便|粪便|便)(?![祕秘利當当宜])"),
@@ -426,6 +432,7 @@ _LOOKALIKES = str.maketrans({
     # 呼叫端可能先轉小寫：大寫 look-alike 的小寫形也要換（М→м、Н→н、Т→т、В→в、Η→η、Μ→μ、Τ→τ、Β→β、Ζ→ζ）。
     "м": "m", "н": "h", "т": "t", "в": "b", "η": "h", "μ": "m", "τ": "t", "β": "b", "ζ": "z",
     # v1.4（審查 r3e H-1）：中文異體字（輸入法與 OCR 常見）。岀（U+5C80）→ 出、衂（U+8842）→ 衄。
+    # 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F9-03。
     "\u5c80": "出", "\u8842": "衄",
 })
 
@@ -444,6 +451,7 @@ def normalize_text(value) -> str:
     return " ".join(text.split()).lower()
 
 
+# 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F10-03。
 # v1.5（審查 r3f H-2）：換行是欄位界線（「過敏史：無\n輸血史：有」）。normalize_text 把換行變成空白，
 # 所以另外產生一個「換行當成分號」的讀法；只會多一個讀法，任何讀法有未否定的命中就算有。
 _LINE_BREAKS = re.compile(r"[\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029]+")
@@ -530,6 +538,7 @@ def _gap_is_scope_filler(gap: str) -> bool:
 # v1.2：命中詞後面、同一個子句裡出現這些字，代表前面的否定只到某個時間點為止（until yesterday、
 # since 2 hrs ago）或有例外（except）→ 否定不成立。只會讓燈號更嚴。
 # v1.4（審查 r3e M-1）：限時否定（「最近 2 小時沒有」＝之前有）也重開範圍。只會讓燈號更嚴。
+# 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F9-05。
 _NUM = r"(?:[0-9]+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve|several|few|couple(?:\s+of)?)"
 _ZH_NUM = r"[0-9一二兩两三四五六七八九十幾几半]+"
 _UNIT = r"(?:min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|nights?)"
@@ -547,6 +556,7 @@ _TIME_LIMIT_BEFORE = re.compile(
     + _UNIT + r"|(?:過去|过去|最近|近|這|这|此|已經|已经|已)\s*" + _ZH_NUM + r"\s*" + _ZH_UNIT
     + r"(?:內|内|以來|以来|來|来)?|" + _ZH_NUM + r"\s*" + _ZH_UNIT + r"\s*(?:內|内|以來|以来))\s*[,，]?\s*(?:pt\s+|patient\s+)?$")
 # v1.4（審查 r3e M-1）：否定詞前面緊接另一個否定（not without、不是沒有、並非無、不無）＝雙重否定＝有。
+# 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F9-05。
 _DOUBLE_NEGATION_BEFORE = re.compile(
     r"(?:(?<![a-z])(?:not|never|no|isn't|wasn't|aren't|weren't|cannot|can't|is\s+not|was\s+not)"
     r"|不是|並非|并非|並不是|并不是|絕非|绝非|未必|非|不)\s*$")
@@ -573,6 +583,7 @@ def _is_negated(text: str, span_start: int, span_end: int | None = None) -> bool
 
 
 # v1.4（審查 r3e M-2）：「denies A or B」「否認 A、B 或 C」：用連接詞連起來的出血詞是同一個否定清單。
+# 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F10-01（現行邊界；「and」清單的來源衝突也寫在那裡）、EV-RM-F9-06（Fix 9 版本）。
 # 只有逗號（沒有 or／and／及／或／、）的不算清單（「no melena, hematemesis this morning」仍是有）。
 _LIST_JOINT = re.compile(r"\s*([,、])?\s*(?:(and/or|or|nor|and|以及|或是|或者|或|及|與|与|和|跟|/)(?![a-z]))?\s*")
 
@@ -658,6 +669,7 @@ def _negation_flags(text: str, spans) -> list[bool]:
 
 
 # v1.4（審查 r3e M-2）：風險／評估用語不是已寫出的出血事件，不進硬閘門（由第三層 find_bleeding_word 給黃燈）。
+# 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F9-07。
 _RISK_AFTER = re.compile(r"\s*(?:-\s*)?(?:risks?|precautions?|scores?|risk\s+factors?)(?![a-z])|(?:的)?(?:風險|风险|危險性|危险性)")
 _RISK_BEFORE = re.compile(
     r"(?:(?<![a-z])(?:risks?|risk\s+factors?)\s+(?:of|for)\s+(?:(?:major|minor|serious|significant|clinically|relevant|gi|"
@@ -903,6 +915,7 @@ def has_unnegated(text: str, keywords) -> bool:
 
 
 # ---- v1.4 OD-19 第三層：出血相關字根，沒被明確否定 → 至少黃燈（只會升燈） ----
+# 證據：docs/commercial-grade/EVIDENCE.md EV-RM-OD19（擁有者決定）、EV-RM-F9-01（字根層的來源與論證）。
 # 擁有者決定 OD-19（2026-12-22）：「a bleeding word that is not clearly negated gives at least a yellow light」。
 # 這層比硬閘門寬很多（字根，不是詞表）：寧可多黃燈，不讓不認得的出血寫法變綠燈。量測與檢驗用語排除。
 _BLOOD_MEASURES = (r"pressures?|sugars?|glucose|tests?|testing|work|work-?up|cultures?|cx|counts?|draws?|drawn|levels?|type|"
@@ -936,9 +949,12 @@ BLEEDING_REVIEW_STEMS = (
     ("출혈", r"출혈|코피|혈(?!압|당|액\s*검사|관|청|소판|색소|중|전|액형|구|장)|피(?:가|를|도|\s*섞)"),
     # 中文、日文漢字：「血」（排除量測、檢驗、凝血、缺血、充血、貧血、敗血、白血…）、「衄」、黑便類、咖啡色嘔吐物。
     # v1.5（審查 r3f H-1）：「血液」只在後面接檢查／科別字時排除，「血中」只在「血中濃度／含量／值」排除。
+    # 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F10-02。
     ("血", r"(?:" + _ZH_BLOOD_PREFIX + r")?(?<![凝缺充鬱郁採采抽驗验造補补貧贫熱热冷活敗败捐獻献白])血(?![壓压圧糖脂管清球型氧庫库漿浆栓統统緣缘鉀钾鈉钠鈣钙氨"
           r"檢检流]|小板|[紅红]素|[紅红]蛋白|色素)(?!液" + _ZH_BLOOD_TEST + r")(?!中[^，。；,.;]{0,6}?(?:[濃浓]度|含量|值|水平))"),
+    # 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F10-02（輸血走第三層）。
     ("輸血", r"[輸输](?:注|入|了|過|过|完|用)?[^，。；,.;:\s]{0,6}?(?:[紅红]血球|血小板|血[漿浆]|血品|全血|prbcs?|血(?![壓压糖脂管清型氧]))"),
+    # 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F10-04（瘀青、紅色尿液／嘔吐物／痰）。
     ("瘀青", r"[瘀淤](?:青|斑|點|点|傷|伤|痕|紫)|紫斑|紫癜"),
     ("紅色尿液", r"(?:尿液|尿|小便|嘔吐物|呕吐物|吐出物|痰液|痰|引流液|引流)(?:的)?(?:顏色|颜色)?(?:呈現|呈现|呈|為|为|是|偏|有點|有点|"
                 r"變成|变成|變|变|帶|带)*\s*(?:[鮮鲜暗粉淡][紅红]|[紅红])(?:色)?(?![血])|(?:[鮮鲜暗粉淡][紅红]|[紅红])色?的?"
@@ -1001,6 +1017,7 @@ def find_bleeding_word(text) -> str:
     line = _line_view(text)
     if line and line not in views:
         views.append(line)
+    # 證據：docs/commercial-grade/EVIDENCE.md EV-RM-F10-03。
     # v1.5（審查 r3f H-2、SAI r6 L-4）：每個視角是同一段文字的另一種讀法（OCR 空白、符號、斷字接回、換行當欄位界線）。
     # 只有「每一個讀法裡所有出血字都被明確否定」才算否定；任何一個讀法有未否定的出血字就算有（先回報原文讀法的）。
     # 以前是「有一個讀法全被否定就算否定」：OCR 讀法拿掉「、」「/」後，前一欄的「無」會接到下一欄的出血字

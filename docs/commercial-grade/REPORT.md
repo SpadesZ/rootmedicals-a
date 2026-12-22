@@ -328,6 +328,14 @@ Round 3 review f（74/100，2 個 High）與 SAI 稽核 r6（80/100，1 個 High
 - SAI v0.1.8-proposed（A-18）；片語表 277 列；規則版本 `contraindication-rules/1.5`。r3f L-1（Pillow CVE，沒有修好的版本）、L-2（管理頁）留在 backlog。
 - 本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e 40 個（WebKitGTK，含新的 test_33、test_34）全過；新測試在 5abb864 上先紅。截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix10/`。程式 commit 294e466，CI run 51002853135 整體 success（13 個 job success；3 個只報告的 pip-audit 是 Pillow CVE-2026-137940，PROJECT_STATE D32）；SAI commit 65d49c5，CI run 51003923214 整體 success（同樣 3 個只報告的 pip-audit）；分支 HEAD 是之後只改文件的 commit。
 
+### Rootmedicals 證據補強（2026-12-22）：Fix 9 與 Fix 10 的來源與論證
+
+照擁有者的證據規則，新寫 `docs/commercial-grade/EVIDENCE.md`：每個修正一段（問題位置、來源、論證、為什麼這樣修），醫療安全修正至少 3 個獨立來源（MeSH、ICD-10、MedlinePlus、Merck Manual、StatPearls、藥品仿單、ESC／ACC 指引、HAS-BLED 原始論文、NegEx／ConText 等臨床 NLP 論文、OCR 研究、台灣衛福部與醫院衛教）。
+
+- 結論：17 段沒有 unsupported。Fix 9 的否認清單版本比來源寬（partly supported），Fix 10 已收緊。
+- 給擁有者（PROJECT_STATE P19）：「否認 A 及 B」現在綠燈，但 ConText 把 and 當否定終止詞；第三層的德文、韓文、法文字根缺術語來源（只會升燈，沒有拿掉）。
+- 程式行為沒改：兩份規則檔與 `traffic_light.py`、`medpilot.py`、`server_ocr.py` 只加指到 EVIDENCE 段落的註解。SAI v0.1.9-proposed（A-19）記錄證據規則。本機四組測試全過。
+
 ## 4. 上線前一定要知道的事（部署影響）
 
 1. **ASR、Rootmedicals（ebm-rag、llmxx-server、llmebm）現在沒設金鑰就拒絕所有請求。**

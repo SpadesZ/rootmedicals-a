@@ -328,6 +328,7 @@ def build_medpilot_response(rag_result):
     warnings = _display_warnings(rag_result.get("warnings"))
     if evidence_grade == "low_grade":
         warnings.insert(0, dict(LOW_GRADE_WARNING))
+    # 證據：docs/commercial-grade/EVIDENCE.md EV-RM-OD19、EV-RM-F9-01。
     # Fix 9（擁有者決定 OD-19）：ebm-rag 第三層（沒被明確否定的出血相關字）→ 前端最多黃燈；警示放第一則。
     safety_caution = _has_warning(rag_result, "patient_bleeding_word_review")
     if safety_caution:
