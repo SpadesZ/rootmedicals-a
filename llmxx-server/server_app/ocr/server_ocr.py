@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/ocr/server_ocr.py
 # 產生時間: 2026-06-18 09:30 +08:00
-# 版本: v0.4（Fix 6，審查 r3c M-2：SOAP 欄位不再在這裡截短，交給 clinical_mapper 先讓硬禁忌閘門讀全文、再截顯示用文字）；v0.3-server OCR 權責註解
+# 版本: v0.5（Fix 10，審查 r3f M-3：替換表不加入、不拿掉否定詞；_recognize_region 回傳原始文字，normalizations 的 from 是真的 OCR 原文，閘門也讀它）；v0.4（Fix 6，審查 r3c M-2：SOAP 欄位不再在這裡截短，交給 clinical_mapper 先讓硬禁忌閘門讀全文、再截顯示用文字）；v0.3-server OCR 權責註解
 # 模組定位:
 #   這支檔案是 thin capture payload 進入 server 後的第一個轉換點。
 #   client 只送截圖與 layout hints，本檔負責 OCR、文字正規化、ICD 擷取與 formal payload 組裝。
@@ -78,16 +78,15 @@ LITERAL_REPLACEMENTS = {
     "fnf stroke prewentln": "for stroke prevention",
     "stroke prewentln": "stroke prevention",
     "prefer Iont": "prefer DOAC",
-    "if llu Contralnditatlo": "if no contraindication",
     "Contralnditatlo": "contraindication",
     "Contraindicatlo": "contraindication",
     "fullum gliieline- hasei": "follow guideline-based",
     "gliieline- hasei": "guideline-based",
     "aSSesSment": "assessment",
-    "I chest paln": "No chest pain",
-    "I chest pain": "No chest pain",
-    "i actire hleedirg": "No active bleeding",
-    "u actire hleedirg": "No active bleeding",
+    # Fix 10（審查 r3f M-3）：替換表不能加入或拿掉否定詞（No、not、無…）。以前把「I chest paln」換成「No chest pain」、
+    # 「i actire hleedirg」換成「No active bleeding」：OCR 讀不懂的字被改成否定句，「+ active bleeding」可能變綠燈。
+    # 現在只修錯字，不猜否定；閘門另外讀替換前的原始文字（clinical_mapper._raw_gate_values）。
+    "chest paln": "chest pain",
     "actire hleedirg": "active bleeding",
 }
 
@@ -352,7 +351,9 @@ class _ServerOCR:
         result = self._reader_instance().readtext(crop, detail=0, paragraph=False)
         if not isinstance(result, list):
             return ""
-        return _clean_text(" ".join(str(item) for item in result), max_length=None)
+        # Fix 10（審查 r3f M-3）：回傳 OCR 原始文字（只壓空白）；替換在 extract_fields 做，替換前的文字記在
+        # normalizations 的 from，閘門也會讀它。
+        return re.sub(r"\s+", " ", " ".join(str(item) for item in result)).strip()
 
     def _prepare_crop(self, crop: Any, field_name: str) -> Any:
         # SOAP 多行文字和 Vital/ICD 單行欄位大小不同，放大倍率分開處理。

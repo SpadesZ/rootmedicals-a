@@ -5,7 +5,9 @@
      （ROOTMEDICALS_E2E_BROWSER=chrome 改用 Chrome）。檔名 <nn>-<task>-<state>-<width>.png，nn 對應 UX_TASKS.md 的任務編號。
      截圖不 commit 進 repo。
 維護提醒: 畫面 id 改了要同步這裡與 test_browser_e2e.py；新增任務或狀態時同步 docs/commercial-grade/UX_TASKS.md。
-版本: v0.4（2026-12-22 Fix 9：新增 01-doctor-yellow-bleeding-word、01-doctor-orange-melanotic（OD-19、審查 r3e H-1、M-2）、
+版本: v0.5（2026-12-22 Fix 10：新增 01-doctor-orange-sputum-blood-zh、01-doctor-yellow-field-list-zh、
+      01-doctor-orange-after-denial-list、04-medpilot-orange-sputum-blood-zh、04-medpilot-yellow-bruise-zh（審查 r3f H-1、H-2、M-1，SAI r6 H-1））
+  v0.4（2026-12-22 Fix 9：新增 01-doctor-yellow-bleeding-word、01-doctor-orange-melanotic（OD-19、審查 r3e H-1、M-2）、
       04-medpilot-yellow-bleeding-word、04-medpilot-orange-melanotic）
   v0.3（2026-12-12 Round 3 Fix-4：新增 01-doctor-orange-bleeding-words（C1）、01-doctor-other-workstation（H1）、
       03-doctor-missing-icd 改用會變灰燈的病例（M1）、05 走首頁→Cardiology→AF（M3）、07-admin-query-result 含整頁（M5））
@@ -152,6 +154,15 @@ def main(out_dir: str) -> None:
         driver.find_element(By.ID, "refreshBtn").click()
         doctor_ready(driver, "orange")
         shoot(driver, out, "01-doctor-orange-melanotic")
+        # Fix 10（r3f H-1、H-2；SAI r6 H-1）：痰中有血液 → 橘燈；「胸痛：無/血絲痰」→ 黃燈；否認清單後的真事件 → 橘燈。
+        for shot_id, history, light in (("01-doctor-orange-sputum-blood-zh", "心悸。痰中有血液。", "orange"),
+                                        ("01-doctor-yellow-field-list-zh", "胸痛：無/血絲痰", "yellow"),
+                                        ("01-doctor-orange-after-denial-list",
+                                         "No hematemesis or melena, active bleeding from the stoma", "orange")):
+            stack.seed_intake(H.synthetic_intake("shot-" + shot_id, **dict(H.AF_BLEEDING_CASE, s=history)))
+            driver.find_element(By.ID, "refreshBtn").click()
+            doctor_ready(driver, light)
+            shoot(driver, out, shot_id)
         # H1: another workstation's key sees none of these cases.
         switch_doctor_key(driver, stack, H.WARD_KEYS["e2e-ward-b"])
         wait(driver).until(lambda d: "這個登入身分還沒有病例" in d.find_element(By.ID, "pageStateText").text)
@@ -218,6 +229,13 @@ def main(out_dir: str) -> None:
         before = medpilot_send(driver, "AF patient with melanotic stools since yesterday, can I start apixaban?")
         medpilot_done(driver, before)
         shoot(driver, out, "04-medpilot-orange-melanotic")
+        # Fix 10（r3f H-1、M-1）：痰中有血液 → 橘燈；大量瘀青 → 黃燈。
+        before = medpilot_send(driver, "心房顫動病人痰中有血液，可以開 apixaban 嗎？")
+        medpilot_done(driver, before)
+        shoot(driver, out, "04-medpilot-orange-sputum-blood-zh")
+        before = medpilot_send(driver, "心房顫動病人手臂大量瘀青，可以開 apixaban 嗎？")
+        medpilot_done(driver, before)
+        shoot(driver, out, "04-medpilot-yellow-bruise-zh")
         before = medpilot_send(driver, "slow-demo rare unknown syndrome treatment")
         wait(driver).until(lambda d: d.find_elements(By.ID, "medpilot-cancel"))
         time.sleep(3.0)

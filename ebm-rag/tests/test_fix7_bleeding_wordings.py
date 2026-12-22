@@ -208,7 +208,8 @@ class NegationStillAppliesTests(unittest.TestCase):
         for text in NEGATED_NEW_WORDINGS:
             with self.subTest(text=text):
                 self.assertEqual(_hit(text), "", text)
-                self.assertEqual(_doctor_light(text), "green", text)
+                # Fix 10（審查 r3f H-2，只會更嚴）：「無腦出-血」原文讀法的「血」沒被否定（「-」結束否定範圍）→ 第三層黃燈。
+                self.assertEqual(_doctor_light(text), "yellow" if text == "無腦出-血" else "green", text)
 
 
 class NoFalseAlarmTests(unittest.TestCase):
@@ -220,7 +221,7 @@ class NoFalseAlarmTests(unittest.TestCase):
 
 class RulesVersionTests(unittest.TestCase):
     def test_rules_version_is_bumped(self):
-        self.assertEqual(rules.RULES_VERSION, "contraindication-rules/1.4")
+        self.assertEqual(rules.RULES_VERSION, "contraindication-rules/1.5")
 
 
 if __name__ == "__main__":

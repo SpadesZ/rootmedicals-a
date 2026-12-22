@@ -517,12 +517,16 @@ def _has_active_bleeding_anticoagulation(clinical: Dict[str, Any]) -> bool:
 GREEN_SCOPE_NOTE = {
     # Fix 7（審查 r3d H-1、SAI 稽核 r4 M-1）：分開「已寫出的出血事件」與「出血風險」，不再說「只認得常見寫法」。
     # Fix 9（擁有者決定 OD-19）：寫出第三層「沒被明確否定的出血相關字至少黃燈」，與 rm_ui.js 同義。
-    "zh": "綠燈不代表沒有禁忌。病歷裡沒被明確否定的出血相關字（例如 血、bleed、hemo、melena、transfused）至少是黃燈；"
+    # Fix 10（審查 r3f H-1）：說清楚第三層只認得字根表裡的字，表以外的寫法認不出來（以前的句子說得比程式多）。
+    "zh": "綠燈不代表沒有禁忌。系統字根表裡、沒被明確否定的出血相關字（例如 血、bleed、hemo、melena、transfused、瘀青）至少是黃燈；"
+          "字根表以外的寫法（例如沒列入的外語、只寫數值或影像描述）認不出來；"
           "橘燈只認得詞表裡的出血寫法，只看病歷已寫出的出血事件與過敏性休克（另含字面寫出的抗凝禁忌）；"
           "出血風險狀態（潰瘍、血小板低、凝血異常、近期手術、併用抗血小板或抗凝劑）、檢驗數值（Hb、血小板、INR）、"
           "懷孕、機械瓣膜、腎或肝功能不全、一般藥物過敏與藥物交互作用都沒有檢查。請醫師自己核對病史。",
-    "en": "Green does not mean there is no contraindication. A bleeding-related word in the record that is not clearly "
-          "negated (for example blood, bleed, hemo-, melena, transfused) gives at least yellow; orange only recognises "
+    "en": "Green does not mean there is no contraindication. A bleeding-related word from the system's stem list that is "
+          "not clearly negated (for example blood, bleed, hemo-, melena, transfused, bruising) gives at least yellow; "
+          "wordings outside the list (for example unlisted languages, numbers only, imaging descriptions) are not "
+          "recognised; orange only recognises "
           "the bleeding wordings in its list and only looks for bleeding events already written in the record, "
           "anaphylaxis and a written anticoagulation contraindication; bleeding risk "
           "(ulcer, low platelets, coagulopathy, recent surgery, antiplatelet or anticoagulant co-use), lab values "

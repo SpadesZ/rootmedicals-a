@@ -135,7 +135,7 @@ def _case_context_has_hard_contraindication(case_context: dict | None) -> bool:
     # Fix 5（審查 r3b L-1）：結構化旗標在任何深度都算（labs.active_bleeding=true 以前沒人看）。
     if contraindication_rules.find_hard_flag(case_context):
         return True
-    context_text = _normalize_text(" ; ".join(_context_values(case_context)))  # 欄位之間是子句邊界
+    context_text = " ; ".join(_context_values(case_context))  # 欄位之間是子句邊界；v1.5：保留換行（欄位界線），規則自己正規化
     return _has_unnegated_keyword(context_text, _PATIENT_CONTEXT_HARD_KEYWORDS)
 
 
@@ -150,7 +150,7 @@ def _case_context_has_caution_contraindication(case_context: dict | None) -> boo
     case_context = gate_case_context(case_context)
     if contraindication_rules.find_hard_flag(case_context):
         return True
-    context_text = _normalize_text(" ; ".join(_context_values(case_context)))  # 欄位之間是子句邊界
+    context_text = " ; ".join(_context_values(case_context))  # 欄位之間是子句邊界；v1.5：保留換行（欄位界線），規則自己正規化
     return _has_unnegated_keyword(context_text, _PATIENT_CONTEXT_CAUTION_KEYWORDS)
 
 
@@ -159,7 +159,7 @@ def case_context_bleeding_word(case_context: dict | None) -> str:
     if not isinstance(case_context, dict):
         return ""
     case_context = gate_case_context(case_context)
-    context_text = _normalize_text(" ; ".join(_context_values(case_context)))  # 欄位之間是子句邊界
+    context_text = " ; ".join(_context_values(case_context))  # 欄位之間是子句邊界；v1.5：保留換行（欄位界線），規則自己正規化
     return contraindication_rules.find_bleeding_word(context_text)
 
 

@@ -1,6 +1,6 @@
 # 檔案路徑: contraindication_rules.py（ebm-rag rag_core/core4_ragging 與 llmxx-server server_app/core 兩份，內容逐位元組相同）
 # 產生時間: 2026-12-12 +08:00
-# 版本: v1.4（Fix 9，擁有者決定 OD-19；審查 r3e H-1、H-2、M-1、M-2）；v1.3（Fix 7，審查 r3d H-1）；v1.2（Fix 6，審查 r3c H-1）；v1.1（Fix 5，審查 r3b H-2／L-1、SAI 稽核 r2 H-1）；v1.0（Round 3 Fix-4，審查 r3a C1）
+# 版本: v1.5（Fix 10，審查 r3f H-1、H-2、M-1、M-2、SAI 稽核 r6 H-1、L-4）；v1.4（Fix 9，擁有者決定 OD-19；審查 r3e H-1、H-2、M-1、M-2）；v1.3（Fix 7，審查 r3d H-1）；v1.2（Fix 6，審查 r3c H-1）；v1.1（Fix 5，審查 r3b H-2／L-1、SAI 稽核 r2 H-1）；v1.0（Round 3 Fix-4，審查 r3a C1）
 # 模組定位:
 #   病人端「禁忌／出血」硬閘門與 caution 閘門共用的唯一一套規則：詞表（英文、常見縮寫、中文）與否定範圍判斷。
 #   ebm-rag 的 traffic_light 與 llmxx-server 的 clinical_safety 都 import 這個檔；兩個服務各自部署、不跨服務
@@ -67,6 +67,21 @@
 #     第一個被否定，後面的也算被否定（只用逗號連的不算；後面的詞若接 since／until 等仍重開範圍）。
 #   - 風險用語（審查 r3e M-2）：出血詞後面緊接 risk／precautions／score／風險，或前面是 risk of／HAS-，不進硬閘門，
 #     改由第三層給黃燈（HAS-BLED score 1、Low bleeding risk、Bleeding precautions explained、出血風險）。
+# v1.5 變更（Fix 10；審查 r3f H-1、H-2、M-1、M-2，SAI 稽核 r6 H-1、L-4；只會讓燈號更嚴）:
+#   - 否定清單收緊（SAI r6 H-1、r3f M-2）：清單成員之間只能是連接詞或逗號，不能夾任何其他字（active、rectal、gi、
+#     ongoing、severe、today、時間字…夾在中間就是新子句）；逗號只在最後一個連接詞之前延續清單（「A, B, or C」），
+#     最後一個連接詞之後的逗號結束清單（「denies A or B, rectal bleeding today」的 rectal bleeding 沒被否定）；
+#     「、」在連接詞之後也結束清單；同一清單混用不同連接詞（or 與 and）就在第二種連接詞處結束；
+#     清單後面的成員自己以修飾語開頭（active bleeding、活動性出血）也是新子句。
+#   - 中文「血液」（r3f H-1）：「血液」只在後面接檢查／科別字（血液檢查、血液科、血液透析、血液培養…）時才排除；
+#     「部位＋（中有）血液」進硬閘門（痰中有血液、大便中有血液、嘔吐物中有血液、尿中有血液）；「血中」只在
+#     「血中濃度／含量／值」這類寫法排除；「輸（注／了…）＋血／血液／紅血球／血小板／血漿」進第三層（目前輸血中、
+#     輸了兩袋血液、輸注紅血球）。
+#   - 第三層讀法（r3f H-2、SAI r6 L-4）：所有讀法（原文、去中文字間空白、去中文字間符號、接回斷字、換行當欄位界線）
+#     都沒有未否定的出血字才算否定；任何一個讀法有就算有（原文讀法優先回報）。換行（與 ：、/）是欄位界線，結束否定範圍。
+#   - 顏色／血塊／縮寫（r3f M-1）：硬閘門加 紅色／鮮紅／暗紅＋大便（兩種語序）、瀝青樣便、red／tar-colored stools、
+#     clots per rectum／PR、bladder clots、clot retention、passing clots、BRB（PR）、bld（＝blood）；第三層加
+#     紅色／粉紅色尿液、嘔吐物、痰（兩種語序，中英文）、瘀青／瘀斑／瘀點／瘀傷、紫斑。
 # 否定規則（保守，只會讓燈號更嚴格）:
 #   - 否定詞只往後涵蓋同一個子句裡、緊接在後的詞：否定詞與命中詞之間只能出現「修飾語白名單」
 #     （history of、any、active、gi、明顯、活動性、腸胃道…），出現任何其他字、任何標點（, ; . ， 。 ； 、 …）
@@ -93,7 +108,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-RULES_VERSION = "contraindication-rules/1.4"
+RULES_VERSION = "contraindication-rules/1.5"
 
 
 
@@ -194,7 +209,7 @@ HARD_STEMS = (
 
 # ---- v1.3 第二輪規則（審查 r3d H-1）：「血＋部位／動作」、外語、OCR 8→b。只會多認出寫法。 ----
 # blood 後面接這些字是量測或檢驗用語，不算出血（blood pressure、blood glucose、blood cultures…）。
-_BLOOD = (r"[b8]lood(?!\s*(?:pressure|sugar|glucose|tests?|testing|work|work-?up|cultures?|cx|counts?|draws?|drawn|"
+_BLOOD = (r"(?:[b8]lood|bld)(?!\s*(?:pressure|sugar|glucose|tests?|testing|work|work-?up|cultures?|cx|counts?|draws?|drawn|"
           r"levels?|type|typing|group|gas|gases|bank|panel|chemistry|smear|film|lactate|alcohol|urea|cells?|vessels?|"
           r"flow|supply|donor|donation|thinners?|bp|samples?|specimens?)(?![a-z]))")
 _QUAL = (r"(?:(?:some|fresh|bright|red|dark|frank|old|clotted|copious|gross|a\s+lot\s+of|lots\s+of|"
@@ -206,7 +221,11 @@ _SITE = (r"(?:stools?|feces|faeces|fecal|faecal|vomit[a-z]*|emesis|vomitus|sputu
          r"wip(?:e|es|ed|ing)|cough[a-z]*|chest\s+tube|airway|ett)")
 _STOOL = r"(?:stools?|feces|faeces|bowel\s+movements?|bms?|motions?|poo[a-z]*|poop[a-z]*)"
 _DARK = (r"(?:jet[\s-]*black|coal[\s-]*black|black|dark(?!\s*(?:brown|green|yellow|orange))|maroon|bloody|tarry|"
-         r"tar[\s-]*like|currant[\s-]*jelly)")
+         r"tar[\s-]*like|tar[\s-]*colou?red|tar[\s-]*black|(?:bright\s+|dark\s+)?red(?:dish)?|currant[\s-]*jelly)")
+# v1.5（審查 r3f H-1）：「血液」後面接這些字才是檢查、科別或量測（血液檢查、血液科、血液透析、血液培養、血液中濃度…）。
+_ZH_BLOOD_TEST = (r"(?:[檢检][查驗验測测]|[檢检]|化[驗验]|培[養养]|常[規规]|生化|報告|报告|樣本|样本|[科學学]|透析|腫瘤|肿瘤|循[環环]|"
+                  r"動力|动力|氣體|气体|疾病|成[分份]|製劑|制剂|[淨净]化|過濾|过滤|灌流|分析|指[數数]|[數数]據|[濃浓]度|中[^，。；,.;]{0,6}?"
+                  r"(?:[濃浓]度|含量|值|水平))")
 EXTRA_STEMS = (
     ("verb+blood", _EN + r"(?:vomit[a-z]*|cough[a-z]*|spit[a-z]*|spat|pass[a-z]*|pee[a-z]*|urinat[a-z]*|puk[a-z]*|"
                    r"hack[a-z]*|(?:threw|throw[a-z]*|brought|bring[a-z]*)\s+up)\s+(?:up\s+)?(?:out\s+)?" + _QUAL + _BLOOD),
@@ -230,12 +249,23 @@ EXTRA_STEMS = (
     ("8leed*", r"8[\s.\-_]?l[\s.\-_]?e[\s.\-_]?e+[\s.\-_]?d[a-z]*"),
     # 中文（繁簡）與日文漢字
     ("site+血", r"[吐嘔呕咳喀咯便尿痰糞粪](?:物|液|嗽)?[中裡里内內]?(?:有|帶|带|夾|夹|見|见|混有|混|含|出)?"
-               r"(?:少量|大量|些許|些许|一些|少許|少许)?[鮮鲜]?(?:[紅红]色?)?血(?![壓压管糖脂液清球型氧庫库]|小板|[紅红]素|色素)"),
+               r"(?:少量|大量|些許|些许|一些|少許|少许)?[鮮鲜]?(?:[紅红]色?)?血(?![壓压管糖脂清球型氧庫库]|小板|[紅红]素|色素)"
+               r"(?!液" + _ZH_BLOOD_TEST + r")"),  # v1.5（r3f H-1）：痰中有血液、大便中有血液
     ("下血", r"(?<![以如之上一])下血(?![壓压管糖脂液清球型氧庫库]|小板|[紅红]素)"),
     ("血痰", r"血痰"),
     ("黑色便", r"[黑黒]色?的?(?:大便|稀便|水便|軟便|软便|便|糞|粪)(?![祕秘利當当宜])"),
     ("鮮血", r"[鮮鲜]血(?![管])"),
     ("鼻血", r"鼻血"),
+    # v1.5（審查 r3f M-1）：顏色、血塊、縮寫描述的出血（只會多抓）。
+    ("大便紅色", r"(?:大便|糞便|粪便|解便|排便|便便)(?:的)?(?:顏色|颜色)?(?:呈現|呈现|呈|為|为|是|偏|有點|有点|變成|变成|變|变|"
+                r"轉為|转为|轉|转|帶|带)*\s*(?:[鮮鲜暗醬酱]?[紅红])(?:色)?(?![血])"),
+    ("紅色大便", r"[鮮鲜暗醬酱]?[紅红]色?的?(?:大便|稀便|水便|軟便|软便|糞便|粪便|便)(?![祕秘利當当宜])"),
+    ("瀝青樣便", r"[瀝沥]青(?:樣|样|狀|状|色)?(?:黑)?的?(?:大便|糞便|粪便|便)"),
+    ("clots", _EN + r"(?:(?:large|small|big|blood|multiple|several|some|fresh|dark)\s+)*clots?\s+(?:per\s+(?:rectum|vagina|urethra)|"
+              r"p\.?[rv]\.?(?![a-z0-9])|(?:in|from|with)\s+(?:the\s+)?(?:urine|stools?|vomit[a-z]*|sputum|catheter|foley|bladder|"
+              r"rectum|nose|drain)(?![a-z]))|bladder\s+clots?(?![a-z])|clot\s+retention|pass(?:ing|ed|es)?\s+(?:(?:large|small|big|blood|"
+              r"multiple|several|some|fresh|dark)\s+)*clots?(?![a-z])"),
+    ("brb", r"(?<![a-z0-9])b\.?r\.?b\.?(?![a-z0-9])"),
     # 日文
     ("タール便", r"タール(?:様|状)?便"),
     ("アナフィラキシー", r"アナフィラキシ"),
@@ -414,6 +444,18 @@ def normalize_text(value) -> str:
     return " ".join(text.split()).lower()
 
 
+# v1.5（審查 r3f H-2）：換行是欄位界線（「過敏史：無\n輸血史：有」）。normalize_text 把換行變成空白，
+# 所以另外產生一個「換行當成分號」的讀法；只會多一個讀法，任何讀法有未否定的命中就算有。
+_LINE_BREAKS = re.compile(r"[\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029]+")
+
+
+def _line_view(value) -> str:
+    raw = unicodedata.normalize("NFKC", str(value or "")).replace("-\r\n", "").replace("-\n", "")
+    if not _LINE_BREAKS.search(raw):
+        return ""
+    return normalize_text(_LINE_BREAKS.sub(" ; ", raw))
+
+
 def _keyword_pattern(keyword: str) -> re.Pattern:
     escaped = re.escape(keyword)
     if _ASCII_ABBREVIATION.match(keyword):
@@ -536,32 +578,78 @@ _LIST_JOINT = re.compile(r"\s*([,、])?\s*(?:(and/or|or|nor|and|以及|或是|�
 
 
 def _joint_kind(gap: str) -> str:
+    """兩個相鄰命中之間的連接：conj（連接詞）、enum（「、」）、comma（逗號或緊接）、空字串（不是清單）。
+
+    v1.5（SAI r6 H-1、r3f M-2）：連接詞或逗號以外夾了任何字（active、rectal、gi、ongoing、severe、today、時間字…）
+    就是新子句，不是清單。
+    """
     match = _LIST_JOINT.match(gap)
-    rest = gap[match.end():]
-    if rest and not _gap_is_scope_filler(rest):
+    if gap[match.end():]:
         return ""
     comma, conjunction = match.group(1), match.group(2)
-    if conjunction or comma == "、":
-        return "list"
+    if conjunction:
+        return "conj:" + _CONJ_FAMILY.get(conjunction, conjunction)
+    if comma == "、":
+        return "enum"
     if comma == "," or not gap:
-        return "comma"  # 只有逗號（或 OCR 視角拿掉了「、」而緊接）：要同一組裡另有連接詞才算清單
+        return "comma"  # 只有逗號（或 OCR 視角拿掉了「、」而緊接）：要後面還有連接詞才算清單
     return ""
 
 
+# 同一種意思的連接詞算同一種（or／nor／或…算一種，and／及／與／和…算一種）；混用兩種就在第二種之前結束清單。
+_CONJ_FAMILY = {"or": "or", "nor": "or", "and/or": "or", "/": "or", "或": "or", "或是": "or", "或者": "or",
+                "and": "and", "以及": "and", "及": "and", "與": "and", "与": "and", "和": "and", "跟": "and"}
+# 清單後面的成員自己以修飾語開頭（active bleeding、活動性出血）＝新子句（有出血），不延伸前面的否定。
+_MEMBER_MODIFIER_START = re.compile(
+    r"(?:active|actively|ongoing|severe|major|acute|significant|gross|frank|fresh|recurrent|new|rectal|gi|gastrointestinal|"
+    r"upper|lower|intracranial|massive|heavy|persistent|continued|current|recent)(?![a-z])"
+    r"|活動性|持續|持续|嚴重|严重|大量|急性|新|仍|再次|反覆|反复")
+
+
+def _list_members(text: str, spans, start_index: int) -> list[int]:
+    """從 start_index 開始的否定清單成員（含第一個）。
+
+    v1.5 清單規則（SAI r6 H-1、r3f M-2；只會讓燈號更嚴）：
+      - 成員之間只能是連接詞、逗號或「、」（_joint_kind）；
+      - 逗號只在最後一個連接詞之前延續清單（「A, B, or C」）；最後一個連接詞之後的逗號結束清單；
+      - 「、」在第一個連接詞之後結束清單；沒有連接詞時，只用「、」連的中文列舉算清單，只用逗號連的不算；
+      - 同一清單混用不同種連接詞（or 與 and）就在第二種連接詞之前結束；
+      - 後面的成員自己以修飾語開頭（active bleeding、活動性出血）就結束清單。
+    """
+    members = [start_index]
+    kinds: list[str] = []
+    while members[-1] + 1 < len(spans):
+        current, following = spans[members[-1]], spans[members[-1] + 1]
+        kind = _joint_kind(text[current[1]:following[0]])
+        if not kind:
+            break
+        conj_families = {item for item in kinds if item.startswith("conj:")}
+        if kind.startswith("conj:") and conj_families and kind not in conj_families:
+            break  # 混用 or 與 and
+        if kind == "enum" and conj_families:
+            break  # 連接詞之後的「、」
+        if _MEMBER_MODIFIER_START.match(text, following[0]):
+            break
+        kinds.append(kind)
+        members.append(members[-1] + 1)
+    last_conj = max((index for index, kind in enumerate(kinds) if kind.startswith("conj:")), default=-1)
+    if last_conj >= 0:
+        return members[:last_conj + 2]  # 最後一個連接詞之後的逗號不延續清單
+    keep = 1
+    for kind in kinds:
+        if kind != "enum":
+            break
+        keep += 1
+    return members[:keep]
+
+
 def _negation_flags(text: str, spans) -> list[bool]:
-    """每個命中是否被否定：自己前面有否定詞，或屬於一個被否定的出血詞清單（第一個被否定、用連接詞連起來）。"""
+    """每個命中是否被否定：自己前面有否定詞，或屬於一個被否定的出血詞清單（第一個被否定、見 _list_members）。"""
     flags = [_is_negated(text, start, end) for start, end, _keyword in spans]
     index = 0
     while index < len(spans):
-        group = [index]
-        kinds = []
-        while group[-1] + 1 < len(spans):
-            kind = _joint_kind(text[spans[group[-1]][1]:spans[group[-1] + 1][0]])
-            if not kind:
-                break
-            kinds.append(kind)
-            group.append(group[-1] + 1)
-        if len(group) > 1 and "list" in kinds and flags[group[0]]:
+        group = _list_members(text, spans, index)
+        if len(group) > 1 and flags[group[0]]:
             for member in group[1:]:
                 if not _scope_reopened(text, spans[member][1]):
                     flags[member] = True
@@ -783,6 +871,9 @@ def find_unnegated(text: str, keywords) -> str:
         return ""
     hard = bool(getattr(keywords, "fuzzy", False))
     views = [normalized] + _tolerant_views(normalized)
+    line = _line_view(text)  # v1.5：換行是欄位界線
+    if line and line not in views:
+        views.append(line)
     for view in views:
         hit = _first_unnegated(view, _keyword_spans(view, keywords), hard)
         if hit:
@@ -844,8 +935,18 @@ BLEEDING_REVIEW_STEMS = (
              r"hochdruck|bahn)[a-z]*"),
     ("출혈", r"출혈|코피|혈(?!압|당|액\s*검사|관|청|소판|색소|중|전|액형|구|장)|피(?:가|를|도|\s*섞)"),
     # 中文、日文漢字：「血」（排除量測、檢驗、凝血、缺血、充血、貧血、敗血、白血…）、「衄」、黑便類、咖啡色嘔吐物。
-    ("血", r"(?:" + _ZH_BLOOD_PREFIX + r")?(?<![凝缺充鬱郁採采抽驗验造補补貧贫熱热冷活敗败捐獻献白])血(?![壓压圧糖脂管清球型氧庫库漿浆栓統统緣缘鉀钾鈉钠鈣钙氨中液"
-          r"檢检流]|小板|[紅红]素|[紅红]蛋白|色素)"),
+    # v1.5（審查 r3f H-1）：「血液」只在後面接檢查／科別字時排除，「血中」只在「血中濃度／含量／值」排除。
+    ("血", r"(?:" + _ZH_BLOOD_PREFIX + r")?(?<![凝缺充鬱郁採采抽驗验造補补貧贫熱热冷活敗败捐獻献白])血(?![壓压圧糖脂管清球型氧庫库漿浆栓統统緣缘鉀钾鈉钠鈣钙氨"
+          r"檢检流]|小板|[紅红]素|[紅红]蛋白|色素)(?!液" + _ZH_BLOOD_TEST + r")(?!中[^，。；,.;]{0,6}?(?:[濃浓]度|含量|值|水平))"),
+    ("輸血", r"[輸输](?:注|入|了|過|过|完|用)?[^，。；,.;:\s]{0,6}?(?:[紅红]血球|血小板|血[漿浆]|血品|全血|prbcs?|血(?![壓压糖脂管清型氧]))"),
+    ("瘀青", r"[瘀淤](?:青|斑|點|点|傷|伤|痕|紫)|紫斑|紫癜"),
+    ("紅色尿液", r"(?:尿液|尿|小便|嘔吐物|呕吐物|吐出物|痰液|痰|引流液|引流)(?:的)?(?:顏色|颜色)?(?:呈現|呈现|呈|為|为|是|偏|有點|有点|"
+                r"變成|变成|變|变|帶|带)*\s*(?:[鮮鲜暗粉淡][紅红]|[紅红])(?:色)?(?![血])|(?:[鮮鲜暗粉淡][紅红]|[紅红])色?的?"
+                r"(?:尿液|尿|小便|嘔吐物|呕吐物|痰液|痰|引流液)"),
+    ("red urine", _EN + r"(?:(?:bright|dark|light)\s+)?(?:red|reddish|pink|pinkish)(?:[\s-]*(?:tinged|colou?red|stained))?\s+"
+                  r"(?:urine|vomit[a-z]*|emesis|sputum|drainage|output|discharge|secretions?)(?![a-z])|(?:urine|vomit[a-z]*|emesis|"
+                  r"sputum|drainage|output)\s*(?:(?:was|is|were|are|looked|looks|appeared|appears|became|turned|very|:|-)\s*)*"
+                  r"(?:(?:bright|dark|light)\s+)?(?:red|reddish|pink|pinkish)(?![a-z])"),
     ("衄", r"(?:" + _ZH_BLOOD_PREFIX + r")?衄"),
     ("黑便", r"[黑黒]色?的?(?:大便|稀便|水便|軟便|软便|便|糞|粪)(?![祕秘利當当宜])|(?:大便|糞便|粪便|解便|排便)(?:的)?"
             r"(?:顏色|颜色)?[^\s,.;:，。；：、]{0,3}?[黑黒]"),
@@ -897,15 +998,18 @@ def find_bleeding_word(text) -> str:
         return ""
     views = [normalized] + _tolerant_views(normalized)
     views += [view for view in _wider_views(normalized) if view not in views]
-    # 每個視角是同一段文字的另一種讀法（OCR 空白、符號、斷字接回）。只要有一個讀法裡所有出血字都被明確否定，
-    # 就算否定（「否認 出　血」接回後是「否認出血」）；已寫出的出血事件仍由硬閘門在任何一個讀法命中就橘燈。
-    first_label = ""
+    line = _line_view(text)
+    if line and line not in views:
+        views.append(line)
+    # v1.5（審查 r3f H-2、SAI r6 L-4）：每個視角是同一段文字的另一種讀法（OCR 空白、符號、斷字接回、換行當欄位界線）。
+    # 只有「每一個讀法裡所有出血字都被明確否定」才算否定；任何一個讀法有未否定的出血字就算有（先回報原文讀法的）。
+    # 以前是「有一個讀法全被否定就算否定」：OCR 讀法拿掉「、」「/」後，前一欄的「無」會接到下一欄的出血字
+    # （「藥物過敏：無、潛血 3+」「胸痛：無/血絲痰」），往綠燈倒。
     for view in views:
         label = _first_unreviewed(view)
-        if not label:
-            return ""
-        first_label = first_label or label
-    return first_label
+        if label:
+            return label
+    return ""
 
 
 def _first_unreviewed(view: str) -> str:

@@ -1,6 +1,6 @@
 # 檔案路徑: rootmedicals-a/llmxx-server/server_app/core/clinical_mapper.py
 # 產生時間: 2026-06-18 11:22 +08:00
-# 版本: v0.3（Fix 5，審查 r3b C-1：硬禁忌閘門先看完整 S/O/A/P，再截短顯示用文字；截短的欄位記在 truncated_fields）
+# 版本: v0.4（Fix 10，審查 r3f H-2、M-3：閘門文字保留換行、另讀 OCR 替換前的原文）；v0.3（Fix 5，審查 r3b C-1：硬禁忌閘門先看完整 S/O/A/P，再截短顯示用文字；截短的欄位記在 truncated_fields）
 # 模組定位:
 #   llmxx-server 的 clinical parse mapper。它把正式 client payload 轉成 RAG、LAVA 與 final gate
 #   共用的 ClinicalParse，屬於 deterministic normalization，不是 LLM 推論。
@@ -38,8 +38,11 @@ def _clean_text(value: str, max_length: int = 700) -> str:
 
 
 def _full_text(value: str) -> str:
-    # 與 _clean_text 同樣壓成單行，但不截短：安全閘門要看醫師寫的每一個字。
-    return re.sub(r"\s+", " ", str(value or "")).strip()
+    # 不截短：安全閘門要看醫師寫的每一個字。Fix 10（審查 r3f H-2）：保留換行（欄位界線，結束否定範圍；
+    # 「過敏史：無\n吐血」的「無」不能接到下一行），其他空白壓成一個；送 ebm-rag 的 clinician_source 也是這份。
+    text = re.sub(r"\r\n?", "\n", str(value or ""))
+    text = re.sub(r"[^\S\n]+", " ", text)
+    return re.sub(r"\s*\n\s*", "\n", text).strip()
 
 
 def _field_hash(value: str) -> str:
@@ -47,6 +50,27 @@ def _field_hash(value: str) -> str:
         return ""
     # trace 只存 hash，不存原文，讓工程除錯可確認欄位是否變動，又不在 server 狀態表保存病歷文字。
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
+
+
+_GATE_SOURCE_FIELDS = ("S", "O", "A", "P")
+
+
+def _raw_gate_values(payload: FormalClientPayload) -> list[str]:
+    """閘門另外要讀的原文：OCR 替換前的原始文字（normalizations 的 from）。
+
+    Fix 10（審查 r3f M-3）：server OCR 的固定文字替換表只是為了查詢品質；閘門同時讀替換前（normalizations 的 from）
+    與替換後的文字，取最嚴的結果，替換表不能讓燈號變寬。normalizations 是 client 也能送的欄位，多讀它只會更嚴。
+    """
+    values = []
+    normalizations = payload.normalizations if isinstance(payload.normalizations, dict) else {}
+    for field in _GATE_SOURCE_FIELDS:
+        items = normalizations.get(field)
+        if not isinstance(items, list):
+            continue
+        for item in items[:20]:
+            if isinstance(item, dict) and isinstance(item.get("from"), str) and item["from"].strip():
+                values.append(item["from"][:20000])
+    return values
 
 
 def map_payload_to_clinical(payload: FormalClientPayload) -> ClinicalParse:
@@ -63,15 +87,18 @@ def map_payload_to_clinical(payload: FormalClientPayload) -> ClinicalParse:
         "normalized_diagnosis": _full_text(payload.normalized_diagnosis),
         "clinical_text": _full_text(payload.clinical_text),
     }
+    # Fix 10（審查 r3f M-3）：閘門也讀 OCR 替換前的原始文字（normalizations 的 from）；任何一份命中就算（最嚴的結果）。
+    # 只會讓燈號更嚴。full 保留換行（_full_text），換行是欄位界線。
+    gate_values = list(full.values()) + _raw_gate_values(payload)
     source_hit = ""
-    for value in full.values():
+    for value in gate_values:
         source_hit = contraindication_rules.find_unnegated(value, contraindication_rules.HARD_KEYWORDS)
         if source_hit:
             break
     # Fix 9（擁有者決定 OD-19）：同樣在截短前看完整原文的出血相關字（第三層，只會升燈）。
     review_hit = ""
     if not source_hit:
-        for value in full.values():
+        for value in gate_values:
             review_hit = contraindication_rules.find_bleeding_word(value)
             if review_hit:
                 break

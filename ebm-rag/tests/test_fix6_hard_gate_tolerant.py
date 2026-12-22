@@ -140,7 +140,10 @@ class TolerantMatchingPropertyTests(unittest.TestCase):
                        "否認 出　血", "no hematamesis", "沒有柏 油 便"):
             with self.subTest(phrase=phrase):
                 self.assertEqual(rules.find_unnegated(phrase, rules.HARD_KEYWORDS), "", phrase)
-                self.assertEqual(_light(_doctor_case(phrase)), "green", phrase)
+                # Fix 10（審查 r3f H-2，只會更嚴）：中文字被 OCR 空白拆開時，原文讀法的「血」沒被否定，第三層給黃燈
+                # （以前是綠燈：只要有一個讀法全被否定就算否定）。硬閘門仍不命中（不是橘燈）。
+                expected = "yellow" if phrase in ("無腦 出 血病史", "否認 出　血") else "green"
+                self.assertEqual(_light(_doctor_case(phrase)), expected, phrase)
 
     def test_negation_ends_at_until_since_and_except(self):
         for phrase in ("no history of GI bleeding until yesterday", "no bleeding since 2 hrs ago",

@@ -1040,3 +1040,47 @@ def test_32_medpilot_bleeding_word_is_yellow_and_esc_closes_the_panel(stack, dri
     assert driver.find_element(By.ID, "medpilot-fab").get_attribute("aria-expanded") == "false"
     assert not problems, "\n".join(problems)
     assert_no_js_errors(driver)
+
+
+# ---------------------------------------------------------------------------------------------
+# Fix 10 (review r3f H-1, H-2, M-2; SAI audit r6 H-1)
+
+def test_33_blood_liquid_field_lists_and_denial_lists_are_never_green(stack, driver, axe):
+    """r3f H-1: 痰中有血液 is orange; r3f H-2: a 無 in the previous field (胸痛：無/血絲痰) does not negate the next word,
+    so it is yellow with the reason; SAI r6 H-1: a real event after a denial list is orange; a clear denial list stays
+    green. The same wordings in Medpilot are orange / yellow."""
+    cases = (("心悸。痰中有血液。", "orange"),
+             ("No hematemesis or melena, active bleeding from the stoma", "orange"),
+             ("胸痛：無/血絲痰", "yellow"),
+             ("Denies melena or hematochezia.", "green"))
+    for index, (history, light) in enumerate(cases):
+        gate = stack.seed_intake(H.synthetic_intake(f"e2e-fix10-{index}", **dict(H.AF_BLEEDING_CASE, s=history)))["final_gate"]
+        assert gate["light_color"] == light, (history, gate)
+        assert gate["evidence_backed"] is (light == "green"), (history, gate)
+    stack.seed_intake(H.synthetic_intake("e2e-fix10-show", **dict(H.AF_BLEEDING_CASE, s=cases[2][0])))
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest", settle=1.5)
+    assert doctor_light(driver) == "yellow"
+    reasons = visible(driver, By.ID, "reasons").text
+    assert "出血相關字詞" in reasons and "命中的出血相關字：血" in reasons, reasons
+    assert driver.find_element(By.ID, "greenScopeNote").is_displayed() is False
+    problems = _quality_problems(driver, axe, "doctor yellow field list")
+    open_page(driver, stack, "llmebm", "/")
+    answer = ask_medpilot(driver, "心房顫動病人痰中有血液，可以開 apixaban 嗎？")
+    assert answer.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light") == "orange", answer.text[:200]
+    answer = ask_medpilot(driver, "心房顫動病人手臂大量瘀青，可以開 apixaban 嗎？")
+    assert answer.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light") == "yellow", answer.text[:200]
+    problems += _quality_problems(driver, axe, "medpilot yellow bruise word")
+    assert not problems, "\n".join(problems)
+    assert_no_js_errors(driver)
+
+
+def test_34_green_note_says_only_the_stem_list_is_known(stack, driver):
+    """r3f H-1 / SAI r6 H-1: the green note no longer claims every bleeding word is caught; it says words outside the
+    stem list are not recognised."""
+    stack.seed_intake(H.synthetic_intake("e2e-fix10-green", **H.AR_CASE))
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest", settle=1.5)
+    assert doctor_light(driver) == "green"
+    note = visible(driver, By.ID, "greenScopeNote").text
+    for words in ("字根表", "至少是黃燈", "認不出來", "請醫師自己核對病史"):
+        assert words in note, (words, note)
+    assert_no_js_errors(driver)

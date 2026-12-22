@@ -34,7 +34,7 @@ class TableOnlyGrowsTests(unittest.TestCase):
         current = {row_id: hard_gate_table.row_hash(row_id, lang, phrase)
                    for row_id, lang, phrase, _note in hard_gate_table.raw_rows()}
         pinned = hard_gate_table.baseline()
-        self.assertGreaterEqual(len(pinned), 249, "the baseline itself may only grow (89 in fix 5, 128 in fix 6, 224 in fix 7, 249 in fix 9)")
+        self.assertGreaterEqual(len(pinned), 277, "the baseline itself may only grow (89 in fix 5, 128 in fix 6, 224 in fix 7, 249 in fix 9, 277 in fix 10)")
         for digest, row_id in pinned:
             with self.subTest(row=row_id):
                 self.assertIn(row_id, current, f"{row_id} was removed from the table")
