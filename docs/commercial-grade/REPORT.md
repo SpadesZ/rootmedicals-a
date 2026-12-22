@@ -304,6 +304,17 @@ Round 3 review e（72/100，有 open High）與 SAI 稽核 r5（80/100，有 ope
 - review e 的程式發現（常見出血寫法仍綠燈、抗凝禁忌的其他語序綠燈、雙重否定、AF 例行寫法誤報橘燈、Medpilot Esc、金鑰名稱、中英混雜）記成 PROJECT_STATE D24～D29、B-29～B-34；要不要改用結構性規則（出血字根沒被明確否定就最多黃燈）在 P15，請擁有者與醫師一起看。
 - 最後 HEAD 與 CI 看 PROJECT_STATE 第 2、7 項。
 
+### Rootmedicals Fix 9（2026-12-22，擁有者 OD-19 之後）：修 Round 3 review e
+
+擁有者 OD-19（「Great 那你可以繼續做了 root那邊的」）選擇繼續修，並核准「沒被明確否定的出血字至少黃燈」。
+
+- **第三層（只會升燈）**：病歷或 Medpilot 問題有出血相關字（血、bleed、hemo、melena、OB、transfused、bruising…）而沒被明確否定，就至少黃燈「需確認」；醫師頁結論說「病歷提到可能與出血有關的字詞……請先覆核病史」，並列出命中的字類別；Medpilot 第一則提醒說同樣的事；量測字（血壓、hemoglobin、凝血、缺血、血小板…）不算。黃燈會變多（OD-19 已預期）。
+- **規則 1.4（硬閘門，橘燈）**：review e 的 10 句（melanotic stools、stool OB (+)、糞便潛血：陽性、大便黑色、仍未止血、吐咖啡色物、腦岀血、PR blood、wound oozing、heme-positive）、抗凝藥＋禁忌詞同一子句不論語序、雙重否定（not without bleeding、並非無出血）與限時否定（no bleeding in the last 2 hours）。
+- **少誤報**：HAS-BLED、bleeding risk、出血風險改成黃燈（不是橘燈）；「Denies melena or hematochezia」「否認黑便及血便」這種明確否認清單是綠燈；真正的出血事件不會因此變綠。
+- Medpilot 面板按 Esc 關閉、焦點回按鈕；醫師頁不再顯示內部金鑰名稱。
+- SAI v0.1.7-proposed（A-17，照錄 OD-19）；片語表 249 列。r3e L-3（英文頁面）留在 backlog。
+- 本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e 38 個（WebKitGTK，含新的 test_31、test_32）全過；新測試在 9870c97 上先紅。截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix9/`。最後 HEAD 與 CI 看 PROJECT_STATE 第 2、7 項。
+
 ## 4. 上線前一定要知道的事（部署影響）
 
 1. **ASR、Rootmedicals（ebm-rag、llmxx-server、llmebm）現在沒設金鑰就拒絕所有請求。**

@@ -57,6 +57,9 @@
    也是橘燈（`fix6-02～04-doctor-orange-*`，test_23）；**出血以外的禁忌（懷孕、機械瓣、腎／肝功能不全、一般藥物過敏、交互作用）不檢查**
    （PROJECT_STATE D21），所以綠燈時結論下面固定寫「綠燈不代表沒有禁忌……請醫師自己核對病史。」（`fix6-01-doctor-green-scope-note`，test_24；
    截圖在 repo 外 fix6 資料夾）。
+   Fix 9（擁有者 OD-19、審查 r3e）：病歷有沒被明確否定的出血相關字（血、bleeding、transfused、HAS-BLED…）時是黃燈「需確認」，結論寫「病歷提到可能與出血有關的字詞……請先覆核病史，再參考下面的證據」，原因列出命中的字類別（`01-doctor-yellow-bleeding-word`，test_31）；
+   「Melanotic stools」等 review e 的寫法是橘燈（`01-doctor-orange-melanotic`）；「Denies melena or hematochezia」是綠燈。工作站名稱不再顯示內部金鑰名稱。
+   Medpilot 同樣：問題提到出血相關字最多黃燈，第一則提醒說明原因（`04-medpilot-yellow-bleeding-word`，test_32）；面板按 Esc 關閉、焦點回到按鈕。截圖在 repo 外 fix9 資料夾。
    病歷欄位太長、畫面只顯示前段時，那一欄標「已截斷：只顯示前段」並在值後加「…」；禁忌檢查讀全文，但這次不給綠燈，
    原因寫「病歷有欄位太長…請核對完整病歷」（Fix 5，審查 r3b C-1；`fix5-c1-doctor-truncated-*`，test_20，截圖在 repo 外 fix5 資料夾）。
 
@@ -197,10 +200,10 @@ Admin 頁（ebm-rag `/admin`）的分頁、表單與欄位錯誤仍是英文，�
 ## 截圖清單（Fix 4：網頁 36 個狀態 × 2 種寬度 = 72 張，加桌面浮窗 5 張；SAI 稽核 r1 再加浮窗 9 張）
 
 01-doctor-signin、01-doctor-signin-error、01-doctor-empty、01-doctor-orange、01-doctor-orange-full、01-doctor-citation、
-01-doctor-orange-bleeding-words、01-doctor-other-workstation、
+01-doctor-orange-bleeding-words、01-doctor-yellow-bleeding-word、01-doctor-orange-melanotic（Fix 9）、01-doctor-other-workstation、
 01-doctor-green、02-feedback-override-error、02-feedback-override-saved、02-feedback-accept-saved、03-doctor-missing-icd、
 03-doctor-service-down、04-medpilot-open、04-medpilot-signin、04-medpilot-service-down、04-medpilot-answer、
-04-medpilot-citation、04-medpilot-loading、04-medpilot-insufficient、04-medpilot-empty-question、05-home-specialties、
+04-medpilot-citation、04-medpilot-yellow-bleeding-word、04-medpilot-orange-melanotic（Fix 9）、04-medpilot-loading、04-medpilot-insufficient、04-medpilot-empty-question、05-home-specialties、
 05-home-tree、05-topic-af、06-upload-signin、06-upload-idle、06-upload-no-file-error、07-admin-literature、
 07-admin-rag-operations、07-admin-query-field-error、07-admin-query-result、07-admin-query-result-full、07-admin-system、
 08-review-admin、09-llm-setup。
