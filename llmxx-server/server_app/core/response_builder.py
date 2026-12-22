@@ -44,7 +44,8 @@ from typing import Any
 from ..infra.errors import get_error
 from ..infra.settings import demo_paths_allowed
 from ..contracts.schemas import ClinicalParse
-from .clinical_safety import clinician_source_fields, patient_context_hard_contraindication
+from .clinical_safety import (clinician_source_fields, patient_context_bleeding_word,
+                              patient_context_hard_contraindication)
 from ..ocr.server_ocr import expected_icd_label, icd_dx_mismatch_reason, normalize_icd_code
 
 
@@ -156,6 +157,8 @@ GREEN_SIX_S = frozenset({"System", "Summaries", "Syntheses"})
 GREEN_OCEBM = frozenset({"Level_1", "Level_2"})
 EVIDENCE_HIGH = "cited_high_grade"
 PATIENT_CONTRAINDICATION_REASON = "patient_context_hard_contraindication"
+# Fix 9（擁有者決定 OD-19）：沒被明確否定的出血相關字 → 至少黃燈。不是 hard fail（不改 status），只擋綠燈。
+BLEEDING_REVIEW_REASON = "patient_context_bleeding_word_review"
 # Fix 5（審查 r3b C-1）：有欄位被截短（顯示與檢索只用了前段）→ 不能綠燈，醫師端標「已截斷」。
 TRUNCATED_REASON = "clinical_text_truncated"
 
@@ -391,6 +394,9 @@ def build_degraded_response(
     if icd_gate.get("status") != "pass" and icd_gate.get("reason"):
         reason_codes.append(str(icd_gate.get("reason")))
         hard_fail_reasons.append(str(icd_gate.get("reason")))
+    review_word = "" if contraindication else patient_context_bleeding_word(clinical)
+    if review_word:
+        reason_codes.append(BLEEDING_REVIEW_REASON)
     if clinical.truncated_fields:
         reason_codes.append(TRUNCATED_REASON)
     final_status = "not_evaluable" if spec.status == "not_evaluable" else "degraded"
@@ -416,6 +422,7 @@ def build_degraded_response(
             "display_mode": "review",
             "evidence_backed": False,
             "truncated_fields": list(clinical.truncated_fields),
+            "bleeding_review_word": review_word[:40],
         },
         "events_url": f"/api/sessions/{session_id}/events",
     }
@@ -452,10 +459,18 @@ def build_success_response(
         reason_codes.append("rag_orange_hard_gate")
         hard_fail_reasons.append("rag_orange_hard_gate")
     # Round 3 Fix-3（審查 NEW-1）：本機再查一次醫師原文（與 LLM 改寫版聯集）的硬禁忌，不依賴 ebm-rag。
+    review_word = ""
     if patient_context_hard_contraindication(clinical):
         light_color = "orange"
         reason_codes.append(PATIENT_CONTRAINDICATION_REASON)
         hard_fail_reasons.append(PATIENT_CONTRAINDICATION_REASON)
+    else:
+        # Fix 9（擁有者決定 OD-19）：第三層，只會把綠燈降成黃燈；橘燈不受影響。
+        review_word = patient_context_bleeding_word(clinical)
+        if review_word:
+            reason_codes.append(BLEEDING_REVIEW_REASON)
+            if light_color == "green":
+                light_color = "yellow"
     if icd_failed:
         light_color = "orange"
         reason_codes.append(str(icd_gate.get("reason") or "icd_dx_mismatch"))
@@ -524,6 +539,8 @@ def build_success_response(
         "display_mode": display_mode,
         "evidence_backed": evidence_backed,
         "truncated_fields": list(clinical.truncated_fields),
+        # Fix 9（OD-19）：第三層命中的字根類別（例如「blood」「血」「hem-/haem-」），不是病歷原文。
+        "bleeding_review_word": review_word[:40],
     }
     ebm["light_color"] = light_color
     ebm["icd_gate"] = icd_gate

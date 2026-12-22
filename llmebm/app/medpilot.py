@@ -170,6 +170,8 @@ def _retrieval_grade(cited_chunks):
 # 順序就是優先序：安全相關排最前面，避免被其他提醒擠出前 5 則。
 WARNING_TEXT = {
     "contraindication_hard_gate": "偵測到明確禁忌或病人端高風險（例如活動性出血），請先覆核再做處置決定。",
+    # Fix 9（擁有者決定 OD-19）：問題裡有沒被明確否定的出血相關字 → 至少黃燈。
+    "patient_bleeding_word_review": "問題裡提到可能與出血有關的字詞，系統無法確定已排除出血，請先覆核病人狀況再參考。",
     "contraindication_caution_detected": "引用的文獻提到禁忌症或出血風險，請確認病人個別風險。",
     "icd_dx_mismatch": "ICD-10 診斷碼與評估內容不一致，請先確認診斷。",
     "claim_not_supported_by_high_grade_evidence": "至少一項主張只被低等級證據支持。",
@@ -195,6 +197,12 @@ def _hard_gate_hit(rag_result):
         return True
     warnings = rag_result.get("warnings")
     return any(isinstance(item, dict) and item.get("code") == "contraindication_hard_gate"
+               for item in (warnings if isinstance(warnings, list) else []))
+
+
+def _has_warning(rag_result, code):
+    warnings = rag_result.get("warnings")
+    return any(isinstance(item, dict) and item.get("code") == code
                for item in (warnings if isinstance(warnings, list) else []))
 
 
@@ -320,6 +328,11 @@ def build_medpilot_response(rag_result):
     warnings = _display_warnings(rag_result.get("warnings"))
     if evidence_grade == "low_grade":
         warnings.insert(0, dict(LOW_GRADE_WARNING))
+    # Fix 9（擁有者決定 OD-19）：ebm-rag 第三層（沒被明確否定的出血相關字）→ 前端最多黃燈；警示放第一則。
+    safety_caution = _has_warning(rag_result, "patient_bleeding_word_review")
+    if safety_caution:
+        warnings = [item for item in warnings if item["code"] != "patient_bleeding_word_review"]
+        warnings.insert(0, {"code": "patient_bleeding_word_review", "message": WARNING_TEXT["patient_bleeding_word_review"]})
     # Fix 5（審查 r3b H-1）：問題描述的病人命中病人端硬禁忌 → 先覆核；禁忌警示放第一則（不會被擠出前 5 則）。
     safety_review = _hard_gate_hit(rag_result)
     if safety_review:
@@ -337,6 +350,7 @@ def build_medpilot_response(rag_result):
         "warnings": warnings,
         "evidence_grade": evidence_grade,
         "safety_review": safety_review,
+        "safety_caution": safety_caution,
         "answer_citation_indexes": [citation_indexes[cid] for cid in dict.fromkeys(headline_ids)],
         "query_id": _normal_text(query_id, 120),
         # 這裡刻意不回 light_color。燈號是「病歷 + ICD + 處置」三者齊全時的判讀結果，

@@ -68,6 +68,13 @@ def map_payload_to_clinical(payload: FormalClientPayload) -> ClinicalParse:
         source_hit = contraindication_rules.find_unnegated(value, contraindication_rules.HARD_KEYWORDS)
         if source_hit:
             break
+    # Fix 9（擁有者決定 OD-19）：同樣在截短前看完整原文的出血相關字（第三層，只會升燈）。
+    review_hit = ""
+    if not source_hit:
+        for value in full.values():
+            review_hit = contraindication_rules.find_bleeding_word(value)
+            if review_hit:
+                break
     truncated = [field for field, limit in FIELD_LIMITS.items() if len(full.get(field, "")) > limit]
     dx_text = _clean_text(payload.dx_text or soap.A, 260)
     tx = _clean_text(soap.P, 360)
@@ -129,6 +136,7 @@ def map_payload_to_clinical(payload: FormalClientPayload) -> ClinicalParse:
             "P": f"hash:{_field_hash(soap.P)}" if soap.P else "",
         },
         source_hard_contraindication=source_hit,
+        source_bleeding_review_word=review_hit,
         truncated_fields=truncated,
     )
     clinical._gate_text = {key: value for key, value in full.items() if value}

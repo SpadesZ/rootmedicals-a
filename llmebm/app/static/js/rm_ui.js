@@ -11,7 +11,8 @@
  * 安全邊界: 所有文字一律用 textContent / createTextNode；外部連結只組 https://doi.org/ 與 https://pubmed.ncbi.nlm.nih.gov/。
  * 維護提醒: 本檔在 ebm-rag/app/static/js、llmebm/app/static/js、llmxx-server/static/js 各一份，內容必須相同
  *   （tests/test_r3_shared_ui_kit.py 檢查）。新增原因代碼時同步 REASONS。
- * 版本: v0.4（2026-12-12，Fix 6）：GREEN_SCOPE_NOTE／greenScopeNote()：綠燈固定附上禁忌檢查的範圍說明（審查 r3c H-1、
+ * 版本: v0.5（2026-12-22，Fix 9）：REASONS 加 patient_context_bleeding_word_review；GREEN_SCOPE_NOTE 寫出 OD-19 第三層。
+ * 前版: v0.4（2026-12-12，Fix 6）：GREEN_SCOPE_NOTE／greenScopeNote()：綠燈固定附上禁忌檢查的範圍說明（審查 r3c H-1、
  *   SAI 稽核 r3 H-1）；拿掉沒有程式產生的 medpilot_question_hard_contraindication（SAI 稽核 r3 L-5）。
  * 版本: v0.3（2026-12-12，Fix 5）：REASONS 加上 clinical_text_truncated、clinician_text_truncated（審查 r3b C-1）
  *   與 medpilot_question_hard_contraindication（審查 r3b H-1）。
@@ -30,6 +31,7 @@
   // Fixed wording per system reason code; model-written text is never shown.
   var REASONS = {
     patient_context_hard_contraindication: "病人病史有明確禁忌或高風險（例如活動性出血）。",
+    patient_context_bleeding_word_review: "病歷有沒被明確否定的出血相關字詞（例如 血、bleeding、transfused），系統無法確定已排除出血，請覆核病史。這不是禁忌判斷。",
     clinical_text_truncated: "病歷有欄位太長，畫面與文獻檢索只用了前段（標「已截斷」）。禁忌檢查有讀全文，但這次不給綠燈，請核對完整病歷。",
     clinician_text_truncated: "病歷有欄位太長，文獻檢索只用了前段，所以不給綠燈。",
     rag_orange_hard_gate: "證據檢查判定為先覆核。",
@@ -79,8 +81,10 @@
   var UNKNOWN_REASON = "其他系統檢查未通過（代碼見工程細節）。";
   // Fix 6（審查 r3c H-1、SAI 稽核 r3 H-1）：綠燈一定附上這段固定文字。禁忌閘門是詞表規則，只查出血與過敏性休克。
   // Fix 7（審查 r3d H-1、SAI 稽核 r4 M-1）：不再說「只認得常見寫法」；分開「已寫出的出血事件」與「出血風險」。
-  var GREEN_SCOPE_NOTE = "綠燈不代表沒有禁忌。系統的禁忌檢查只認得詞表裡的出血寫法，只看病歷已寫出的出血事件與過敏性休克；" +
-    "出血風險（潰瘍、血小板低、凝血異常、近期手術、併用抗血小板或抗凝劑）、檢驗數值（Hb、血小板、INR）、" +
+  // Fix 9（擁有者決定 OD-19）：寫出第三層「沒被明確否定的出血相關字至少黃燈」。
+  var GREEN_SCOPE_NOTE = "綠燈不代表沒有禁忌。病歷裡沒被明確否定的出血相關字（例如 血、bleed、hemo、melena、transfused）至少是黃燈；" +
+    "橘燈只認得詞表裡的出血寫法，只看病歷已寫出的出血事件與過敏性休克（另含字面寫出的抗凝禁忌）；" +
+    "出血風險狀態（潰瘍、血小板低、凝血異常、近期手術、併用抗血小板或抗凝劑）、檢驗數值（Hb、血小板、INR）、" +
     "懷孕、機械瓣膜、腎或肝功能不全、一般藥物過敏與藥物交互作用都沒有檢查。請醫師自己核對病史。";
   var REASON_ORDER = Object.keys(REASONS);
 

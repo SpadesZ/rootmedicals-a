@@ -16,6 +16,7 @@
 #   tests/test_r3_fix4_contraindication_cross_service.py 比對 sha256）。
 #   v0.2：否定只涵蓋同一子句裡緊接的修飾語（遇到標點、and/but/with、，。；但並且 就結束），加中文與縮寫詞，
 #   看不懂的寫法一律當成未否定（往橘燈）。
+#   v0.4（Fix 9，擁有者決定 OD-19）：patient_context_bleeding_word()：硬禁忌沒命中時，沒被明確否定的出血相關字 → 至少黃燈。
 # 維護提醒: 這是關鍵字＋白名單否定範圍的保守規則，不是臨床斷言解析；擴充範圍時改成結構化解析。
 # ----------------------------------------------------------------------------------------------------
 
@@ -70,6 +71,17 @@ def patient_context_hard_contraindication(clinical: ClinicalParse) -> str:
         return flag
     for text in _texts(clinical):
         hit = _has_unnegated_keyword(text)
+        if hit:
+            return hit
+    return ""
+
+
+def patient_context_bleeding_word(clinical: ClinicalParse) -> str:
+    """OD-19 第三層：原文或改寫版有沒被明確否定的出血相關字 → 回傳字根類別（只能把綠燈降成黃燈）；沒有就回空字串。"""
+    if clinical.source_bleeding_review_word:
+        return clinical.source_bleeding_review_word
+    for text in list(getattr(clinical, "_gate_text", {}).values()) + _texts(clinical):
+        hit = contraindication_rules.find_bleeding_word(text)
         if hit:
             return hit
     return ""

@@ -158,6 +158,8 @@ class ClinicalParse(StrictModel):
     # Fix 5（審查 r3b C-1）：dx/tx/hx 是截短的顯示／檢索文字（A 260 字、S/O/P 各 360 字）。硬禁忌閘門改讀完整原文：
     # clinical_mapper 在截短前就對全文跑一次，只把命中的詞存在這裡（不存原文）。
     source_hard_contraindication: str = ""
+    # Fix 9（擁有者決定 OD-19）：完整原文裡第一個沒被明確否定的出血相關字根類別（只存類別，不存原文）；非空 → 至少黃燈。
+    source_bleeding_review_word: str = ""
     # 被截短的欄位（"S"、"O"、"A"、"P"、"dx_text"、"diagnosis_label"、"normalized_diagnosis"）；非空就不能綠燈。
     truncated_fields: list[str] = Field(default_factory=list)
     # 完整原文（S/O/A/P）只放在 private attribute：不進 model_dump()、不進回應、不寫 state DB；

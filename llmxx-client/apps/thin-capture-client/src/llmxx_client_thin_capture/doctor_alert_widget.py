@@ -255,6 +255,7 @@ REASON_LABELS = {
         "icd_dx_not_confirmed_by_assessment_text": "診斷文字未明確支持 ICD-10",
         "icd_unknown_family": "ICD-10 分類未確認",
         "clinical_text_truncated": "病歷有欄位太長，只用了前段（已截斷）",
+        "patient_context_bleeding_word_review": "病歷有沒被明確否定的出血相關字詞，請覆核病史（不是禁忌判斷）",
     },
     "en": {
         "claim_support_below_evidence_backed_threshold": "Evidence support is below the direct-use threshold",
@@ -276,6 +277,8 @@ REASON_LABELS = {
         "icd_dx_not_confirmed_by_assessment_text": "Assessment does not clearly confirm ICD-10",
         "icd_unknown_family": "ICD-10 family is not confirmed",
         "clinical_text_truncated": "A chart field was too long; only its start was used (truncated)",
+        "patient_context_bleeding_word_review": "The record has a bleeding-related word that is not clearly negated; "
+                                                "check the history (this is not a contraindication finding)",
     },
 }
 
@@ -513,11 +516,15 @@ def _has_active_bleeding_anticoagulation(clinical: Dict[str, Any]) -> bool:
 # Fix 6（審查 r3c H-1、SAI 稽核 r3 H-1）：綠燈展開區第一行固定的範圍說明，與網頁 rm_ui.js GREEN_SCOPE_NOTE 同義。
 GREEN_SCOPE_NOTE = {
     # Fix 7（審查 r3d H-1、SAI 稽核 r4 M-1）：分開「已寫出的出血事件」與「出血風險」，不再說「只認得常見寫法」。
-    "zh": "綠燈不代表沒有禁忌。系統的禁忌檢查只認得詞表裡的出血寫法，只看病歷已寫出的出血事件與過敏性休克；"
-          "出血風險（潰瘍、血小板低、凝血異常、近期手術、併用抗血小板或抗凝劑）、檢驗數值（Hb、血小板、INR）、"
+    # Fix 9（擁有者決定 OD-19）：寫出第三層「沒被明確否定的出血相關字至少黃燈」，與 rm_ui.js 同義。
+    "zh": "綠燈不代表沒有禁忌。病歷裡沒被明確否定的出血相關字（例如 血、bleed、hemo、melena、transfused）至少是黃燈；"
+          "橘燈只認得詞表裡的出血寫法，只看病歷已寫出的出血事件與過敏性休克（另含字面寫出的抗凝禁忌）；"
+          "出血風險狀態（潰瘍、血小板低、凝血異常、近期手術、併用抗血小板或抗凝劑）、檢驗數值（Hb、血小板、INR）、"
           "懷孕、機械瓣膜、腎或肝功能不全、一般藥物過敏與藥物交互作用都沒有檢查。請醫師自己核對病史。",
-    "en": "Green does not mean there is no contraindication. The check only recognises the bleeding wordings in its "
-          "list and only looks for bleeding events already written in the record and anaphylaxis; bleeding risk "
+    "en": "Green does not mean there is no contraindication. A bleeding-related word in the record that is not clearly "
+          "negated (for example blood, bleed, hemo-, melena, transfused) gives at least yellow; orange only recognises "
+          "the bleeding wordings in its list and only looks for bleeding events already written in the record, "
+          "anaphylaxis and a written anticoagulation contraindication; bleeding risk "
           "(ulcer, low platelets, coagulopathy, recent surgery, antiplatelet or anticoagulant co-use), lab values "
           "(Hb, platelets, INR), pregnancy, mechanical valves, kidney or liver failure, other drug allergies and "
           "drug interactions are not checked. Check the history yourself.",

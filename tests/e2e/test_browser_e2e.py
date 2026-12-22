@@ -991,3 +991,52 @@ def test_30_signing_back_in_clears_the_signed_out_notice(stack, driver):
     assert "已登出" not in toasts, toasts
     assert doctor_light(driver) == "green"
     assert_no_js_errors(driver)
+
+
+# ---------------------------------------------------------------------------------------------
+# Fix 9 (owner decision OD-19; review r3e H-1, M-2, L-1, L-2)
+
+def test_31_bleeding_word_gives_yellow_with_a_reason_and_events_stay_orange(stack, driver, axe):
+    """OD-19: a bleeding-related word that is not clearly negated is at least yellow, with a plain reason and the
+    word class; r3e H-1: melanotic stools is orange; r3e M-2: an explicit denial list stays green.
+    r3e L-2: the doctor page never prints the internal key name."""
+    cases = (("Palpitations. HAS-BLED score 1, CHA2DS2-VASc 3.", "yellow"),
+             ("Melanotic stools since yesterday.", "orange"),
+             ("Denies melena or hematochezia.", "green"))
+    for index, (history, light) in enumerate(cases):
+        gate = stack.seed_intake(H.synthetic_intake(f"e2e-od19-{index}", **dict(H.AF_BLEEDING_CASE, s=history)))["final_gate"]
+        assert gate["light_color"] == light, (history, gate)
+        assert gate["evidence_backed"] is (light == "green"), (history, gate)
+    stack.seed_intake(H.synthetic_intake("e2e-od19-show", **dict(H.AF_BLEEDING_CASE, s=cases[0][0])))
+    open_signed_in(driver, stack, "llmxx-server", "/demo/latest", settle=1.5)
+    assert doctor_light(driver) == "yellow"
+    assert "病歷提到可能與出血有關的字詞" in text_present(driver, "conclusion")
+    reasons = visible(driver, By.ID, "reasons").text
+    assert "出血相關字詞" in reasons and "命中的出血相關字：bleed/bled" in reasons, reasons
+    assert driver.find_element(By.ID, "greenScopeNote").is_displayed() is False
+    assert "service-master-key" not in driver.find_element(By.ID, "caseMeta").text
+    problems = _quality_problems(driver, axe, "doctor yellow bleeding word")
+    assert not problems, "\n".join(problems)
+    assert_no_js_errors(driver)
+
+
+def test_32_medpilot_bleeding_word_is_yellow_and_esc_closes_the_panel(stack, driver, axe):
+    """OD-19 in Medpilot (yellow with the reason first, no green scope note); r3e H-1 melanotic stools is orange;
+    r3e L-1: Esc closes the Medpilot dialog and gives the focus back to its button."""
+    open_page(driver, stack, "llmebm", "/")
+    answer = ask_medpilot(driver, "AF patient with HAS-BLED score 2, can I start apixaban?")
+    assert answer.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light") == "yellow", answer.text[:200]
+    first = answer.find_elements(By.CSS_SELECTOR, ".medpilot-warnings li")[0].text
+    assert "出血" in first and "覆核" in first, first
+    assert not answer.find_elements(By.CSS_SELECTOR, ".rm-scope-note")
+    problems = _quality_problems(driver, axe, "medpilot yellow bleeding word")
+    answer = ask_medpilot(driver, "AF patient with melanotic stools since yesterday, can I start apixaban?")
+    assert answer.find_element(By.CSS_SELECTOR, "[data-light]").get_attribute("data-light") == "orange"
+    box = driver.find_element(By.ID, "llm-chat-input-float")
+    box.click()
+    box.send_keys(Keys.ESCAPE)
+    wait(driver).until(lambda d: not d.find_element(By.ID, "llm_qa_window").is_displayed())
+    assert driver.switch_to.active_element.get_attribute("id") == "medpilot-fab"
+    assert driver.find_element(By.ID, "medpilot-fab").get_attribute("aria-expanded") == "false"
+    assert not problems, "\n".join(problems)
+    assert_no_js_errors(driver)

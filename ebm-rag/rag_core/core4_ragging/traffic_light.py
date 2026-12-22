@@ -26,6 +26,9 @@
 #              看不懂的寫法一律當成未否定（往橘燈）。
 #              v1.1 (2026-12-12, Fix 5 / 審查 r3b H-2、L-1): 共用規則 v1.1（字根、look-alike 與不可見字元折疊）；
 #              結構化旗標（active_bleeding 等）在 case_context 任何深度都算，不只最上層。
+#              v1.2 (2026-12-22, Fix 9 / 擁有者決定 OD-19、審查 r3e H-1): 第三層（只會升燈）：硬閘門沒命中時，
+#              病人端文字有沒被明確否定的出血相關字（contraindication_rules.find_bleeding_word）→ 綠燈降黃，
+#              警示 patient_bleeding_word_review（term 只寫字根類別，不寫病歷原文）。橘燈不會被它降成黃燈。
 # ----------------------------------------------------------------------------------------------------
 
 from typing import Any
@@ -151,6 +154,15 @@ def _case_context_has_caution_contraindication(case_context: dict | None) -> boo
     return _has_unnegated_keyword(context_text, _PATIENT_CONTEXT_CAUTION_KEYWORDS)
 
 
+def case_context_bleeding_word(case_context: dict | None) -> str:
+    """OD-19 第三層：病人端文字第一個沒被明確否定的出血相關字根類別；沒有就回空字串。"""
+    if not isinstance(case_context, dict):
+        return ""
+    case_context = gate_case_context(case_context)
+    context_text = _normalize_text(" ; ".join(_context_values(case_context)))  # 欄位之間是子句邊界
+    return contraindication_rules.find_bleeding_word(context_text)
+
+
 def contraindication_caution_reason(chunks: list) -> dict | None:
     safe_chunks = chunks if isinstance(chunks, list) else []
     for chunk in safe_chunks:
@@ -244,6 +256,19 @@ def apply_traffic_light(chunks: list, ebm_result: dict, case_context: dict | Non
                 "message": "Hard contraindication signal detected; clinical output requires caution review"
             })
         return ebm_result
+
+    # Fix 9（擁有者決定 OD-19）：第三層。硬閘門沒命中（上面已 return），但有沒被明確否定的出血相關字 → 至少黃燈。
+    review_word = case_context_bleeding_word(case_context)
+    if review_word:
+        if ebm_result["light_color"] == "green":
+            ebm_result["light_color"] = "yellow"
+        if not _has_warning_code(ebm_result["warnings"], "patient_bleeding_word_review"):
+            ebm_result["warnings"].append({
+                "code": "patient_bleeding_word_review",
+                "type": "safety_caution",
+                "term": review_word[:40],
+                "message": "Patient text contains a bleeding-related word that is not clearly negated; green display is blocked"
+            })
 
     # Fix 5（審查 r3b C-1）：病歷文字被截短（呼叫端或本服務）→ 檢索與顯示只用了前段，不給綠燈。
     truncated = case_context.get("clinician_text_truncated") if isinstance(case_context, dict) else None

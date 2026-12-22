@@ -5,7 +5,9 @@
      （ROOTMEDICALS_E2E_BROWSER=chrome 改用 Chrome）。檔名 <nn>-<task>-<state>-<width>.png，nn 對應 UX_TASKS.md 的任務編號。
      截圖不 commit 進 repo。
 維護提醒: 畫面 id 改了要同步這裡與 test_browser_e2e.py；新增任務或狀態時同步 docs/commercial-grade/UX_TASKS.md。
-版本: v0.3（2026-12-12 Round 3 Fix-4：新增 01-doctor-orange-bleeding-words（C1）、01-doctor-other-workstation（H1）、
+版本: v0.4（2026-12-22 Fix 9：新增 01-doctor-yellow-bleeding-word、01-doctor-orange-melanotic（OD-19、審查 r3e H-1、M-2）、
+      04-medpilot-yellow-bleeding-word、04-medpilot-orange-melanotic）
+  v0.3（2026-12-12 Round 3 Fix-4：新增 01-doctor-orange-bleeding-words（C1）、01-doctor-other-workstation（H1）、
       03-doctor-missing-icd 改用會變灰燈的病例（M1）、05 走首頁→Cardiology→AF（M3）、07-admin-query-result 含整頁（M5））
   v0.2（2026-12-12 Round 3 Fix-3：重寫成依任務命名、等待畫面狀態而不是固定秒數、補 loading／error／
       欄位錯誤／服務停機（灰色無法判讀）狀態；拿掉 before 模式——修正前的截圖已在 before/ 資料夾）
@@ -141,6 +143,15 @@ def main(out_dir: str) -> None:
         driver.find_element(By.ID, "refreshBtn").click()
         doctor_ready(driver, "orange")
         shoot(driver, out, "01-doctor-orange-bleeding-words")
+        # Fix 9（OD-19、r3e M-2）：AF 例行寫法 HAS-BLED 只到黃燈並寫出原因；r3e H-1：melanotic stools 是橘燈。
+        stack.seed_intake(H.synthetic_intake("shot-od19-hasbled", **dict(H.AF_BLEEDING_CASE, s="Palpitations. HAS-BLED score 1, CHA2DS2-VASc 3.")))
+        driver.find_element(By.ID, "refreshBtn").click()
+        doctor_ready(driver, "yellow")
+        shoot(driver, out, "01-doctor-yellow-bleeding-word")
+        stack.seed_intake(H.synthetic_intake("shot-r3e-melanotic", **dict(H.AF_BLEEDING_CASE, s="Melanotic stools since yesterday.")))
+        driver.find_element(By.ID, "refreshBtn").click()
+        doctor_ready(driver, "orange")
+        shoot(driver, out, "01-doctor-orange-melanotic")
         # H1: another workstation's key sees none of these cases.
         switch_doctor_key(driver, stack, H.WARD_KEYS["e2e-ward-b"])
         wait(driver).until(lambda d: "這個登入身分還沒有病例" in d.find_element(By.ID, "pageStateText").text)
@@ -200,6 +211,13 @@ def main(out_dir: str) -> None:
         wait(driver).until(EC.visibility_of_element_located((By.ID, "rm-cite-dialog")))
         shoot(driver, out, "04-medpilot-citation")
         driver.find_element(By.ID, "rm-cite-close").click()
+        # Fix 9（OD-19）：問題提到 HAS-BLED（出血相關字、沒否定）→ 黃燈＋原因；melanotic stools → 橘燈。
+        before = medpilot_send(driver, "AF patient with HAS-BLED score 2, can I start apixaban?")
+        medpilot_done(driver, before)
+        shoot(driver, out, "04-medpilot-yellow-bleeding-word")
+        before = medpilot_send(driver, "AF patient with melanotic stools since yesterday, can I start apixaban?")
+        medpilot_done(driver, before)
+        shoot(driver, out, "04-medpilot-orange-melanotic")
         before = medpilot_send(driver, "slow-demo rare unknown syndrome treatment")
         wait(driver).until(lambda d: d.find_elements(By.ID, "medpilot-cancel"))
         time.sleep(3.0)

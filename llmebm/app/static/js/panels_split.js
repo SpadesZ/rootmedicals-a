@@ -1,7 +1,8 @@
 /*
  * 檔案路徑: rootmedicals-a/llmebm/app/static/js/panels_split.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v0.5（2026-12-12 Round 3 Fix-4，審查 r3a L1/L2）：空白問題在輸入框下寫「請先輸入問題。」並用 aria-describedby 連到輸入框；
+ * 版本: v0.6（2026-12-22 Fix 9）：Medpilot 面板按 Esc 關閉、焦點回按鈕（審查 r3e L-1）；safety_caution（OD-19）→ 最多黃燈。
+ * 前版 v0.5（2026-12-12 Round 3 Fix-4，審查 r3a L1/L2）：空白問題在輸入框下寫「請先輸入問題。」並用 aria-describedby 連到輸入框；
  *   打開 Medpilot 時焦點移到輸入框、關閉時回到按鈕；頁首「跳到 Medpilot」連結直接打開並聚焦。
  * 前版 v0.4（2026-12-12 Round 3 Fix-3）：證據服務停機時回 503 不再被說成「伺服器尚未設定金鑰」；
  *   只有 error_code=auth_not_configured 的 503 才是金鑰問題，其他 503 顯示「證據服務暫時無法使用」＋再試一次。
@@ -144,11 +145,19 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         }
 
-        btnClose.addEventListener('click', () => {
+        const closeMedpilot = () => {
             widget.style.display = 'none';
             fab.style.display = 'block'; // 關閉視窗時恢復 FAB
             fab.setAttribute('aria-expanded', 'false');
             fab.focus();
+        };
+        btnClose.addEventListener('click', closeMedpilot);
+        // Fix 9（審查 r3e L-1）：面板是 role="dialog"，Esc 關閉並把焦點還給按鈕（來源卡開著時由來源卡自己先處理 Esc）。
+        widget.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !event.defaultPrevented && widget.style.display !== 'none') {
+                event.preventDefault();
+                closeMedpilot();
+            }
         });
     }
 
@@ -224,6 +233,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const strengthLight = (payload) => {
             if (payload.kind !== 'evidence_answer') return 'gray';
             if (payload.safety_review === true) return 'orange';
+            // Fix 9（擁有者決定 OD-19）：問題裡有沒被明確否定的出血相關字 → 最多黃燈。
+            if (payload.safety_caution === true) return 'yellow';
             return payload.evidence_grade === 'high_grade' ? 'green' : 'yellow';
         };
 

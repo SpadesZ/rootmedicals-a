@@ -8,7 +8,7 @@
 #   2. 綠燈畫面的範圍說明（rm_ui.js GREEN_SCOPE_NOTE）提到的每一類，這裡都有一列。
 #   3. Fix 7（SAI 稽核 r4 M-1）：出血「風險」狀態（血小板低下、消化性潰瘍、凝血異常、近期大手術、控制不良的高血壓、
 #      併用 warfarin＋aspirin）不經過硬閘門。其中 CAUTION_KEYWORDS 有的詞只在檢索到的文獻也提到出血風險時降黃燈
-#      （traffic_light.py 的 caution 閘門），文獻沒提到時是綠燈；其他的一律綠燈。輸血／Hb 驟降（D19、M-2）也是綠燈。
+#      （traffic_light.py 的 caution 閘門），文獻沒提到時是綠燈；其他的一律綠燈。輸血／Hb 驟降（D19、M-2）Fix 9 起因 OD-19 第三層是黃燈（「transfused」「PRBC」是出血相關字），Hb 數值本身仍不讀。
 # 輸入契約: 合成病例；真的 apply_traffic_light 與共用規則檔。不連網、不呼叫模型。
 # ----------------------------------------------------------------------------------------------------
 
@@ -51,7 +51,8 @@ BLEEDING_RISK_STATES = (
     ("recent major surgery", "recent major surgery 2 days ago", "green", "green"),
     ("uncontrolled hypertension", "uncontrolled hypertension 230/130", "green", "green"),
     ("antiplatelet + anticoagulant", "concurrent warfarin and aspirin", "green", "green"),
-    ("numeric bleeding evidence (D19, r3d M-2)", "Hb dropped 13 -> 6.8 overnight, transfused 2 units PRBC", "green", "green"),
+    # Fix 9（擁有者決定 OD-19）：「transfused」「PRBC」是出血相關字，沒被否定 → 第三層黃燈（不經過硬閘門）。
+    ("numeric bleeding evidence (D19, r3d M-2)", "Hb dropped 13 -> 6.8 overnight, transfused 2 units PRBC", "yellow", "yellow"),
 )
 AF_RISK = dict(AF_HIGH, text=AF_HIGH["text"] + " Assess bleeding risk before starting anticoagulation.")
 

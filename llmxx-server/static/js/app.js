@@ -1,7 +1,8 @@
 /*
  * 檔案路徑: rootmedicals-a/llmxx-server/static/js/app.js
  * 產生時間: 2026-06-17 16:10 +08:00
- * 版本: v1.2（2026-12-12 Fix 5：已記錄的決定從伺服器 clinician_feedback 事件讀回，重新整理後仍顯示「已記錄：不採用（原因）· 改變決定」（審查 r3b M-2））
+ * 版本: v1.3（2026-12-22 Fix 9：工作站名稱不顯示內部金鑰名稱（審查 r3e L-2）；OD-19 黃燈列出命中的出血字類別）
+ *   v1.2（2026-12-12 Fix 5：已記錄的決定從伺服器 clinician_feedback 事件讀回，重新整理後仍顯示「已記錄：不採用（原因）· 改變決定」（審查 r3b M-2））
  *   v1.1（2026-12-12 Fix 5：欄位被截短時標「已截斷：只顯示前段」並在值後加 …，不再標「已擷取」（審查 r3b C-1））
  *   v1.0（2026-12-12 Round 3 Fix-4：灰燈分「資料不足」與「系統問題」——缺 ICD 等資料問題說要補什麼、重新送出，
  *         不叫醫師按重新整理（審查 r3a M1）；結果卡顯示病例時間、工作站與病人代號，讓醫師確認是自己的病例（H1））
@@ -60,10 +61,18 @@ function caseMeta(session) {
   if (when && !Number.isNaN(when.getTime())) {
     parts.push("病例時間 " + when.toLocaleString("zh-TW", { hour12: false }));
   }
-  if (session.owner_client_id) parts.push("送出的工作站 " + session.owner_client_id);
+  if (session.owner_client_id) parts.push("送出的工作站 " + workstationLabel(session.owner_client_id));
   const ref = String(session.patient_uid_ref || "");
   if (ref) parts.push("病人代號 …" + ref.slice(-6));
   return parts.length ? parts.join(" · ") + "。請確認這是你的病人。" : "";
+}
+
+// Fix 9（審查 r3e L-2）：主金鑰與開發繞過不是工作站，不把內部金鑰名稱給醫師看。
+function workstationLabel(clientId) {
+  const id = String(clientId || "");
+  if (id === "service-master-key") return "系統測試金鑰（不是工作站）";
+  if (id.indexOf("dev-bypass") === 0) return "開發模式（未驗證）";
+  return id;
 }
 
 function byId(id) {
@@ -125,6 +134,10 @@ function conclusionFor(light, result, reasons) {
   if (light === "green" && gate.evidence_backed === true && ebm.short_comment) return ebm.short_comment;
   if (light === "green") return "有高等級證據支持這個處置。";
   if (light === "orange") return "先覆核：" + (reasons[0] || "系統偵測到高風險。") + "這個處置暫不當成有證據支持的建議。";
+  // Fix 9（OD-19）：黃燈原因是病歷有沒被否定的出血相關字時，結論先說這件事（證據本身可能是高等級的）。
+  if (light === "yellow" && (gate.reason_codes || []).indexOf("patient_context_bleeding_word_review") >= 0) {
+    return "需確認：病歷提到可能與出血有關的字詞，系統無法確定已排除出血。請先覆核病史，再參考下面的證據。";
+  }
   if (light === "yellow") return "需確認：目前沒有足夠且經過驗證的高等級證據支持這個處置，請依臨床判斷。";
   return grayConclusion(result);
 }
@@ -248,6 +261,10 @@ function render(payload) {
   const reasonList = byId("reasons");
   reasonList.textContent = "";
   reasons.forEach((reason) => reasonList.appendChild(RM.el("li", { text: reason })));
+  // Fix 9（OD-19）：黃燈時寫出命中的出血字類別（只有類別，不是病歷原文），醫師知道要找哪個字。
+  if (light !== "green" && gate.bleeding_review_word && (gate.reason_codes || []).indexOf("patient_context_bleeding_word_review") >= 0) {
+    reasonList.appendChild(RM.el("li", { text: "命中的出血相關字：" + String(gate.bleeding_review_word).slice(0, 40) }));
+  }
   byId("reasonBox").hidden = reasons.length === 0;
   renderClaims(light, result);
   renderInputs(result.clinical_parse || {});

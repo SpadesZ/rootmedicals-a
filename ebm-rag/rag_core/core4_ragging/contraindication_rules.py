@@ -1,6 +1,6 @@
 # 檔案路徑: contraindication_rules.py（ebm-rag rag_core/core4_ragging 與 llmxx-server server_app/core 兩份，內容逐位元組相同）
 # 產生時間: 2026-12-12 +08:00
-# 版本: v1.3（Fix 7，審查 r3d H-1）；v1.2（Fix 6，審查 r3c H-1）；v1.1（Fix 5，審查 r3b H-2／L-1、SAI 稽核 r2 H-1）；v1.0（Round 3 Fix-4，審查 r3a C1）
+# 版本: v1.4（Fix 9，擁有者決定 OD-19；審查 r3e H-1、H-2、M-1、M-2）；v1.3（Fix 7，審查 r3d H-1）；v1.2（Fix 6，審查 r3c H-1）；v1.1（Fix 5，審查 r3b H-2／L-1、SAI 稽核 r2 H-1）；v1.0（Round 3 Fix-4，審查 r3a C1）
 # 模組定位:
 #   病人端「禁忌／出血」硬閘門與 caution 閘門共用的唯一一套規則：詞表（英文、常見縮寫、中文）與否定範圍判斷。
 #   ebm-rag 的 traffic_light 與 llmxx-server 的 clinical_safety 都 import 這個檔；兩個服務各自部署、不跨服務
@@ -8,7 +8,8 @@
 # 主要責任:
 #   1. HARD_KEYWORDS / CAUTION_KEYWORDS：病人端詞表。HARD_KEYWORDS 另帶 stems（字根 regex，v1.1）。
 #   2. find_unnegated(text, keywords)：回傳第一個「沒有被否定」的命中詞；全部都被否定（或沒命中）才回空字串。
-#   3. find_hard_flag(value)：任何深度的結構化旗標（labs.active_bleeding=true 之類，v1.1，審查 r3b L-1）。
+#   3. find_hard_flag(value)：最多 8 層巢狀的結構化旗標（labs.active_bleeding=true 之類，v1.1，審查 r3b L-1）。
+#   4. find_bleeding_word(text)（v1.4，OD-19 第三層）：出血相關字根沒被明確否定 → 回傳字根類別（至少黃燈，只會升燈）。
 # v1.1 變更（只會讓燈號更嚴）:
 #   - 字根比對：hemorrhag*/haemorrhag*、hematoma/haematoma、bleed*/bled、hemoptysis、hematuria、epistaxis、
 #     coffee-ground、tarry、black／maroon／bloody stool、blood in stool、blood per rectum、blood loss、
@@ -48,6 +49,24 @@
 #     義大利文與葡萄牙文（sanguinamento、emorragia、sangramento）。外語的否定詞不認得 → 一律往橘燈倒。
 #   - 回歸清單 tests/fixtures/hard_gate_bleeding_phrases.tsv 加到 224 列；性質測試在
 #     ebm-rag/tests/test_fix7_bleeding_wordings.py。
+# v1.4 變更（Fix 9；擁有者決定 OD-19「沒被明確否定的出血字至少黃燈」；審查 r3e H-1、H-2、M-1、M-2）:
+#   - OD-19 第三層 find_bleeding_word()：BLEEDING_REVIEW_STEMS（blood、bleed／bled、hem-／haem-、heme、melena／melanotic、
+#     occult、OB、guaiac／FOBT、ooz*、transfus*、PRBC、spotting、bruis*／ecchymosis／petechiae／purpura、-rrhagia、
+#     epistaxis、出血縮寫、中文「血」「衄」「黑便」類、外語 sangr／saign／blut／출혈／피가）。量測與檢驗用語
+#     （blood pressure、hemoglobin、hemodynamic、血壓、血糖、凝血、缺血、血小板、血紅素…）不算。
+#     否定沿用下面的否定規則，另外：命中詞後面緊接「negative／(-)／陰性／none」也算否定（檢驗陰性），
+#     被硬閘門判為「已否定」的片段裡的字根也算否定。呼叫端只能用它把綠燈降成黃燈，不能降橘燈。
+#   - 硬閘門新寫法（審查 r3e H-1）：melanotic stools、heme-positive、stool OB (+)、潛血：陽性（允許冒號）、
+#     大便黑色、仍未止血、吐咖啡色物、PR blood、wound oozing（膿／漿液除外）、鼻衄；異體字 岀→出、衂→衄。
+#   - 抗凝禁忌（審查 r3e H-2）：抗凝詞（anticoagula*、DOAC、NOAC、warfarin、heparin、apixaban…、抗凝（血）（劑）、
+#     華法林、肝素）與禁忌詞（contraindicat*、CI、禁忌、禁用、不可使用…）在同一子句（40 字內，逗號、句號、分號為界）
+#     不論語序 → 硬禁忌；禁忌詞前緊接否定（not contraindicated、無禁忌）才算否定。
+#   - 否定（審查 r3e M-1，只會更嚴）：雙重否定（not without、never without、不是沒有、並非無、不無）不算否定；
+#     限時否定（in the last 2 hours、x 2 days、for only 2 days、anymore、過去兩小時、2小時內、已兩天）不算否定。
+#   - 否定清單（審查 r3e M-2）：「denies A or B」「否認 A、B 或 C」這種用 or／nor／and／及／或／與／和／、 連起來的出血詞，
+#     第一個被否定，後面的也算被否定（只用逗號連的不算；後面的詞若接 since／until 等仍重開範圍）。
+#   - 風險用語（審查 r3e M-2）：出血詞後面緊接 risk／precautions／score／風險，或前面是 risk of／HAS-，不進硬閘門，
+#     改由第三層給黃燈（HAS-BLED score 1、Low bleeding risk、Bleeding precautions explained、出血風險）。
 # 否定規則（保守，只會讓燈號更嚴格）:
 #   - 否定詞只往後涵蓋同一個子句裡、緊接在後的詞：否定詞與命中詞之間只能出現「修飾語白名單」
 #     （history of、any、active、gi、明顯、活動性、腸胃道…），出現任何其他字、任何標點（, ; . ， 。 ； 、 …）
@@ -74,7 +93,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-RULES_VERSION = "contraindication-rules/1.3"
+RULES_VERSION = "contraindication-rules/1.4"
 
 
 
@@ -98,6 +117,13 @@ class Vocabulary(frozenset):
 # 醫學字根（hemorrhag、hematoma、bleed…）在字中間也算（nonhemorrhagic、cephalhematoma、rebleeding 都往橘燈倒）；
 # 一般英文字（bled、tarry、coffee、blood…）前面不能緊接英文字母，避免 enabled、starry 之類的巧合。
 _EN = r"(?<![a-z])"
+# v1.4（審查 r3e H-2）：抗凝詞與禁忌詞。
+_ANTICOAG = (r"(?<![a-z])(?:anti[\s-]?coagula[a-z]*|doacs?|noacs?|warfarin|coumadin|heparins?|lmwh|enoxaparin|dalteparin|"
+             r"tinzaparin|fondaparinux|apixaban|rivaroxaban|dabigatran|edoxaban|eliquis|xarelto|pradaxa|lixiana|savaysa)"
+             r"(?![a-z])|抗凝(?:血)?(?:劑|剂|藥物|药物|藥|药|治療|治疗|療法|疗法)?|華法林|华法林|可邁丁|可迈丁|(?:低分子量?)?肝素")
+_CONTRA = (r"(?<![a-z])(?:contra[\s-]?indicat[a-z]*|ci(?=\s+(?:to|for)\s)|ci(?![a-z0-9])(?=\s*(?:$|[.;,:()])))|禁忌|禁用|不可使用|不可用|"
+           r"不宜使用|不能使用|不得使用|不應使用|不应使用")
+ANTICOAG_CONTRA_LABEL = "anticoagulant+contraindication"
 HARD_STEMS = (
     ("hemorrhag*", r"ha?emorrhag[a-z]*"),
     ("hematoma", r"ha?ematomas?"),
@@ -125,8 +151,9 @@ HARD_STEMS = (
     ("hemostasis failed", _EN + r"(?:(?:without|no|poor|failed|inadequate|incomplete)\s+ha?emostasis"
                           r"|ha?emostasis\s+(?:was\s+)?(?:not|never|could\s+not\s+be)\s+(?:achieved|obtained|secured)"
                           r"|(?:unable|failed)\s+to\s+(?:achieve|obtain|secure)\s+ha?emostasis)"),
-    ("occult blood +", _EN + r"(?:occult\s+blood|fobt|fit|guaiac|hemoccult|haemoccult|gfobt)[\s:-]*"
-                       r"(?:\(\s*\+\s*\)|\+|positive|pos(?![a-z]))"),
+    ("occult blood +", _EN + r"(?:occult\s+blood|i?fobt|fit|guaiac|hemoccult|haemoccult|gfobt|heme|"
+                       r"(?:stool\s+)?o\.?b\.?(?![a-z0-9]))[\s:=-]*"
+                       r"(?:\(\s*\+\s*\)|\+|positive|pos(?![a-z])|陽性|阳性)"),  # v1.4：heme-positive、OB (+)
     # 中文（繁簡）
     ("溢血", r"溢血"),
     ("流血", r"流血"),
@@ -142,11 +169,27 @@ HARD_STEMS = (
     ("流鼻血", r"流鼻血"),
     ("呕血", r"呕血"),
     # v1.2（審查 r3c H-1）
-    ("止血失敗", r"(?:無法|难以|難以|未能|不能|無力)止血|止血(?:困難|困难|不易|失敗|失败|無效|无效)|止不住血|血流不止"),
+    ("止血失敗", r"(?:無法|难以|難以|未能|不能|無力)止血|止血(?:困難|困难|不易|失敗|失败|無效|无效)|止不住血|血流不止"
+              r"|(?:仍|尚|還|还|依然|仍然|一直)?未(?:能)?止(?:住)?血|(?:沒有|没有|沒|没)止住血"),  # v1.4：仍未止血
     ("黑色大便", r"黑色?(?:大便|糞便|粪便|軟便|软便)"),
-    ("潛血陽性", r"[潛潜]血(?:反應|反应|檢查|检查|試驗|试验)?\s*(?:\(\s*\+\s*\)|\+|陽性|阳性)"),
+    ("潛血陽性", r"[潛潜]血(?:反應|反应|檢查|检查|試驗|试验)?[\s:=-]*(?:\(\s*\+\s*\)|\+|陽性|阳性|positive)"),
     ("咖啡色嘔吐物", r"咖啡色(?:的)?(?:液體|液体|嘔吐物|呕吐物|胃液|引流)"),
     ("血崩", r"血崩"),
+    # v1.4（審查 r3e H-1）
+    ("melanotic stool", _EN + r"(?:melanotic|melenic|melaenic)(?:\s+(?:stools?|bms?|bowel\s+movements?|feces|faeces|"
+                        r"motions?))?(?![a-z])(?<!melanotic)"),
+    ("大便黑色", r"(?:大便|糞便|粪便|解便|排便)(?:的)?(?:顏色|颜色)?(?:呈現|呈现|呈|為|为|是|偏|有點|有点|變成|变成|變|变|"
+               r"轉為|转为|轉|转)*\s*[黑黒](?:色|的)?(?![板白名])"),
+    ("吐咖啡色", r"[吐嘔呕](?:出)?(?:了)?(?:一些|少量|大量|一次)?咖啡(?:色|渣)|咖啡色(?:的)?(?:液|物|東西|东西|分泌物|胃液|"
+               r"嘔吐|呕吐|引流|便)"),
+    ("pr blood", r"(?<![a-z0-9])p\.?r\.?\s+(?:bleed[a-z]*|blood|ha?emorrhag[a-z]*)|"
+                 r"(?<![a-z])(?:bleed[a-z]*|blood)\s+p\.?r\.?(?![a-z0-9])"),
+    ("oozing", _EN + r"ooz(?:e|es|ed|ing|y)(?![a-z])(?!\s+(?:of\s+)?(?:pus|purulent|serous|seropurulent|serosanguineous|clear|"
+               r"yellow|lymph|fluid|discharge|bile|csf|urine)(?![a-z]))"),
+    ("衄", r"衄"),
+    # v1.4（審查 r3e H-2）：抗凝詞與禁忌詞在同一子句、不論語序。否定只認禁忌詞前緊接的否定（見 _ANTICOAG_INNER_NEGATION）。
+    (ANTICOAG_CONTRA_LABEL, r"(?:" + _ANTICOAG + r")[^.;!?。；！？,\n]{0,40}?(?:" + _CONTRA + r")|(?:" + _CONTRA
+                            + r")[^.;!?。；！？,\n]{0,40}?(?:" + _ANTICOAG + r")"),
 )
 
 # ---- v1.3 第二輪規則（審查 r3d H-1）：「血＋部位／動作」、外語、OCR 8→b。只會多認出寫法。 ----
@@ -352,6 +395,8 @@ _LOOKALIKES = str.maketrans({
     "υ": "u", "Χ": "X", "χ": "x", "ı": "i", "ɑ": "a", "ɡ": "g", "ɩ": "i", "ʟ": "l",
     # 呼叫端可能先轉小寫：大寫 look-alike 的小寫形也要換（М→м、Н→н、Т→т、В→в、Η→η、Μ→μ、Τ→τ、Β→β、Ζ→ζ）。
     "м": "m", "н": "h", "т": "t", "в": "b", "η": "h", "μ": "m", "τ": "t", "β": "b", "ζ": "z",
+    # v1.4（審查 r3e H-1）：中文異體字（輸入法與 OCR 常見）。岀（U+5C80）→ 出、衂（U+8842）→ 衄。
+    "\u5c80": "出", "\u8842": "衄",
 })
 
 
@@ -442,8 +487,27 @@ def _gap_is_scope_filler(gap: str) -> bool:
 
 # v1.2：命中詞後面、同一個子句裡出現這些字，代表前面的否定只到某個時間點為止（until yesterday、
 # since 2 hrs ago）或有例外（except）→ 否定不成立。只會讓燈號更嚴。
-_SCOPE_REOPENERS = re.compile(r"(?<![a-z])(?:until|till|untill|since|except|apart\s+from)(?![a-z])|直到|除了")
+# v1.4（審查 r3e M-1）：限時否定（「最近 2 小時沒有」＝之前有）也重開範圍。只會讓燈號更嚴。
+_NUM = r"(?:[0-9]+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve|several|few|couple(?:\s+of)?)"
+_ZH_NUM = r"[0-9一二兩两三四五六七八九十幾几半]+"
+_UNIT = r"(?:min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|nights?)"
+_ZH_UNIT = r"(?:個|个)?\s*(?:小時|小时|鐘頭|钟头|天|日|週|周|星期|禮拜|礼拜|分鐘|分钟|月)"
+_SCOPE_REOPENERS = re.compile(
+    r"(?<![a-z])(?:until|till|untill|since|except|apart\s+from|anymore|any\s+more)(?![a-z])"
+    r"|(?<![a-z])(?:in|for|over|during|within)\s+(?:the\s+)?(?:last|past|previous|recent)(?![a-z])"
+    r"|(?<![a-z])(?:for|over|within)\s+(?:only\s+|just\s+)?" + _NUM + r"\s*-?\s*" + _UNIT + r"(?![a-z])"
+    r"|(?<![a-z])(?:x|×)\s*[0-9]+\s*-?\s*" + _UNIT + r"(?![a-z])"
+    r"|直到|除了|已(?:經|经)?\s*" + _ZH_NUM + r"\s*" + _ZH_UNIT + r"|" + _ZH_NUM + r"\s*" + _ZH_UNIT + r"(?:了|內|内|以來|以来)")
 _CLAUSE_END = re.compile(r"[,;.:!?，。；：、！？]")
+# 否定詞前面的時間限定（「過去兩小時沒有出血」「2小時內無出血」「For the last 2 hours, no bleeding」）。
+_TIME_LIMIT_BEFORE = re.compile(
+    r"(?:(?<![a-z])(?:in|for|over|during|within)\s+(?:the\s+)?(?:last|past|previous)\s+(?:" + _NUM + r"\s*-?\s*)?"
+    + _UNIT + r"|(?:過去|过去|最近|近|這|这|此|已經|已经|已)\s*" + _ZH_NUM + r"\s*" + _ZH_UNIT
+    + r"(?:內|内|以來|以来|來|来)?|" + _ZH_NUM + r"\s*" + _ZH_UNIT + r"\s*(?:內|内|以來|以来))\s*[,，]?\s*(?:pt\s+|patient\s+)?$")
+# v1.4（審查 r3e M-1）：否定詞前面緊接另一個否定（not without、不是沒有、並非無、不無）＝雙重否定＝有。
+_DOUBLE_NEGATION_BEFORE = re.compile(
+    r"(?:(?<![a-z])(?:not|never|no|isn't|wasn't|aren't|weren't|cannot|can't|is\s+not|was\s+not)"
+    r"|不是|並非|并非|並不是|并不是|絕非|绝非|未必|非|不)\s*$")
 
 
 def _scope_reopened(text: str, span_end: int) -> bool:
@@ -455,11 +519,76 @@ def _scope_reopened(text: str, span_end: int) -> bool:
 
 
 def _is_negated(text: str, span_start: int, span_end: int | None = None) -> bool:
-    prefix = text[max(0, span_start - 120):span_start]
+    window_start = max(0, span_start - 120)
+    prefix = text[window_start:span_start]
     for trigger in _NEGATION_TRIGGER.finditer(prefix):
         if _gap_is_scope_filler(prefix[trigger.end():]):
+            before = text[max(0, window_start + trigger.start() - 60):window_start + trigger.start()]
+            if _DOUBLE_NEGATION_BEFORE.search(before) or _TIME_LIMIT_BEFORE.search(before):
+                return False
             return not (span_end is not None and _scope_reopened(text, span_end))
     return False
+
+
+# v1.4（審查 r3e M-2）：「denies A or B」「否認 A、B 或 C」：用連接詞連起來的出血詞是同一個否定清單。
+# 只有逗號（沒有 or／and／及／或／、）的不算清單（「no melena, hematemesis this morning」仍是有）。
+_LIST_JOINT = re.compile(r"\s*([,、])?\s*(?:(and/or|or|nor|and|以及|或是|或者|或|及|與|与|和|跟|/)(?![a-z]))?\s*")
+
+
+def _joint_kind(gap: str) -> str:
+    match = _LIST_JOINT.match(gap)
+    rest = gap[match.end():]
+    if rest and not _gap_is_scope_filler(rest):
+        return ""
+    comma, conjunction = match.group(1), match.group(2)
+    if conjunction or comma == "、":
+        return "list"
+    if comma == "," or not gap:
+        return "comma"  # 只有逗號（或 OCR 視角拿掉了「、」而緊接）：要同一組裡另有連接詞才算清單
+    return ""
+
+
+def _negation_flags(text: str, spans) -> list[bool]:
+    """每個命中是否被否定：自己前面有否定詞，或屬於一個被否定的出血詞清單（第一個被否定、用連接詞連起來）。"""
+    flags = [_is_negated(text, start, end) for start, end, _keyword in spans]
+    index = 0
+    while index < len(spans):
+        group = [index]
+        kinds = []
+        while group[-1] + 1 < len(spans):
+            kind = _joint_kind(text[spans[group[-1]][1]:spans[group[-1] + 1][0]])
+            if not kind:
+                break
+            kinds.append(kind)
+            group.append(group[-1] + 1)
+        if len(group) > 1 and "list" in kinds and flags[group[0]]:
+            for member in group[1:]:
+                if not _scope_reopened(text, spans[member][1]):
+                    flags[member] = True
+        index = group[-1] + 1
+    return flags
+
+
+# v1.4（審查 r3e M-2）：風險／評估用語不是已寫出的出血事件，不進硬閘門（由第三層 find_bleeding_word 給黃燈）。
+_RISK_AFTER = re.compile(r"\s*(?:-\s*)?(?:risks?|precautions?|scores?|risk\s+factors?)(?![a-z])|(?:的)?(?:風險|风险|危險性|危险性)")
+_RISK_BEFORE = re.compile(
+    r"(?:(?<![a-z])(?:risks?|risk\s+factors?)\s+(?:of|for)\s+(?:(?:major|minor|serious|significant|clinically|relevant|gi|"
+    r"gastrointestinal|intracranial|recurrent|increased|higher|lower|further|any)\s+)*|(?<![a-z])has[\s-]?)$")
+_BLEEDING_LABEL = re.compile(r"bleed|bled|ha?emorrhag|出血|^(?:ich|gib|ugib|lgib|sah|sdh)$")
+
+
+def _is_risk_wording(text: str, start: int, end: int, keyword: str) -> bool:
+    if not _BLEEDING_LABEL.search(keyword):
+        return False
+    return bool(_RISK_AFTER.match(text, end) or _RISK_BEFORE.search(text[max(0, start - 60):start]))
+
+
+# 「contraindications to anticoagulation: none」「抗凝血劑禁忌：無」＝否定（禁忌詞清單的結果寫在後面）。
+_ANTICOAG_TRAILING_NEGATION = re.compile(
+    r"\s*(?:(?:were|was|is|are)\s+)?(?:(?:reviewed|checked|screened|assessed)\s*)?[:=,-]?\s*(?:none|nil|negative|not\s+(?:found|present|"
+    r"identified)|無|无|沒有|没有)(?![a-z])")
+_ANTICOAG_INNER_NEGATION = re.compile(
+    r"(?:(?<![a-z])(?:not|no|never|without)[\s-]+(?:an?\s+|any\s+)?|無|无|沒有|没有|並無|并无)(?:contra|ci(?![a-z])|禁)")
 
 
 # ---- v1.2 容錯比對（審查 r3c H-1）：只會多認出寫法，不會少認 ----
@@ -627,10 +756,18 @@ def _extra_spans(text: str, keywords) -> list[tuple[int, int, str]]:
     return merged
 
 
-def _first_unnegated(text: str, spans) -> str:
-    for start, end, keyword in spans:
-        if not _is_negated(text, start, end):
-            return keyword
+def _first_unnegated(text: str, spans, hard: bool = False) -> str:
+    if hard:
+        # v1.4：風險用語不進硬閘門；抗凝＋禁忌組合裡，禁忌詞前緊接否定（not contraindicated、無禁忌）＝否定。
+        spans = [span for span in spans if not _is_risk_wording(text, *span)]
+    flags = _negation_flags(text, spans)
+    for (start, end, keyword), negated in zip(spans, flags):
+        if negated:
+            continue
+        if keyword == ANTICOAG_CONTRA_LABEL and (_ANTICOAG_INNER_NEGATION.search(text[start:end])
+                                                 or _ANTICOAG_TRAILING_NEGATION.match(text, end)):
+            continue
+        return keyword
     return ""
 
 
@@ -644,26 +781,27 @@ def find_unnegated(text: str, keywords) -> str:
     normalized = normalize_text(text)
     if not normalized:
         return ""
+    hard = bool(getattr(keywords, "fuzzy", False))
     views = [normalized] + _tolerant_views(normalized)
     for view in views:
-        hit = _first_unnegated(view, _keyword_spans(view, keywords))
+        hit = _first_unnegated(view, _keyword_spans(view, keywords), hard)
         if hit:
             return hit
     if getattr(keywords, "fuzzy", False):
         for view in views:
-            hit = _first_unnegated(view, _fuzzy_spans(view))
+            hit = _first_unnegated(view, _fuzzy_spans(view), hard)
             if hit:
                 return hit
     if getattr(keywords, "extra_stems", ()):
-        # v1.3 第二輪：第一輪（v1.2）沒命中才到這裡，所以 v1.2 的任何結果都不會改變。
+        # v1.3 第二輪：第一輪沒命中才到這裡。
         wider = views + [view for view in _wider_views(normalized) if view not in views]
         for view in wider:
-            hit = _first_unnegated(view, _extra_spans(view, keywords))
+            hit = _first_unnegated(view, _extra_spans(view, keywords), hard)
             if hit:
                 return hit
         for view in wider:
-            hit = (_first_unnegated(view, _fuzzy_spans(view))
-                   or _first_unnegated(view, _joined_fragment_spans(view)))
+            hit = (_first_unnegated(view, _fuzzy_spans(view), hard)
+                   or _first_unnegated(view, _joined_fragment_spans(view), hard))
             if hit:
                 return hit
     return ""
@@ -671,6 +809,117 @@ def find_unnegated(text: str, keywords) -> str:
 
 def has_unnegated(text: str, keywords) -> bool:
     return bool(find_unnegated(text, keywords))
+
+
+# ---- v1.4 OD-19 第三層：出血相關字根，沒被明確否定 → 至少黃燈（只會升燈） ----
+# 擁有者決定 OD-19（2026-12-22）：「a bleeding word that is not clearly negated gives at least a yellow light」。
+# 這層比硬閘門寬很多（字根，不是詞表）：寧可多黃燈，不讓不認得的出血寫法變綠燈。量測與檢驗用語排除。
+_BLOOD_MEASURES = (r"pressures?|sugars?|glucose|tests?|testing|work|work-?up|cultures?|cx|counts?|draws?|drawn|levels?|type|"
+                   r"typing|group|gas|gases|bank|panel|chemistry|smear|film|lactate|alcohol|urea|cells?|vessels?|flow|supply|"
+                   r"donors?|donation|thinners?|thinning|bp|samples?|specimens?|stream|brain\s+barrier|orange|volume|viscosity")
+_HEM_EXCLUDED = (r"atolog|atocrit|oglobin|odynamic|odialy|ofiltrat|ochromat|atopoie|opoie|olys|olyt|angiom|atonc|ato-onc|"
+                 r"oncolog|atinic|atoxyl|ocyst|ogenous|ogram|odilut|oconcentrat|ostat(?:ic)?\s+agent|ophilus|ocue")
+# 「血」「衄」前面常見的一個字（止血、瘀血、輸血、鼻衄、吐血…）併進命中範圍，讓「無止血」「否認鼻衄」的否定接得上。
+_ZH_BLOOD_PREFIX = r"[止瘀輸输鼻齒齿牙吐嘔呕咳咯喀便尿痰糞粪出流滲渗見见帶带鮮鲜溢失潛潜下渗]"
+BLEEDING_REVIEW_STEMS = (
+    ("blood", _EN + r"[b8]lood(?:y|ied|ier|iest|iness)?(?![a-z])(?!\s*-?\s*(?:" + _BLOOD_MEASURES + r")(?![a-z]))"),
+    ("bleed/bled", r"b[\s.\-_]?l[\s.\-_]?e[\s.\-_]?e+[\s.\-_]?d[a-z]*|" + _EN + r"bled(?![a-z])"),
+    ("hem-/haem-", _EN + r"(?:non|re|sub|intra|post|peri|pre|retro)?ha?em(?!" + _HEM_EXCLUDED + r")[ao][a-z]*"),
+    ("heme", _EN + r"heme(?![a-z])(?![\s/-]*onc)"),
+    ("-rrhagia", _EN + r"[a-z]*(?:rrh?agi|rragi)[a-z]*"),
+    ("epistaxis", r"epistax[a-z]*"),
+    ("melena", _EN + r"(?:melen|melaen|melanotic)[a-z]*"),
+    ("occult blood", _EN + r"occult\s+(?:[a-z]+\s+){0,2}(?:loss|bleed[a-z]*|blood|ha?em[a-z]*)"),
+    ("guaiac/FOBT", _EN + r"(?:guaiac[a-z]*|[ig]?fobt|hemoccult|haemoccult)(?![a-z])"),
+    ("OB", r"(?<![a-z0-9])o\.?b\.?(?![a-z0-9])(?!\s*[/&-]\s*g)"),
+    ("oozing", _EN + r"ooz(?:e|es|ed|ing|y)?(?![a-z])"),
+    ("transfusion", r"transfus[a-z]*"),
+    ("PRBC", _EN + r"(?:prbcs?|packed\s+(?:red\s+)?(?:blood\s+)?cells?)(?![a-z])"),
+    ("spotting", _EN + r"spotting(?![a-z])"),
+    ("bruising", _EN + r"(?:bruis[a-z]*|ecchymo[a-z]*|petechia[a-z]*|purpura[a-z]*)"),
+    ("bleeding abbreviation", r"(?<![a-z0-9])(?:ich|gib|ugib|lgib|sah|sdh|edh|ivh|iph|dah|brbpr|asah)(?![a-z0-9])"),
+    # 外語（重音在 normalize_text 已去掉）
+    ("sangr-", _EN + r"(?:sangr|sangu|saign|emorr)[a-z]*|(?<![a-z])sang(?![a-z])"),
+    ("blut", _EN + r"blut(?!druck|zucker|bild|wert|test|abnahme|gruppe|gas|kultur|fett|spiegel|probe|gef|verd|untersuch|"
+             r"hochdruck|bahn)[a-z]*"),
+    ("출혈", r"출혈|코피|혈(?!압|당|액\s*검사|관|청|소판|색소|중|전|액형|구|장)|피(?:가|를|도|\s*섞)"),
+    # 中文、日文漢字：「血」（排除量測、檢驗、凝血、缺血、充血、貧血、敗血、白血…）、「衄」、黑便類、咖啡色嘔吐物。
+    ("血", r"(?:" + _ZH_BLOOD_PREFIX + r")?(?<![凝缺充鬱郁採采抽驗验造補补貧贫熱热冷活敗败捐獻献白])血(?![壓压圧糖脂管清球型氧庫库漿浆栓統统緣缘鉀钾鈉钠鈣钙氨中液"
+          r"檢检流]|小板|[紅红]素|[紅红]蛋白|色素)"),
+    ("衄", r"(?:" + _ZH_BLOOD_PREFIX + r")?衄"),
+    ("黑便", r"[黑黒]色?的?(?:大便|稀便|水便|軟便|软便|便|糞|粪)(?![祕秘利當当宜])|(?:大便|糞便|粪便|解便|排便)(?:的)?"
+            r"(?:顏色|颜色)?[^\s,.;:，。；：、]{0,3}?[黑黒]"),
+    ("咖啡色嘔吐物", r"[吐嘔呕][^，。；,.;]{0,4}咖啡|咖啡色(?:的)?(?:液|嘔吐|呕吐|物|胃液|引流|便)"),
+)
+_REVIEW_PATTERNS = tuple((label, re.compile(pattern)) for label, pattern in BLEEDING_REVIEW_STEMS)
+# 命中詞後面緊接「陰性」類（檢驗陰性：OB (-)、FOBT negative、潛血陰性、blood: none）＝明確否定。
+_TRAILING_NEGATIVE = re.compile(
+    r"\s*(?:test|exam|screen|檢查|检查|反應|反应|試驗|试验)?\s*[:=]?\s*(?:negative|neg(?![a-z])|-\s*ve(?![a-z])|\(\s*-\s*\)|"
+    r"-(?![a-z0-9>-])|陰性|阴性|none(?![a-z])|nil(?![a-z])|absent(?![a-z])|not\s+(?:seen|detected|found|present|noted|observed))")
+
+
+def _review_spans(text: str) -> list[tuple[int, int, str]]:
+    raw = []
+    for label, pattern in _REVIEW_PATTERNS:
+        for match in pattern.finditer(text):
+            if match.end() > match.start():
+                raw.append((match.start(), match.end(), label))
+    raw.sort(key=lambda item: (item[0], -(item[1] - item[0])))
+    merged: list[tuple[int, int, str]] = []
+    for start, end, label in raw:
+        if merged and start < merged[-1][1]:
+            prev_start, prev_end, prev_label = merged[-1]
+            if end > prev_end:
+                merged[-1] = (prev_start, end, prev_label)
+            continue
+        merged.append((start, end, label))
+    return merged
+
+
+def _negated_hard_regions(text: str) -> list[tuple[int, int]]:
+    """硬閘門在這段文字裡判為「已否定」的命中範圍（同一套否定規則、出血詞清單）。"""
+    regions = []
+    for spans in (_extra_spans(text, HARD_KEYWORDS), _fuzzy_spans(text)):
+        for (start, end, _keyword), negated in zip(spans, _negation_flags(text, spans)):
+            if negated:
+                regions.append((start, end))
+    return regions
+
+
+def find_bleeding_word(text) -> str:
+    """OD-19 第三層：第一個沒被明確否定的出血相關字根類別；沒有就回空字串。text 會先 normalize_text。
+
+    否定：同一套前置否定規則（含 v1.4 的雙重否定、限時否定、出血詞清單）；命中詞後面緊接「陰性」類；
+    或落在硬閘門判為已否定的片段裡（「denies passing blood」「否認吐血」）。呼叫端只能用它把綠燈降成黃燈。
+    """
+    normalized = normalize_text(text)
+    if not normalized:
+        return ""
+    views = [normalized] + _tolerant_views(normalized)
+    views += [view for view in _wider_views(normalized) if view not in views]
+    # 每個視角是同一段文字的另一種讀法（OCR 空白、符號、斷字接回）。只要有一個讀法裡所有出血字都被明確否定，
+    # 就算否定（「否認 出　血」接回後是「否認出血」）；已寫出的出血事件仍由硬閘門在任何一個讀法命中就橘燈。
+    first_label = ""
+    for view in views:
+        label = _first_unreviewed(view)
+        if not label:
+            return ""
+        first_label = first_label or label
+    return first_label
+
+
+def _first_unreviewed(view: str) -> str:
+    spans = _review_spans(view)
+    if not spans:
+        return ""
+    regions = _negated_hard_regions(view)
+    for (start, end, label), negated in zip(spans, _negation_flags(view, spans)):
+        if negated or _TRAILING_NEGATIVE.match(view, end):
+            continue
+        if any(region_start <= start and end <= region_end for region_start, region_end in regions):
+            continue
+        return label
+    return ""
 
 
 def _truthy(value) -> bool:
