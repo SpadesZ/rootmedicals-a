@@ -313,7 +313,7 @@ Round 3 review e（72/100，有 open High）與 SAI 稽核 r5（80/100，有 ope
 - **少誤報**：HAS-BLED、bleeding risk、出血風險改成黃燈（不是橘燈）；「Denies melena or hematochezia」「否認黑便及血便」這種明確否認清單是綠燈；真正的出血事件不會因此變綠。
 - Medpilot 面板按 Esc 關閉、焦點回按鈕；醫師頁不再顯示內部金鑰名稱。
 - SAI v0.1.7-proposed（A-17，照錄 OD-19）；片語表 249 列。r3e L-3（英文頁面）留在 backlog。
-- 本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e 38 個（WebKitGTK，含新的 test_31、test_32）全過；新測試在 9870c97 上先紅。截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix9/`。最後 HEAD 與 CI 看 PROJECT_STATE 第 2、7 項。
+- 本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e 38 個（WebKitGTK，含新的 test_31、test_32）全過；新測試在 9870c97 上先紅。截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix9/`。程式 commit 2a3cc15、SAI commit 4da1e1f，CI run 50987394362 整體 success（13 個 job success；3 個只報告的 pip-audit 因 Pillow 13.0.0 新公布的 CVE-2026-137940 失敗，沒有修好的版本，PROJECT_STATE D32）；分支 HEAD 是之後只改文件的 commit。
 
 ## 4. 上線前一定要知道的事（部署影響）
 
