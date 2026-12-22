@@ -334,7 +334,7 @@ Round 3 review f（74/100，2 個 High）與 SAI 稽核 r6（80/100，1 個 High
 
 - 結論：17 段沒有 unsupported。Fix 9 的否認清單版本比來源寬（partly supported），Fix 10 已收緊。
 - 給擁有者（PROJECT_STATE P19）：「否認 A 及 B」現在綠燈，但 ConText 把 and 當否定終止詞；第三層的德文、韓文、法文字根缺術語來源（只會升燈，沒有拿掉）。
-- 程式行為沒改：兩份規則檔與 `traffic_light.py`、`medpilot.py`、`server_ocr.py` 只加指到 EVIDENCE 段落的註解。SAI v0.1.9-proposed（A-19）記錄證據規則。本機四組測試全過。
+- 程式行為沒改：兩份規則檔與 `traffic_light.py`、`medpilot.py`、`server_ocr.py` 只加指到 EVIDENCE 段落的註解。SAI v0.1.9-proposed（A-19）記錄證據規則。本機四組測試、浮窗、瀏覽器 e2e 40 個全過。commit bf4d76c，CI run 51054436988 整體 success（3 個只報告的 pip-audit failure：Pillow CVE，D32）。
 
 ## 4. 上線前一定要知道的事（部署影響）
 
