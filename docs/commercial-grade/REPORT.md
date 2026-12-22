@@ -315,6 +315,19 @@ Round 3 review e（72/100，有 open High）與 SAI 稽核 r5（80/100，有 ope
 - SAI v0.1.7-proposed（A-17，照錄 OD-19）；片語表 249 列。r3e L-3（英文頁面）留在 backlog。
 - 本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e 38 個（WebKitGTK，含新的 test_31、test_32）全過；新測試在 9870c97 上先紅。截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix9/`。程式 commit 2a3cc15、SAI commit 4da1e1f，CI run 50987394362 整體 success（13 個 job success；3 個只報告的 pip-audit 因 Pillow 13.0.0 新公布的 CVE-2026-137940 失敗，沒有修好的版本，PROJECT_STATE D32）；分支 HEAD 是之後只改文件的 commit。
 
+### Rootmedicals Fix 10（2026-12-22）：修 Round 3 review f 與 SAI 稽核 r6
+
+Round 3 review f（74/100，2 個 High）與 SAI 稽核 r6（80/100，1 個 High）的分數照錄自審查報告（reported）。兩份報告都找到真正的出血事件拿到綠燈。狀態：**已實作，待獨立審查**。
+
+- **否認清單收緊**：「No hematemesis or melena, active bleeding from the stoma」「denies melena or hematochezia, rectal bleeding today」「No hematuria and active rectal bleeding」這類句子回到橘燈；逗號只在最後一個連接詞之前延續清單，成員之間夾修飾語就是新子句；明確的否認清單仍是綠燈。
+- **中文「血液」與輸血**：「痰中有血液」「大便中有血液」橘燈；「目前輸血中」「輸注紅血球」黃燈；血液檢查、血液科、紅血球數值照舊不算。
+- **讀法**：第三層要每個讀法都被否定才算否定；換行與「：、 /」結束否定範圍（「藥物過敏：無、潛血 3+」黃燈）。
+- **顏色、血塊、縮寫**：大便呈鮮紅色／暗紅色、red stools、clots per rectum、BRB PR、bld in stool、tar-colored stools、瀝青樣便 橘燈；紅色或粉紅色尿液、瘀青、瘀斑 黃燈。
+- **OCR 替換表**不再把讀不懂的字改成「No …」；閘門也讀 OCR 原始文字。
+- **綠燈說明**改成只說字根表裡的字，表以外的寫法認不出來。
+- SAI v0.1.8-proposed（A-18）；片語表 277 列；規則版本 `contraindication-rules/1.5`。r3f L-1（Pillow CVE，沒有修好的版本）、L-2（管理頁）留在 backlog。
+- 本機：四組單元測試、浮窗（0 skipped）、瀏覽器 e2e 40 個（WebKitGTK，含新的 test_33、test_34）全過；新測試在 5abb864 上先紅。截圖在 repo 外 `/mnt/project-files/root-review/ux/rootmedicals/fix10/`。程式 commit 294e466，CI run 51002853135 整體 success（13 個 job success；3 個只報告的 pip-audit 是 Pillow CVE-2026-137940，PROJECT_STATE D32）；SAI commit、最後 HEAD 與 CI 看 PROJECT_STATE 第 2、7 項。
+
 ## 4. 上線前一定要知道的事（部署影響）
 
 1. **ASR、Rootmedicals（ebm-rag、llmxx-server、llmebm）現在沒設金鑰就拒絕所有請求。**

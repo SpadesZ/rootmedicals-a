@@ -60,6 +60,7 @@
    Fix 9（擁有者 OD-19、審查 r3e）：病歷有沒被明確否定的出血相關字（血、bleeding、transfused、HAS-BLED…）時是黃燈「需確認」，結論寫「病歷提到可能與出血有關的字詞……請先覆核病史，再參考下面的證據」，原因列出命中的字類別（`01-doctor-yellow-bleeding-word`，test_31）；
    「Melanotic stools」等 review e 的寫法是橘燈（`01-doctor-orange-melanotic`）；「Denies melena or hematochezia」是綠燈。工作站名稱不再顯示內部金鑰名稱。
    Medpilot 同樣：問題提到出血相關字最多黃燈，第一則提醒說明原因（`04-medpilot-yellow-bleeding-word`，test_32）；面板按 Esc 關閉、焦點回到按鈕。截圖在 repo 外 fix9 資料夾。
+   Fix 10（審查 r3f、SAI 稽核 r6；已實作，待獨立審查）：上一段說的「沒被明確否定的出血相關字」只指**系統字根表裡的字**，表以外的寫法（沒列入的外語、只寫數值或影像描述）認不出來，綠燈說明現在寫出這一點（test_34）。「心悸。痰中有血液。」與「No hematemesis or melena, active bleeding from the stoma」是橘燈（`01-doctor-orange-sputum-blood-zh`、`01-doctor-orange-after-denial-list`，test_33）；「胸痛：無/血絲痰」這種前一欄寫「無」的欄位寫法是黃燈並列出命中的字類別（`01-doctor-yellow-field-list-zh`）；Medpilot 問「痰中有血液」是橘燈、「大量瘀青」是黃燈（`04-medpilot-orange-sputum-blood-zh`、`04-medpilot-yellow-bruise-zh`）。截圖在 repo 外 fix10 資料夾。
    病歷欄位太長、畫面只顯示前段時，那一欄標「已截斷：只顯示前段」並在值後加「…」；禁忌檢查讀全文，但這次不給綠燈，
    原因寫「病歷有欄位太長…請核對完整病歷」（Fix 5，審查 r3b C-1；`fix5-c1-doctor-truncated-*`，test_20，截圖在 repo 外 fix5 資料夾）。
 
